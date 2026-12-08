@@ -34,11 +34,19 @@ jobs:
 
       - name: Unpack bot
         run: |
-          if [ ! -f mills-bot.tar.gz ]; then
-            echo "::error::mills-bot.tar.gz is missing from the repo root. Upload it (see README)."
+          f="$(ls -1 ./*.tar.gz ./*.tgz ./*.tar 2>/dev/null | head -n1 || true)"
+          if [ -z "$f" ]; then
+            echo "::error::No bot archive found in the repo root. Upload mills-bot.tar.gz (any .tar.gz, .tgz or .tar works). See README."
+            echo "Files in repo root:"; ls -la
             exit 1
           fi
-          mkdir app && tar -xzf mills-bot.tar.gz -C app
+          echo "Using archive: $f"
+          mkdir app && tar -xf "$f" -C app
+          if [ ! -f app/start.js ]; then
+            echo "::error::Archive unpacked but app/start.js is missing. Wrong archive? Contents:"
+            ls -la app
+            exit 1
+          fi
 
       - name: Check secrets are set
         env:
