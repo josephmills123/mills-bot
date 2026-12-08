@@ -1,0 +1,97 @@
+name: Mills Bot Session
+
+# Manual start only. Starts the Telegram bot for a few hours, then saves its data.
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: "Session length in hours (max 5.75)"
+        required: false
+        default: "5.75"
+
+permissions:
+  contents: write   # only used to save the encrypted backup to the bot-data branch
+
+concurrency:
+  group: mills-bot          # one session at a time (Telegram allows one poller)
+  cancel-in-progress: false
+
+jobs:
+  bot:
+    name: Run bot
+    runs-on: ubuntu-latest
+    timeout-minutes: 360    # hard 6h cap
+    env:
+      VEX_DATA_DIR: ${{ github.workspace }}/botdata
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Unpack bot
+        run: |
+          if [ ! -f mills-bot.tar.gz ]; then
+            echo "::error::mills-bot.tar.gz is missing from the repo root. Upload it (see README)."
+            exit 1
+          fi
+          mkdir app && tar -xzf mills-bot.tar.gz -C app
+
+      - name: Check secrets are set
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          ADMIN_ID: ${{ secrets.ADMIN_ID }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          missing=""
+          for n in DEEPSEEK_API_KEY TELEGRAM_BOT_TOKEN ADMIN_ID BACKUP_PASSPHRASE; do
+            [ -n "${!n}" ] || missing="$missing $n"
+          done
+          if [ -n "$missing" ]; then echo "::error::Missing repo secrets:$missing"; exit 1; fi
+          echo "All required secrets are present."
+
+      - name: Install dependencies (max 2 attempts)
+        working-directory: app
+        run: |
+          for i in 1 2; do
+            echo "Install attempt $i of 2"
+            if npm install --omit=dev --no-audit --no-fund; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::npm install failed twice. Stopping."
+          exit 1
+
+      - name: Install browser for bot's browser tools (optional)
+        working-directory: app
+        continue-on-error: true
+        run: npx playwright install --with-deps chromium
+
+      - name: Restore saved data
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/restore.sh
+
+      - name: Run bot
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          ADMIN_ID: ${{ secrets.ADMIN_ID }}
+          OWNER_ID: ${{ secrets.ADMIN_ID }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOURS: ${{ inputs.hours }}
+        run: |
+          secs=$(awk -v h="${HOURS:-5.75}" 'BEGIN{ if (h+0<=0||h+0>5.75) h=5.75; printf "%d", h*3600 }')
+          RUN_SECS="$secs" bash scripts/run.sh
+
+      - name: Save data (always runs, even if cancelled)
+        if: always()
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/backup.sh
