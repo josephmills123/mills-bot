@@ -65,6 +65,27 @@ jobs:
           echo "::error::npm install failed twice. Stopping."
           exit 1
 
+      - name: Test AI backend (fails fast if key, URL or model is wrong)
+        working-directory: app
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL }}
+        run: |
+          node -e '
+            const { Client } = require("./src/client");
+            const { load } = require("./src/auth");
+            const auth = load();
+            console.log("backend:", auth.baseUrl, "| model:", auth.model);
+            new Client(auth)
+              .ask("[User]: say ok", "[System]: reply with one word\n\n[User]: say ok", null)
+              .then((r) => {
+                const bad = /^(auth failed|request failed)/.test(r.text);
+                console.log(bad ? "FAILED: " + r.text : "AI backend OK: " + r.text.slice(0, 60));
+                process.exit(bad ? 1 : 0);
+              });
+          '
+
       - name: Install browser for bot's browser tools (optional)
         working-directory: app
         continue-on-error: true
@@ -79,6 +100,8 @@ jobs:
       - name: Run bot
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           ADMIN_ID: ${{ secrets.ADMIN_ID }}
           OWNER_ID: ${{ secrets.ADMIN_ID }}
