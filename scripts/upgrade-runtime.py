@@ -335,7 +335,7 @@ if (!startSource.includes("Promise.allSettled(targets.map")) throw new Error("Bo
 if (!startSource.includes('telegramUserId + ":tg:" + botName')) throw new Error("Telegram agent state is not isolated");
 if (!startSource.includes("getAgentClient(botName)")) throw new Error("Telegram model clients are not isolated");
 if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");
-if (!startSource.includes("describeImage") || !agentSource.includes("this.client.describeImage")) throw new Error("Local vision path for app screenshots is missing");
+if (!startSource.includes("describeImage") || !fs.readFileSync(path.join(root, "src/agent.js"), "utf8").includes("this.client.describeImage")) throw new Error("Local vision path for app screenshots is missing");
 
 if (!startSource.includes("us-catering-booking-platforms.json")) throw new Error("Catering research directory is not seeded into the operator workspace");
 
