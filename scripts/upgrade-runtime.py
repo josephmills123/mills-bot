@@ -317,6 +317,17 @@ console.log("Mills tests passed:''', "Outlook MCP regression tests")
 
 print("Applied independent Mills/Favour Telegram routing, state isolation, and Outlook MCP bridge.")
 
+toolcalls_path = root / "src/toolcalls.js"
+toolcalls_source = toolcalls_path.read_text()
+repair_start = toolcalls_source.index("const REPAIR_PROMPT =")
+repair_end = toolcalls_source.index("const NUDGE_PROMPT =", repair_start)
+repair_replacement = '''const REPAIR_PROMPT =
+  "The previous tool call could not be parsed. No tool ran. Read the original task and tool manual; choose the correct tool, then return one valid JSON object with a name and arguments. Do not default to run_shell unless it is actually required. No prose, XML, DSML, or invented commands.";
+
+'''
+toolcalls_path.write_text(toolcalls_source[:repair_start] + repair_replacement + toolcalls_source[repair_end:])
+
+
 # Reliability, visible progress, and Telegram update de-duplication.
 replace_once("src/agent.js", "const MAX_REPAIRS = 1;", "const MAX_REPAIRS = 2;", "two-pass tool-call repair")
 
