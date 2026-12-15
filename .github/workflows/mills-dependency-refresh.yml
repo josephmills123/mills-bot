@@ -1,0 +1,64 @@
+name: Mills Dependency Refresh
+
+on:
+  push:
+    paths:
+      - "scripts/upgrade-runtime.py"
+      - "mills-bot-upgrade.zip"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mills-dependency-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Extract app archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mills-app"
+          unzip -q mills-bot-upgrade.zip -d "$RUNNER_TEMP/mills-app"
+          PACKAGE_JSON="$(find "$RUNNER_TEMP/mills-app" -name package.json -type f -print -quit)"
+          test -n "$PACKAGE_JSON"
+          echo "APP_DIR=$(dirname "$PACKAGE_JSON")" >> "$GITHUB_ENV"
+      - name: Apply compatible security fixes
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          npm ci
+          npm audit fix
+          npm ci
+          npm test
+          npm audit --json > "$RUNNER_TEMP/mills-audit.json" || true
+          node -e 'const x=require(process.env.RUNNER_TEMP+"/mills-audit.json"); console.log("Remaining npm audit summary:", JSON.stringify(x.metadata?.vulnerabilities||{})); if ((x.metadata?.vulnerabilities?.high||0)+(x.metadata?.vulnerabilities?.critical||0)>0) process.exitCode=1;'
+      - name: Rebuild and commit updated application archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/mills-app"
+          rm -f "$GITHUB_WORKSPACE/mills-bot-upgrade.zip"
+          zip -qr "$GITHUB_WORKSPACE/mills-bot-upgrade.zip" mills-bot-upgrade
+          cd "$GITHUB_WORKSPACE"
+          if git diff --quiet -- mills-bot-upgrade.zip; then
+            echo "Application archive is already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mills-bot-upgrade.zip
+          git commit -m "Fix vulnerable ws dependency in Mills app archive"
+          git push
