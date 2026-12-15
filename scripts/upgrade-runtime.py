@@ -1101,17 +1101,17 @@ submitted request from a confirmed booking.
 ## tools
 ''', "add verified long-task execution policy")
 replace_once("src/agent.js", '''        const progressTools = new Set(["write_file", "send_file", "image", "video", "imgproc", "pack", "device"]);
-        const successOutcome = /\\\\b(downloaded|saved|created|sent|uploaded|installed|launched|submitted|booked|updated|deleted|wrote|captured|exported|copied|verified|done)\\\\b/i.test(trimmed);
-        const failed = /\\\\b(error|failed|failure|denied|not found|could not|cannot|invalid)\\\\b/i.test(trimmed);
+        const successOutcome = /\\b(downloaded|saved|created|sent|uploaded|installed|launched|submitted|booked|updated|deleted|wrote|captured|exported|copied|verified|done)\\b/i.test(trimmed);
+        const failed = /\\b(error|failed|failure|denied|not found|could not|cannot|invalid)\\b/i.test(trimmed);
         if (progressTools.has(call.name) && successOutcome && !failed && trimmed && trimmed !== "undefined") {
-          const detail = trimmed.split(/[\\\\r\\\\n]/).map((line) => line.trim()).find(Boolean) || "";
+          const detail = trimmed.split(/[\\r\\n]/).map((line) => line.trim()).find(Boolean) || "";
           if (detail) await this.emitProgress(persona + " · ✅ Successfully completed: " + detail.slice(0, 180));
         }
 ''', '''        const progressTools = new Set(["write_file", "send_file", "image", "video", "imgproc", "pack", "device"]);
-        const successOutcome = /\\\\b(downloaded|saved|created|sent|uploaded|installed|launched|submitted|booked|updated|deleted|wrote|captured|exported|copied|verified|done|generated|edited|blended)\\\\b/i.test(trimmed) || (call.name === "imgproc" && /->/.test(trimmed));
-        const failed = /\\\\b(error|failed|failure|denied|not found|could not|cannot|invalid)\\\\b/i.test(trimmed);
+        const successOutcome = /\\b(downloaded|saved|created|sent|uploaded|installed|launched|submitted|booked|updated|deleted|wrote|captured|exported|copied|verified|done|generated|edited|blended)\\b/i.test(trimmed) || (call.name === "imgproc" && /->/.test(trimmed));
+        const failed = /\\b(error|failed|failure|denied|not found|could not|cannot|invalid)\\b/i.test(trimmed);
         if (progressTools.has(call.name) && successOutcome && !failed && trimmed && trimmed !== "undefined") {
-          const detail = trimmed.split(/[\\\\r\\\\n]/).map((line) => line.trim()).find(Boolean) || "";
+          const detail = trimmed.split(/[\\r\\n]/).map((line) => line.trim()).find(Boolean) || "";
           const verbs = { write_file: "saved file", send_file: "sent file", image: "generated or edited image", video: "processed video", imgproc: "processed image", pack: "created archive", device: "completed device action" };
           if (detail) await this.emitProgress(persona + " · Successfully " + (verbs[call.name] || "completed task") + ": " + detail.slice(0, 180));
         }
