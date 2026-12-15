@@ -34,7 +34,7 @@ jobs:
     env:
       MILLS_ROLE: controller
       FAVOUR_LOCAL_LLM: "true"
-      FAVOUR_LOCAL_MODEL: qwen3:4b-instruct
+      FAVOUR_LOCAL_MODEL: qwen3-vl:4b-instruct
       FAVOUR_LOCAL_BASE_URL: http://127.0.0.1:11434/v1
       FAVOUR_LOCAL_API_KEY: ollama
       OLLAMA_HOST: 127.0.0.1:11434
@@ -78,7 +78,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.ollama/models
-          key: ollama-qwen3-4b-instruct-v1
+          key: ollama-qwen3-vl-4b-instruct-v1
       - name: Download and start Favour's local Qwen brain
         shell: bash
         run: |
@@ -101,7 +101,7 @@ jobs:
             echo "::warning::Favour local model server did not start; using remote backup."
             exit 0
           fi
-          if ! ollama pull qwen3:4b-instruct || ! node scripts/favour-local-smoke.js; then
+          if ! ollama pull qwen3-vl:4b-instruct || ! node scripts/favour-local-smoke.js; then
             echo "FAVOUR_LOCAL_LLM=false" >> "$GITHUB_ENV"
             echo "::warning::Favour local model failed its download or tool-call test; using remote backup."
             exit 0
