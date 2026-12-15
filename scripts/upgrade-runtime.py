@@ -67,6 +67,8 @@ replace_once("start.js", '''  async boot() {
             body: JSON.stringify({
               model: client.model,
               stream: false,
+              think: false,
+              options: { temperature: 0.1, num_predict: 512 },
               messages: [{ role: "user", content: question || "Describe this screenshot accurately, including visible text, buttons and their approximate positions.", images: [image] }]
             }),
             signal: AbortSignal.timeout(180000)
