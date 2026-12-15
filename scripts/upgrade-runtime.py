@@ -290,19 +290,21 @@ replace_once("src/telegram.js", """const API_FILE = "https://api.telegram.org";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function splitTelegramText(value, limit = 3900) {
-  const chars = Array.from(String(value || ""));
+  let text = String(value || "");
   const parts = [];
-  while (chars.length > limit) {
-    let cut = -1;
-    for (let i = limit; i >= Math.floor(limit * 0.6); i -= 1) {
-      if (chars[i] === "\\n" || chars[i] === " ") { cut = i; break; }
-    }
-    if (cut < 1) cut = limit;
-    parts.push(chars.slice(0, cut).join("").trim());
-    chars.splice(0, cut);
-    while (chars[0] === " " || chars[0] === "\\n") chars.shift();
+  while (text.length > limit) {
+    let cut = limit;
+    const newline = text.lastIndexOf("\\n", cut);
+    const space = text.lastIndexOf(" ", cut);
+    const breakAt = Math.max(newline, space);
+    if (breakAt > Math.floor(limit * 0.6)) cut = breakAt + 1;
+    const previous = text.charCodeAt(cut - 1);
+    const next = text.charCodeAt(cut);
+    if (previous >= 0xd800 && previous <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) cut -= 1;
+    parts.push(text.slice(0, cut).trimEnd());
+    text = text.slice(cut).trimStart();
   }
-  if (chars.length) parts.push(chars.join(""));
+  if (text) parts.push(text);
   return parts;
 }
 """, "Telegram retry and safe message splitting helpers")
