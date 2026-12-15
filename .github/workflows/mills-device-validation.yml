@@ -126,10 +126,9 @@ jobs:
           cp runtime-overrides/ms365_mcp.js src/ms365_mcp.js
           cp runtime-overrides/device_tools.js src/device_tools.js
           cp scripts/upgrade-runtime.py upgrade-runtime.py
-          cp scripts/favour-local-smoke.js scripts/favour-local-smoke.js
           node scripts/patch-upgrade.js
-          python upgrade-runtime.py "$GITHUB_WORKSPACE"
           npm ci
+          python upgrade-runtime.py "$GITHUB_WORKSPACE"
       - name: Download local Qwen model and verify tool-call format
         shell: bash
         run: |
