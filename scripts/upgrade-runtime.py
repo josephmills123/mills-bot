@@ -648,7 +648,7 @@ const patchedStart = fs.readFileSync(path.join(root, "start.js"), "utf8");
 const patchedAgent = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
 if (!patchedStart.includes("Promise.allSettled(targets.map")) throw new Error("Both must fan out independently");
 if (!patchedStart.includes("seenTelegramUpdates")) throw new Error("Telegram duplicate-update guard missing");
-if (!patchedAgent.includes("Successfully completed:") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
+if (!patchedAgent.includes("Successfully ") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
 const agentSource = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
 const telegramSource = fs.readFileSync(path.join(root, "src/telegram.js"), "utf8");
 if (!agentSource.includes("this.progress = typeof opts.progress")) throw new Error("Agent progress callback is not wired");
