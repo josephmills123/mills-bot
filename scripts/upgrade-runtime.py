@@ -1068,8 +1068,12 @@ print("Applied independent local Favour brain, durable per-tool checkpoints, aut
 
 # Tell both agents to finish long jobs with verified outputs and continue from
 # checkpoints instead of stopping at the first recoverable tool failure.
-replace_once("prompts/system_prompt.txt", '''## voice
-''', '''## long-task execution and recovery
+system_prompt_path = root / "prompts/system_prompt.txt"
+system_prompt = system_prompt_path.read_text()
+if "## long-task execution and recovery" not in system_prompt:
+    system_prompt_path.write_text(system_prompt.rstrip() + """
+
+## long-task execution and recovery
 
 For a multi-step task, execute it end to end. Do not stop after describing a plan.
 Use the available browser, shell, file, media, device and connector tools rather than
@@ -1097,9 +1101,7 @@ Do not send planning chatter or repeated "working" updates. Only report a
 meaningful completed result, such as a file downloaded, app installed, project
 built, test passed, video rendered, or booking request submitted. Distinguish a
 submitted request from a confirmed booking.
-
-## voice
-''', "add verified long-task execution policy")
+""")
 replace_once("src/agent.js", '''        const progressTools = new Set(["write_file", "send_file", "image", "video", "imgproc", "pack", "device"]);
         const successOutcome = /\\b(downloaded|saved|created|sent|uploaded|installed|launched|submitted|booked|updated|deleted|wrote|captured|exported|copied|verified|done)\\b/i.test(trimmed);
         const failed = /\\b(error|failed|failure|denied|not found|could not|cannot|invalid)\\b/i.test(trimmed);
