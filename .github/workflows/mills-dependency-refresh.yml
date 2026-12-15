@@ -5,6 +5,7 @@ on:
     paths:
       - "scripts/upgrade-runtime.py"
       - "mills-bot-upgrade.zip"
+      - ".github/workflows/mills-dependency-refresh.yml"
   workflow_dispatch:
 
 permissions:
