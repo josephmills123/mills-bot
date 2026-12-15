@@ -54,7 +54,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APP_DIR="$(find extracted/mills-bot-upgrade -name package.json -type f -print -quit | xargs dirname)"
+          APP_DIR="$(find extracted/mills-bot-upgrade -path "*/node_modules" -prune -o -name package.json -type f -print -quit | xargs dirname)"
           test -n "$APP_DIR"
           mkdir -p "$APP_DIR/scripts" "$APP_DIR/.github/workflows" "$APP_DIR/patches"
           cp scripts/patch-upgrade.js "$APP_DIR/scripts/patch-upgrade.js"
