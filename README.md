@@ -15,3 +15,6 @@ Actions > "Mills Bot Session" > Run workflow. Wait for the "Run bot" step, then 
 
 ## Data
 Chats and memory are encrypted and saved to the `bot-data` branch every 10 minutes and when the session ends. They are restored on the next start.
+
+
+Source inspection workflow is available under Actions as “Mills Source Inspection”.
