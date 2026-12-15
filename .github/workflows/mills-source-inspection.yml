@@ -33,6 +33,21 @@ jobs:
           echo "=== Source files ==="
           find extracted -type f | sort
           test -n "$(find extracted -type f -print -quit)"
+      - name: Apply runtime fixes and run tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_DIR="$(find extracted/upgrade -name package.json -type f -print -quit | xargs dirname)"
+          test -n "$APP_DIR"
+          mkdir -p "$APP_DIR/scripts" "$APP_DIR/.github/workflows"
+          cp scripts/patch-upgrade.js "$APP_DIR/scripts/patch-upgrade.js"
+          cp .github/workflows/mills-session.yml "$APP_DIR/.github/workflows/mills-session.yml"
+          cd "$APP_DIR"
+          npm ci
+          node --check scripts/patch-upgrade.js
+          node scripts/patch-upgrade.js
+          node --check start.js
+          npm test
       - uses: actions/upload-artifact@v4
         with:
           name: mills-source-for-review
