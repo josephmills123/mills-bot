@@ -844,3 +844,223 @@ replace_once("src/agent.js", """    this.out = opts.out || (() => {});
 """, "store meaningful progress callback")
 
 
+
+replace_once("start.js", '''        const remoteFallback = new Client(this.auth);
+        client = new Client({
+          apiKey: config.env("FAVOUR_LOCAL_API_KEY", "ollama"),
+          baseUrl: config.env("FAVOUR_LOCAL_BASE_URL", "http://127.0.0.1:11434/v1"),
+          model: config.env("FAVOUR_LOCAL_MODEL", "qwen3-vl:4b-instruct"),
+        });
+        client.timeoutMs = 120000;
+        client.fallbackClient = remoteFallback;
+''', '''        // Favour has its own local Ollama endpoint. Never silently route its
+        // prompts, images or tool decisions through Mills' DeepSeek client.
+        client = new Client({
+          apiKey: config.env("FAVOUR_LOCAL_API_KEY", "ollama"),
+          baseUrl: config.env("FAVOUR_LOCAL_BASE_URL", "http://127.0.0.1:11434/v1"),
+          model: config.env("FAVOUR_LOCAL_MODEL", "qwen3-vl:4b-instruct"),
+        });
+        client.timeoutMs = 180000;
+''', "remove shared remote fallback from Favour")
+replace_once("start.js", '''        const localAsk = client.ask.bind(client);
+        client.ask = async (...args) => {
+          const result = await localAsk(...args);
+          if (/^(request failed|auth failed)/i.test(String(result && result.text || ""))) {
+            console.error("[favour-local] local model unavailable; using the remote backup brain:", result.text);
+            return remoteFallback.ask(...args);
+          }
+          return result;
+        };
+        client.powHeader = (...args) => remoteFallback.powHeader(...args);
+''', "", "remove all remote fallback calls from Favour")
+replace_once("start.js", '''        if (key === "mills" && config.env("FAVOUR_LOCAL_LLM", "true").toLowerCase() !== "false") {
+          const localVisionClient = this.getAgentClient("favour");
+          if (typeof localVisionClient.describeImage === "function") {
+            client.describeImage = (...args) => localVisionClient.describeImage(...args);
+          }
+        }
+''', "", "isolate Mills vision from Favour local endpoint")
+replace_once("start.js", '''    const adminId = config.env("ADMIN_ID");
+    const bookingSource = path.join(config.ROOT, "data", "us-catering-booking-platforms.json");
+    if (adminId && fs.existsSync(bookingSource)) {
+      const operatorSessions = [adminId, adminId + ":tg:mills", adminId + ":tg:favour"];
+      for (const sessionId of operatorSessions) {
+        const researchDir = path.join(config.userWorkspace(sessionId), "research");
+        fs.mkdirSync(researchDir, { recursive: true });
+        const savedDirectory = path.join(researchDir, "us-catering-booking-platforms.json");
+        if (!fs.existsSync(savedDirectory)) fs.copyFileSync(bookingSource, savedDirectory);
+      }
+    }
+
+''', "", "remove incorrectly pre-seeded catering research")
+replace_once("start.js", '''    const bookingSource = path.join(config.ROOT, "data", "us-catering-booking-platforms.json");
+    if (fs.existsSync(bookingSource)) {
+      const researchDir = path.join(config.userWorkspace(userId), "research");
+      fs.mkdirSync(researchDir, { recursive: true });
+      const savedDirectory = path.join(researchDir, "us-catering-booking-platforms.json");
+      if (!fs.existsSync(savedDirectory)) fs.copyFileSync(bookingSource, savedDirectory);
+    }
+''', "", "remove automatic catering directory injection")
+replace_once("tests/run.js", '''if (!startSource.includes("us-catering-booking-platforms.json")) throw new Error("Catering research directory is not seeded into the operator workspace");
+
+''', "", "remove incorrect catering seed assertion")
+replace_once("src/state.js", '''    active_session: null,
+    created_at: Date.now() / 1000,
+''', '''    active_session: null,
+    active_task: null,
+    pending_tool: null,
+    created_at: Date.now() / 1000,
+''', "add durable task checkpoint fields")
+replace_once("src/state.js", '''  return { ...blank(), ...state, history: state.history || [] };
+''', '''  return { ...blank(), ...state, history: state.history || [], active_task: state.active_task || null, pending_tool: state.pending_tool || null };
+''', "load durable task checkpoint fields")
+replace_once("src/agent.js", '''  async turn(message, refFileIds = null) {
+    this.state.history.push({ role: "user", content: message });
+
+    let pending = message;
+''', r'''  async turn(message, refFileIds = null) {
+    const requested = String(message || "").trim();
+    const resumeRequested = /^(?:continue|resume|keep going|retry)\.?$/i.test(requested);
+    if (resumeRequested && !this.state.active_task) {
+      return { text: "There is no unfinished task to resume. Send me the task again and I'll start it.", files: [] };
+    }
+    if (resumeRequested && this.state.pending_tool) {
+      const interrupted = this.state.pending_tool;
+      this.state.history.push({ role: "tool", content: "[Recovery checkpoint] The previous worker stopped while running " + interrupted.name + ". Its final outcome is unknown. Inspect the current files/application state before repeating it, to avoid duplicating completed work." });
+      this.state.pending_tool = null;
+    }
+    if (resumeRequested) {
+      message = "Continue the saved task from its last completed checkpoint. Original task: " + this.state.active_task.prompt + ". Do not repeat completed steps. Inspect the latest checkpoint and current outputs first, then continue.";
+      this.state.active_task.status = "running";
+      this.state.active_task.resumed_at = Date.now();
+    } else {
+      this.state.active_task = { prompt: requested, status: "running", started_at: Date.now(), updated_at: Date.now() };
+    }
+    this.state.history.push({ role: "user", content: message });
+    this.save();
+
+    let pending = message;
+''', "resume task from saved checkpoint")
+replace_once("src/agent.js", '''      const result = await this.client.ask(
+        delta,
+        prompt.full(this.state, this.userId),
+        this.state.session_id,
+        this.state.parent_message_id,
+        attach
+      );
+
+      const reply = result.text || "";
+''', '''      let result;
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        result = await this.client.ask(
+          delta,
+          prompt.full(this.state, this.userId),
+          this.state.session_id,
+          this.state.parent_message_id,
+          attach
+        );
+        if (!/^request failed/i.test(String(result && result.text || "")) || attempt === 3) break;
+        await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
+      }
+
+      const reply = result.text || "";
+''', "retry temporary model transport failures")
+replace_once("src/agent.js", '''        this.save();
+        return { text: reply, files };
+''', '''        if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
+        this.save();
+        const friendly = /^request failed/i.test(reply)
+          ? "The connection paused before the next step. Your completed work is saved. Send continue and I'll resume from the checkpoint."
+          : reply;
+        return { text: friendly, files };
+''', "pause cleanly when model transport remains unavailable")
+replace_once("src/agent.js", '''        this.state.history.push({ role: "assistant", content: gaveUp ? toolcalls.strip(reply) : answer });
+        this.save();
+        return { text: answer, files };
+''', '''        this.state.history.push({ role: "assistant", content: gaveUp ? toolcalls.strip(reply) : answer });
+        if (gaveUp && this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
+        else this.state.active_task = null;
+        this.save();
+        return { text: answer, files };
+''', "keep malformed tool-call tasks resumable")
+replace_once("src/agent.js", '''      for (const call of calls) {
+        let output;
+        try {
+          output = await tools.run(this.userId, call);
+        } catch (error) {
+          output = "tool execution error: " + (error && error.message ? error.message : String(error));
+        }
+        const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
+''', '''      for (const call of calls) {
+        let output;
+        this.state.pending_tool = { name: call.name, arguments: call.arguments || {}, started_at: Date.now() };
+        this.state.active_task = this.state.active_task || { prompt: String(message || ""), status: "running", started_at: Date.now() };
+        this.state.active_task.updated_at = Date.now();
+        this.save();
+        try {
+          output = await tools.run(this.userId, call);
+        } catch (error) {
+          output = "tool execution error: " + (error && error.message ? error.message : String(error));
+        }
+        const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
+        this.state.pending_tool = null;
+        this.state.history.push({ role: "tool", content: trimmed });
+        this.save();
+''', "checkpoint every tool result")
+replace_once("src/agent.js", r'''        const successOutcome = /\b(downloaded|saved|created|sent|uploaded|installed|launched|submitted|booked|updated|deleted|wrote|captured|exported|copied|verified)\b/i.test(trimmed);
+        const failed = /\b(error|failed|failure|denied|not found|could not|cannot|invalid)\b/i.test(trimmed);
+        if (successOutcome && !failed && trimmed && trimmed !== "undefined") {
+''', r'''        const progressTools = new Set(["write_file", "send_file", "image", "video", "imgproc", "pack", "device"]);
+        const successOutcome = /\b(downloaded|saved|created|sent|uploaded|installed|launched|submitted|booked|updated|deleted|wrote|captured|exported|copied|verified|done)\b/i.test(trimmed);
+        const failed = /\b(error|failed|failure|denied|not found|could not|cannot|invalid)\b/i.test(trimmed);
+        if (progressTools.has(call.name) && successOutcome && !failed && trimmed && trimmed !== "undefined") {
+''', "send only meaningful completed-work progress")
+replace_once("src/agent.js", '''        this.state.history.push({ role: "tool", content: trimmed });
+        results.push([call.name, trimmed]);
+''', '''        results.push([call.name, trimmed]);
+''', "avoid duplicate tool result transcript entries")
+replace_once("src/agent.js", '''      pending = prompt.toolResult(results) + steer;
+      this.save();
+''', r'''      const hadToolFailure = results.some(([, value]) => /\b(error|failed|failure|denied|not found|could not|cannot|invalid|timed out|timeout)\b/i.test(String(value)));
+      pending = prompt.toolResult(results) + (hadToolFailure ? "\n\n[Recovery rule: a tool step failed. Preserve all successful work. Diagnose the failed step, choose a corrected or alternate method, and continue from the last completed checkpoint. Do not restart the task or repeat successful side effects. If a step may have completed before interruption, inspect its output before retrying.]" : "") + steer;
+      this.save();
+''', "instruct model to continue after individual tool failures")
+replace_once("src/agent.js", '''    this.save();
+    return {
+      text:
+        "hit the tool-call ceiling before I got to an answer. " +
+        "say continue and I'll pick it up from here.",
+      files,
+    };
+''', '''    if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
+    this.save();
+    return {
+      text: "I saved the completed steps and paused at the next checkpoint. Send continue and I'll resume without repeating completed work.",
+      files,
+    };
+''', "pause with a resumable checkpoint at turn ceiling")
+replace_once("tests/run.js", '''if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");
+''', '''if (!startSource.includes("qwen3-vl:4b-instruct") || startSource.includes("fallbackClient") || startSource.includes("remoteFallback")) throw new Error("Favour must stay on its independent local brain without Mills fallback");
+if (startSource.includes('client.describeImage = (...args) => localVisionClient.describeImage(...args)')) throw new Error("Mills must not share Favour's local vision endpoint");
+''', "assert separate brain endpoints")
+replace_once("tests/run.js", '''if (!patchedAgent.includes("Successfully completed:") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
+''', '''if (!patchedAgent.includes("Successfully completed:") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
+if (!patchedAgent.includes("pending_tool") || !patchedAgent.includes("last completed checkpoint") || !patchedAgent.includes("Recovery rule")) throw new Error("durable checkpoint and recovery policy missing");
+if (!fs.readFileSync(path.join(root, "src/state.js"), "utf8").includes("active_task")) throw new Error("durable active task state missing");
+''', "assert durable recovery checkpoints")
+replace_once("tests/run.js", '''  if (progress.length !== 1 || !progress[0].includes("Successfully downloaded")) throw new Error("Agent progress callback did not deliver one deduplicated completed outcome");
+''', '''  if (progress.length !== 1 || !progress[0].includes("Successfully downloaded")) throw new Error("Agent progress callback did not deliver one deduplicated completed outcome");
+  const checkpointUser = "checkpoint-resume-test";
+  const checkpointState = require("../src/state");
+  const persisted = checkpointState.ensureSession(checkpointUser);
+  persisted.active_task = { prompt: "Build a sample site", status: "paused", started_at: Date.now() };
+  persisted.pending_tool = { name: "write_file", arguments: { path: "index.html" }, started_at: Date.now() };
+  checkpointState.save(checkpointUser, persisted);
+  let resumedDelta = "";
+  const resumeAgent = new Agent({ ask: async (delta) => { resumedDelta = delta; return { text: "The site build is complete.", sessionId: "resume-test", parentMessageId: null, fresh: true }; } }, checkpointUser);
+  const resumed = await resumeAgent.turn("continue");
+  if (!resumedDelta.includes("Continue the saved task") || !resumedDelta.includes("Build a sample site")) throw new Error("continue did not resume the original task");
+  if (!resumed.text.includes("complete") || checkpointState.ensureSession(checkpointUser).active_task) throw new Error("resumed task did not clear its checkpoint after completion");
+''', "test durable task resume")
+
+print("Applied independent local Favour brain, durable per-tool checkpoints, automatic transient retries, meaningful progress, and resume-from-failure recovery.")
