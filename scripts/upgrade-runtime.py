@@ -299,6 +299,9 @@ if (queueSource.includes("this.timer.unref")) throw new Error("MCP worker queue 
 if (!startSource.includes("Promise.allSettled(targets.map")) throw new Error("Both must fan out to independent agents");
 if (!startSource.includes('telegramUserId + ":tg:" + botName')) throw new Error("Telegram agent state is not isolated");
 if (!startSource.includes("getAgentClient(botName)")) throw new Error("Telegram model clients are not isolated");
+if (!startSource.includes("qwen3:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");
+if (!startSource.includes("us-catering-booking-platforms.json")) throw new Error("Catering research directory is not seeded into the operator workspace");
+
 console.log("Mills tests passed:''', "Outlook MCP regression tests")
 
 print("Applied independent Mills/Favour Telegram routing, state isolation, and Outlook MCP bridge.")
