@@ -54,7 +54,7 @@ jobs:
           DEST="$RUNNER_TEMP/mills-package"
           mkdir -p "$DEST"
           unzip -q mills-bot-upgrade.zip -d "$DEST"
-          PACKAGE_JSON="$(find "$DEST" -name package.json -type f -print -quit)"
+          PACKAGE_JSON="$(find "$DEST" -path "*/node_modules" -prune -o -name package.json -type f -print -quit)"
           test -n "$PACKAGE_JSON"
           cp -a "$(dirname "$PACKAGE_JSON")/." "$GITHUB_WORKSPACE/"
           node scripts/patch-upgrade.js
@@ -129,7 +129,7 @@ jobs:
           DEST="$RUNNER_TEMP/mills-package"
           mkdir -p "$DEST"
           unzip -q mills-bot-upgrade.zip -d "$DEST"
-          PACKAGE_JSON="$(find "$DEST" -name package.json -type f -print -quit)"
+          PACKAGE_JSON="$(find "$DEST" -path "*/node_modules" -prune -o -name package.json -type f -print -quit)"
           test -n "$PACKAGE_JSON"
           cp -a "$(dirname "$PACKAGE_JSON")/." "$GITHUB_WORKSPACE/"
           node scripts/patch-upgrade.js
