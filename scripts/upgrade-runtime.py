@@ -372,9 +372,9 @@ replace_once("src/agent.js", """      const results = [];
           output = "tool execution error: " + (error && error.message ? error.message : String(error));
         }
         const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
-        const sideEffectTools = new Set(["write_file", "wget", "send_file", "image", "video", "imgproc", "device", "ms365"]);
+        const successOutcome = /\\b(successfully|downloaded|saved|created|sent|uploaded|installed|submitted|booked|updated|deleted|wrote|captured|exported|copied)\\b/i.test(trimmed);
         const failed = /\\b(error|failed|failure|denied|not found|could not|cannot|invalid)\\b/i.test(trimmed);
-        if (sideEffectTools.has(call.name) && !failed && trimmed && trimmed !== "undefined") {
+        if (successOutcome && !failed && trimmed && trimmed !== "undefined") {
           const detail = trimmed.split(/[\\r\\n]/).map((line) => line.trim()).find(Boolean) || "";
           if (detail) await this.emitProgress(persona + " · ✅ Successfully completed: " + detail.slice(0, 180));
         }
