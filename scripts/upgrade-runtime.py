@@ -224,9 +224,13 @@ Never guess Microsoft tool names or argument fields. Use the schema returned by 
 replace_once("tests/run.js", 'console.log("Mills tests passed:', '''const toolsModule = require("../src/tools");
 const parserSource = fs.readFileSync(path.join(root, "src/toolcalls.js"), "utf8");
 const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");
+const startSource = fs.readFileSync(path.join(root, "start.js"), "utf8");
 if (!toolsModule.HANDLERS.ms365) throw new Error("Outlook MCP handler missing");
 if (!parserSource.includes('"ms365"')) throw new Error("Outlook MCP tool parser missing");
 if (queueSource.includes("this.timer.unref")) throw new Error("MCP worker queue must keep the worker process alive");
+if (!startSource.includes("Promise.allSettled(targets.map")) throw new Error("Both must fan out to independent agents");
+if (!startSource.includes('telegramUserId + ":tg:" + botName')) throw new Error("Telegram agent state is not isolated");
+if (!startSource.includes("getAgentClient(botName)")) throw new Error("Telegram model clients are not isolated");
 console.log("Mills tests passed:''', "Outlook MCP regression tests")
 
 print("Applied independent Mills/Favour Telegram routing, state isolation, and Outlook MCP bridge.")
