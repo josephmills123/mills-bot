@@ -221,6 +221,17 @@ Never guess Microsoft tool names or argument fields. Use the schema returned by 
 """
     manual_path.write_text(manual)
 
+manual = manual_path.read_text()
+manual = manual.replace(
+    "Android actions: `status`, `screenshot`, `tap`, `swipe`, `type`, `key`, `launch`, `apps`, `back`, `home`, `notifications`.",
+    "Android actions: `status`, `screenshot`, `install`, `tap`, `swipe`, `type`, `key`, `launch`, `apps`, `back`, `home`, `notifications`. For `install`, provide `file` with an APK already downloaded inside the Mills workspace. The worker verifies the ADB install result before reporting success."
+)
+manual = manual.replace(
+    "Windows actions: `status`, `screenshot`, `click`, `type`, `key`, `launch`, `processes`.",
+    "Windows actions: `status`, `screenshot`, `click`, `type`, `key`, `launch`, `install`, `apps`, `processes`. For `install`, provide the exact Winget package ID in `package`; Mills verifies the install result. `apps` lists installed applications."
+)
+manual_path.write_text(manual)
+
 replace_once("tests/run.js", 'console.log("Mills tests passed:', '''const toolsModule = require("../src/tools");
 const parserSource = fs.readFileSync(path.join(root, "src/toolcalls.js"), "utf8");
 const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");
