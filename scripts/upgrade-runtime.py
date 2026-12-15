@@ -1276,9 +1276,7 @@ replace_once("start.js", '''      } finally {
       }
 
       const finalText = String(result && result.text || "").trim();
-''', '''      }
-
-      const finalText = String(result && result.text || "").trim();
+''', '''      const finalText = String(result && result.text || "").trim();
 ''', "remove typing timer cleanup")
 
 replace_once("prompts/system_prompt.txt", '''## long-task execution and recovery
@@ -1322,23 +1320,3 @@ if (!patchedStart.includes("_millsCollabId")) throw new Error("Both shared colla
 print("Added cross-bot group deduplication, shared Mills/Favour collaboration mailbox, faster local inference settings, and completion-only status.")
 
 
-# The typing-indicator removal must also remove its now-unneeded nested try.
-replace_once("start.js", '''      let result;
-      try {
-        const agent = new Agent(this.getAgentClient(botName), userId, {
-''', '''      let result;
-      const agent = new Agent(this.getAgentClient(botName), userId, {
-''', "remove obsolete typing-only try wrapper")
-replace_once("start.js", '''      }
-      const finalText = String(result && result.text || "").trim();
-''', '''      const finalText = String(result && result.text || "").trim();
-''', "close agent execution without an orphan try block")
-
-print("Corrected the typing cleanup control-flow block.")
-
-
-replace_once("start.js", '''      }
-
-      const finalText = String(result && result.text || "").trim();
-''', '''      const finalText = String(result && result.text || "").trim();
-''', "remove obsolete typing try closing brace");
