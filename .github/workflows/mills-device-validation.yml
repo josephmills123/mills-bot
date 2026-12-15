@@ -84,7 +84,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      MCP_URL: ${{ secrets.MCP_URL }}
+      MCP_URL: https://mills-favour-mcp.josephego95.workers.dev
       MCP_TOKEN: ${{ secrets.MCP_TOKEN }}
     steps:
       - uses: actions/checkout@v4
