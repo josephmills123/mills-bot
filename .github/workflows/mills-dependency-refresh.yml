@@ -52,7 +52,7 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/mills-app"
           rm -f "$GITHUB_WORKSPACE/mills-bot-upgrade.zip"
-          zip -qr "$GITHUB_WORKSPACE/mills-bot-upgrade.zip" mills-bot-upgrade
+          zip -qr "$GITHUB_WORKSPACE/mills-bot-upgrade.zip" mills-work
           cd "$GITHUB_WORKSPACE"
           if git diff --quiet -- mills-bot-upgrade.zip; then
             echo "Application archive is already current."
