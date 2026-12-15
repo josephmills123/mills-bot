@@ -63,6 +63,7 @@ jobs:
           cp scripts/upgrade-runtime.py "$APP_DIR/scripts/upgrade-runtime.py"
           cp runtime-overrides/ms365_mcp.js "$APP_DIR/src/ms365_mcp.js"
           cp runtime-overrides/device_tools.js "$APP_DIR/src/device_tools.js"
+          cp runtime-overrides/team.js "$APP_DIR/src/team.js"
           cd "$APP_DIR"
           npm ci
           node --check scripts/patch-upgrade.js
