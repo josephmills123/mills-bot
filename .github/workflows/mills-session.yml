@@ -101,7 +101,7 @@ jobs:
             echo "::warning::Favour local model server did not start; using remote backup."
             exit 0
           fi
-          if ! ollama pull qwen3-vl:4b-instruct || ! node scripts/favour-local-smoke.js; then
+          if ! timeout 600s ollama pull qwen3-vl:4b-instruct || ! node scripts/favour-local-smoke.js; then
             echo "FAVOUR_LOCAL_LLM=false" >> "$GITHUB_ENV"
             echo "::warning::Favour local model failed its download or tool-call test; using remote backup."
             exit 0
