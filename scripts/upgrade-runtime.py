@@ -488,7 +488,63 @@ const patchedAgent = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
 if (!patchedStart.includes("Promise.allSettled(targets.map")) throw new Error("Both must fan out independently");
 if (!patchedStart.includes("seenTelegramUpdates")) throw new Error("Telegram duplicate-update guard missing");
 if (!patchedAgent.includes("Successfully completed:") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
-console.log("Mills tests passed: independent agents, Both fan-out, meaningful outcome-only progress, duplicate suppression, tool-call recovery, DSML/OpenAI parsing, and Android/Windows worker wiring.");
+const agentSource = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
+const telegramSource = fs.readFileSync(path.join(root, "src/telegram.js"), "utf8");
+if (!agentSource.includes("this.progress = typeof opts.progress")) throw new Error("Agent progress callback is not wired");
+if (!telegramSource.includes("error.retryAfter") || !telegramSource.includes("splitTelegramText")) throw new Error("Telegram retry/splitting delivery is missing");
+if (!device.includes('action === "install"') || !device.includes('"apps"')) throw new Error("device install/app-list actions are missing");
+if (!fs.readFileSync(path.join(root, "start.js"), "utf8").includes("final reply for that task")) throw new Error("empty-reply fallback patch missing");
+if (!toolcalls.looksLikeAttempt('<function=run_shell><parameter=command>echo ok</parameter></function>')) throw new Error("malformed DSML detection failed");
+if (toolcalls.parse('\\`\\`\\`tool_call\\n{"name":"run_shell","arguments":"{broken"}\\n\\`\\`\\`').length) throw new Error("malformed JSON arguments must never execute");
+
+const deviceTestDir = fs.mkdtempSync(path.join(os.tmpdir(), "mills-device-test-"));
+process.env.VEX_DATA_DIR = deviceTestDir;
+const deviceTools = require("../src/device_tools");
+const { Telegram } = require("../src/telegram");
+const { Agent } = require("../src/agent");
+(async () => {
+  const progress = [];
+  const agent = new Agent({ ask: async () => ({ text: "ok" }) }, "progress-test", { progress: async (message) => progress.push(message) });
+  await agent.emitProgress("Successfully downloaded test.zip.");
+  if (progress.length !== 1 || !progress[0].includes("Successfully downloaded")) throw new Error("Agent progress callback did not deliver a completed outcome");
+  const telegram = new Telegram({ token: "test-token" });
+  let sends = 0;
+  telegram.call = async (_method, payload) => {
+    sends += 1;
+    if (sends === 1 && payload.parse_mode) { const error = new Error("can't parse entities"); error.status = 400; throw error; }
+    return { message_id: sends };
+  };
+  await telegram.sendText(123, "Hello **there**");
+  if (sends !== 2) throw new Error("Telegram did not retry plain text after a Markdown parse error");
+  sends = 0;
+  await telegram.sendText(123, "x".repeat(8000));
+  if (sends < 2) throw new Error("Telegram did not split long replies into deliverable messages");
+  const adb = path.join(deviceTestDir, "fake-adb.sh");
+  const adbScript = [
+    "#!/bin/sh",
+    'if [ "$1" = "devices" ]; then printf "List of devices attached\\nemulator-5554 device product:sdk\\n"; exit 0; fi',
+    'if [ "$1" = "-s" ]; then shift 2; if [ "$1" = "install" ]; then if [ "$FAKE_ADB_FAIL" = "1" ]; then echo Failure; exit 1; fi; echo Success; exit 0; fi; echo ok; exit 0; fi',
+    'echo unexpected adb args: "$@"; exit 2'
+  ].join("\\n");
+  fs.writeFileSync(adb, adbScript);
+  fs.chmodSync(adb, 0o755);
+  process.env.ADB_PATH = adb;
+  const user = "device-test-user";
+  const userWorkspace = require("../src/config").userWorkspace(user);
+  fs.writeFileSync(path.join(userWorkspace, "sample.apk"), "test apk bytes");
+  const status = await deviceTools.android(user, { action: "status" });
+  if (!status.includes("Android device: emulator-5554")) throw new Error("Android auto-device selection failed");
+  const installed = await deviceTools.android(user, { action: "install", file: "sample.apk" });
+  if (!installed.includes("Successfully installed")) throw new Error("Android APK install success was not recognised");
+  const missing = await deviceTools.android(user, { action: "status", device: "emulator-9999" });
+  if (!missing.startsWith("Requested Android device")) throw new Error("Android missing-device selection was not reported clearly");
+  process.env.FAKE_ADB_FAIL = "1";
+  const failedInstall = await deviceTools.android(user, { action: "install", file: "sample.apk" });
+  if (!failedInstall.startsWith("Android app installation failed:")) throw new Error("Android failed install was incorrectly reported as success");
+  delete process.env.FAKE_ADB_FAIL;
+  fs.rmSync(deviceTestDir, { recursive: true, force: true });
+  console.log("Mills tests passed: Telegram delivery retries/chunking, meaningful progress, safe tool parsing, Android device selection/install verification, independent Mills/Favour, and MCP/device wiring.");
+})().catch((error) => { console.error(error); process.exitCode = 1; });
 """, "expanded regression suite")
 
 print("Applied independent Mills/Favour routing, visible progress, duplicate suppression, resilient tool parsing, and Outlook MCP bridge.")
@@ -544,7 +600,7 @@ replace_once("start.js", """        botName: name,
 
 replace_once("src/toolcalls.js", r"""  if (low.includes("tool_call") || low.includes("dsml")) return true;
 """, r"""  if (low.includes("tool_call") || low.includes("dsml")) return true;
-  if (/<\\s*(?:function|parameter)\\s*=/i.test(text)) return true;
+  if (/<\s*(?:function|parameter)\s*=/i.test(text)) return true;
 """, "recognise malformed DSML for repair")
 
 
