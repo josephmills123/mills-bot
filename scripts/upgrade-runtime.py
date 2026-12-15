@@ -31,8 +31,37 @@ replace_once("start.js", '''  async boot() {
 ''', '''  getAgentClient(agentName = "mills") {
     const key = String(agentName || "mills").toLowerCase();
     if (!this.clients.has(key)) {
-      const client = new Client(this.auth);
-      client.model = modelSwitch.current(this.auth.model);
+      let client;
+      if (key === "favour" && config.env("FAVOUR_LOCAL_LLM", "true").toLowerCase() !== "false") {
+        const remoteFallback = new Client(this.auth);
+        client = new Client({
+          apiKey: config.env("FAVOUR_LOCAL_API_KEY", "ollama"),
+          baseUrl: config.env("FAVOUR_LOCAL_BASE_URL", "http://127.0.0.1:11434/v1"),
+          model: config.env("FAVOUR_LOCAL_MODEL", "qwen3:4b-instruct"),
+        });
+        client.timeoutMs = 120000;
+        client.fallbackClient = remoteFallback;
+        const localChat = client.chat.bind(client);
+        client.chat = async (messages) => localChat(messages.map((message, index) =>
+          index === 0 && message.role === "system"
+            ? { ...message, content: message.content + "\n\nYou are Favour running on a local Qwen model. Be concise and practical. When a tool is needed, output exactly one valid fenced tool_call block with JSON containing name and arguments. Use only tool names and argument fields from the tool manual. Never emit XML, DSML, pseudo-XML, bare JSON, or invented commands. Do not expose hidden reasoning. /no_think" }
+            : message
+        ));
+        const localAsk = client.ask.bind(client);
+        client.ask = async (...args) => {
+          const result = await localAsk(...args);
+          if (/^(request failed|auth failed)/i.test(String(result && result.text || ""))) {
+            console.error("[favour-local] local model unavailable; using the remote backup brain:", result.text);
+            return remoteFallback.ask(...args);
+          }
+          return result;
+        };
+        client.powHeader = (...args) => remoteFallback.powHeader(...args);
+        client.model = config.env("FAVOUR_LOCAL_MODEL", "qwen3:4b-instruct") + " (local)";
+      } else {
+        client = new Client(this.auth);
+        client.model = modelSwitch.current(this.auth.model);
+      }
       this.clients.set(key, client);
     }
     return this.clients.get(key);
