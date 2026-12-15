@@ -532,6 +532,10 @@ const { Agent } = require("../src/agent");
   sends = 0;
   await telegram.sendText(123, "x".repeat(8000));
   if (sends < 2) throw new Error("Telegram did not split long replies into deliverable messages");
+  const lengths = [];
+  telegram.call = async (_method, payload) => { lengths.push(payload.text.length); return { message_id: lengths.length }; };
+  await telegram.sendText(123, "😀".repeat(3000));
+  if (lengths.some((length) => length > 3900)) throw new Error("Telegram split emoji by code point instead of UTF-16 message length");
   const adb = path.join(deviceTestDir, "fake-adb.sh");
   const adbScript = [
     "#!/bin/sh",
