@@ -7,6 +7,9 @@ on:
       - "scripts/android-device-smoke.js"
       - "scripts/windows-device-smoke.js"
       - "scripts/mcp-smoke.js"
+      - "scripts/upgrade-runtime.py"
+      - "scripts/favour-local-smoke.js"
+      - "data/**"
       - ".github/workflows/mills-device-validation.yml"
       - ".github/workflows/mills-session.yml"
   workflow_dispatch:
@@ -16,7 +19,7 @@ permissions:
 
 concurrency:
   group: mills-device-validation
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   android:
