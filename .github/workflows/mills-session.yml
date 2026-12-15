@@ -131,4 +131,4 @@ jobs:
           npm ci
       - name: Start Windows worker
         shell: pwsh
-        run: .github/scripts/run-session.ps1
+        run: scripts/run-session.ps1
