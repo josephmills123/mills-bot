@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: mills-bot-controller
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
@@ -89,12 +89,8 @@ jobs:
       - name: Download and start Favour's local Qwen brain
         shell: bash
         run: |
-          set -uo pipefail
-          if ! curl -fsSL https://ollama.com/install.sh | sh; then
-            echo "FAVOUR_LOCAL_LLM=false" >> "$GITHUB_ENV"
-            echo "::warning::Ollama installation failed; Favour will use the remote backup model."
-            exit 0
-          fi
+          set -euo pipefail
+          curl -fsSL https://ollama.com/install.sh | sh
           sudo systemctl stop ollama >/dev/null 2>&1 || true
           nohup env OLLAMA_HOST=127.0.0.1:11434 OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_KEEP_ALIVE=24h ollama serve > "$RUNNER_TEMP/favour-ollama.log" 2>&1 &
           ready=0
@@ -104,15 +100,11 @@ jobs:
           done
           if [ "$ready" -ne 1 ]; then
             cat "$RUNNER_TEMP/favour-ollama.log" || true
-            echo "FAVOUR_LOCAL_LLM=false" >> "$GITHUB_ENV"
-            echo "::warning::Favour local model server did not start; using remote backup."
-            exit 0
+            echo "Favour's independent local model did not start."
+            exit 1
           fi
-          if ! timeout 600s ollama pull qwen3-vl:4b-instruct || ! node scripts/favour-local-smoke.js; then
-            echo "FAVOUR_LOCAL_LLM=false" >> "$GITHUB_ENV"
-            echo "::warning::Favour local model failed its download or tool-call test; using remote backup."
-            exit 0
-          fi
+          timeout 600s ollama pull qwen3-vl:4b-instruct
+          node scripts/favour-local-smoke.js
           echo "FAVOUR_LOCAL_LLM=true" >> "$GITHUB_ENV"
       - name: Start controller
         run: bash scripts/run-session.sh
