@@ -1159,7 +1159,11 @@ replace_once("src/agent.js", '''        try {
           if (!retryableTools.has(call.name) || !transient || attempt === 3) break;
           await new Promise((resolve) => setTimeout(resolve, attempt * 1200));
         }
-        const trimmed = Stri
+        const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
+''', "retry safe transient tool failures")
+
 error_reply_old = "        await telegram.sendText(chatId, " + chr(96) + "I hit an execution error: " + "$" + "{err.message}" + chr(96) + ");"
 error_reply_new = '        await telegram.sendText(chatId, "I saved the last completed checkpoint. Send continue and I will inspect the interrupted step before resuming.");'
 replace_once("start.js", error_reply_old, error_reply_new, "keep raw execution errors out of user-facing Telegram replies")
+
+print("Added bounded recovery retries and calm checkpoint status messages.")
