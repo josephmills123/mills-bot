@@ -50,6 +50,7 @@ jobs:
           cp patches/mills-runtime.patch.gz.b64 "$APP_DIR/patches/mills-runtime.patch.gz.b64"
           cp .github/workflows/mills-session.yml "$APP_DIR/.github/workflows/mills-session.yml"
           cp scripts/upgrade-runtime.py "$APP_DIR/scripts/upgrade-runtime.py"
+          cp runtime-overrides/ms365_mcp.js "$APP_DIR/src/ms365_mcp.js"
           cd "$APP_DIR"
           npm ci
           node --check scripts/patch-upgrade.js
