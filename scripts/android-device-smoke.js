@@ -12,7 +12,7 @@ const device = require("../src/device_tools");
   if (apps.startsWith("error:")) throw new Error("Android app inventory failed: " + apps);
   console.log("ANDROID APP INVENTORY OK\n" + apps.slice(0, 1200));
   const apkUrl = "https://f-droid.org/F-Droid.apk";
-  const apkResponse = await fetch(apkUrl);
+  const apkResponse = await fetch(apkUrl, { signal: AbortSignal.timeout(180000) });
   if (!apkResponse.ok) throw new Error("Official F-Droid APK download failed: HTTP " + apkResponse.status);
   const apk = Buffer.from(await apkResponse.arrayBuffer());
   if (apk.length < 1000000) throw new Error("Official F-Droid APK download was unexpectedly small");
