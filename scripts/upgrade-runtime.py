@@ -57,7 +57,8 @@ replace_once("start.js", '''  async boot() {
           return result;
         };
         client.powHeader = (...args) => remoteFallback.powHeader(...args);
-        client.model = config.env("FAVOUR_LOCAL_MODEL", "qwen3:4b-instruct") + " (local)";
+        client.model = config.env("FAVOUR_LOCAL_MODEL", "qwen3:4b-instruct");
+        client.brainName = "Favour local Qwen";
       } else {
         client = new Client(this.auth);
         client.model = modelSwitch.current(this.auth.model);
