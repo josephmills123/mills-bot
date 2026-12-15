@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      VEX_DATA_DIR: ${{ runner.temp }}/mills-android-smoke
+      VEX_DATA_DIR: ${{ github.workspace }}/mills-android-smoke
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -57,7 +57,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 35
     env:
-      VEX_DATA_DIR: ${{ runner.temp }}\\mills-windows-smoke
+      VEX_DATA_DIR: ${{ github.workspace }}/mills-windows-smoke
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
