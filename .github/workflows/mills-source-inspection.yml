@@ -54,6 +54,8 @@ jobs:
           npm ci
           node --check scripts/patch-upgrade.js
           node scripts/patch-upgrade.js
-          python scripts/upgrade-runtime.py .
+          cd "$GITHUB_WORKSPACE"
+          tar -czf "$RUNNER_TEMP/mills-patched-source.tar.gz" -C "$APP_DIR" .
+          python scripts/upgrade-runtime.py "$APP_DIR"
           node --check start.js
           npm test
