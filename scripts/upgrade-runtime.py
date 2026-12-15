@@ -140,13 +140,13 @@ if old not in source:
     raise SystemExit("admin regression test anchor not found")
 source = source.replace(old, new, 1)
 anchor = '''}
-\`;
+`;
 const result = spawnSync(process.execPath, ["-e", script],'''
 replace = '''}
 prompt.setActiveAgent("12345:tg:mills", "mills");
 prompt.setActiveAgent("12345:tg:favour", "favour");
 if (prompt.activeAgent("12345:tg:mills") !== "mills" || prompt.activeAgent("12345:tg:favour") !== "favour") throw new Error("Mills and Favour persona state is not isolated");
-\`;
+`;
 const result = spawnSync(process.execPath, ["-e", script],'''
 if anchor not in source:
     raise SystemExit("persona isolation test anchor not found")
