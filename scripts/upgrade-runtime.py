@@ -157,6 +157,14 @@ if anchor not in source:
 p.write_text(source.replace(anchor, replace, 1))
 
 
+replace_once("src/mcp_queue.js", """    if (this.timer.unref) this.timer.unref();
+""", "", "keep MCP workers alive")
+
+replace_once("start.js", """    this.mcpQueue.start(this.getClient());
+    log(BANNER);""", """    const queueStarted = this.mcpQueue.start(this.getClient());
+    if (isWorker && !queueStarted) throw new Error("worker role requires MCP_URL and MCP_TOKEN");
+    log(BANNER);""", "require active MCP queue for workers")
+
 replace_once("src/tools.js", 'const deviceTools = require("./device_tools");', """const deviceTools = require("./device_tools");
 const ms365Mcp = require("./ms365_mcp");""", "Outlook MCP import")
 replace_once("src/tools.js", "const HANDLERS = {", """async function ms365Tool(userId, args) {
@@ -215,8 +223,10 @@ Never guess Microsoft tool names or argument fields. Use the schema returned by 
 
 replace_once("tests/run.js", 'console.log("Mills tests passed:', '''const toolsModule = require("../src/tools");
 const parserSource = fs.readFileSync(path.join(root, "src/toolcalls.js"), "utf8");
+const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");
 if (!toolsModule.HANDLERS.ms365) throw new Error("Outlook MCP handler missing");
 if (!parserSource.includes('"ms365"')) throw new Error("Outlook MCP tool parser missing");
+if (queueSource.includes("this.timer.unref")) throw new Error("MCP worker queue must keep the worker process alive");
 console.log("Mills tests passed:''', "Outlook MCP regression tests")
 
 print("Applied independent Mills/Favour Telegram routing, state isolation, and Outlook MCP bridge.")
