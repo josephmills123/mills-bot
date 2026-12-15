@@ -27,16 +27,14 @@ replace_once("start.js", '''    this.client = null;
     this.wa = null;
 ''', "client registry")
 
-replace_once("start.js", '''  getClient() {
-    if (!this.client) this.client = new Client(this.auth);
-    return this.client;
-  }
-''', '''  getClient(agentName = "mills") {
+replace_once("start.js", '''  async boot() {
+''', '''  getAgentClient(agentName = "mills") {
     const key = String(agentName || "mills").toLowerCase();
     if (!this.clients.has(key)) this.clients.set(key, new Client(this.auth));
-    if (key === "mills") this.client = this.clients.get(key);
     return this.clients.get(key);
   }
+
+  async boot() {
 ''', "per-agent model clients")
 
 p = root / "start.js"
@@ -124,8 +122,8 @@ chunk_replace('''    } else if (called) {
     users.touch(userId, null, message.firstName || message.username);
 ''', "selector-only message handling")
 
-chunk = chunk.replace("      this.getClient(),\n      this.allowed\n", "      this.getClient(botName),\n      this.allowed\n")
-chunk = chunk.replace("new Agent(this.getClient(), userId, {", "new Agent(this.getClient(botName), userId, {")
+chunk = chunk.replace("      this.getClient(),\n      this.allowed\n", "      this.getAgentClient(botName),\n      this.allowed\n")
+chunk = chunk.replace("new Agent(this.getClient(), userId, {", "new Agent(this.getAgentClient(botName), userId, {")
 source = source[:start] + chunk + source[end:]
 p.write_text(source)
 
