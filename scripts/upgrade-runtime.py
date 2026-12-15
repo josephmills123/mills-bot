@@ -1335,3 +1335,10 @@ replace_once("start.js", '''      }
 ''', "close agent execution without an orphan try block")
 
 print("Corrected the typing cleanup control-flow block.")
+
+
+replace_once("start.js", '''      }
+
+      const finalText = String(result && result.text || "").trim();
+''', '''      const finalText = String(result && result.text || "").trim();
+''', "remove obsolete typing try closing brace");
