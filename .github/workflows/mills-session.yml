@@ -1,6 +1,13 @@
 name: Mills Bot - All Device Environments
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/upgrade-runtime.py"
+      - "mills-bot-upgrade.zip"
+      - "runtime-overrides/**"
+      - ".github/workflows/mills-session.yml"
   workflow_dispatch:
 
 permissions:
