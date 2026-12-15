@@ -49,9 +49,11 @@ jobs:
           cp scripts/patch-upgrade.js "$APP_DIR/scripts/patch-upgrade.js"
           cp patches/mills-runtime.patch.gz.b64 "$APP_DIR/patches/mills-runtime.patch.gz.b64"
           cp .github/workflows/mills-session.yml "$APP_DIR/.github/workflows/mills-session.yml"
+          cp scripts/upgrade-runtime.py "$APP_DIR/scripts/upgrade-runtime.py"
           cd "$APP_DIR"
           npm ci
           node --check scripts/patch-upgrade.js
           node scripts/patch-upgrade.js
+          python scripts/upgrade-runtime.py "$APP_DIR"
           node --check start.js
           npm test
