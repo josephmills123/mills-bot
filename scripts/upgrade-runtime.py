@@ -32,7 +32,7 @@ replace_once("start.js", '''  async boot() {
     const key = String(agentName || "mills").toLowerCase();
     if (!this.clients.has(key)) {
       let client;
-      if (key === "favour" && config.env("FAVOUR_LOCAL_LLM", "true").toLowerCase() !== "false") {
+      if (key === "favour") {
         const remoteFallback = new Client(this.auth);
         client = new Client({
           apiKey: config.env("FAVOUR_LOCAL_API_KEY", "ollama"),
