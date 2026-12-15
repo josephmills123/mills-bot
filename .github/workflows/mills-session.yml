@@ -70,7 +70,7 @@ jobs:
       - name: Install system and Node dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg blender imagemagick build-essential python3-venv python3-dev zip unzip
           python -m pip install --upgrade yt-dlp
           npm ci
           npm test
