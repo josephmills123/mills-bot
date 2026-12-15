@@ -1181,3 +1181,142 @@ replace_once("tests/run.js", '''if (parsedOpenAI.length !== 1 || parsedOpenAI[0]
 const nestedToolCall = toolcalls.parse(String.fromCharCode(96).repeat(3) + "json\\\\n" + JSON.stringify({ tool_call: { name: "list_files", arguments: { path: "." } } }) + "\\\\n" + String.fromCharCode(96).repeat(3));
 if (nestedToolCall.length !== 1 || nestedToolCall[0].name !== "list_files" || nestedToolCall[0].arguments.path !== ".") throw new Error("nested local-model tool_call envelope parsing failed");
 ''', "test nested Qwen tool-call envelope")
+
+
+# Shared task mailbox: Both gives Mills and Favour one collaboration ID and a
+# durable channel to exchange findings, questions and review notes.
+replace_once("src/tools.js", '''const ms365Mcp = require("./ms365_mcp");
+''', '''const ms365Mcp = require("./ms365_mcp");
+const team = require("./team");
+''', "load shared team mailbox")
+replace_once("src/tools.js", '''async function ms365Tool(userId, args) {
+  return ms365Mcp.run(userId, args);
+}
+''', '''async function ms365Tool(userId, args) {
+  return ms365Mcp.run(userId, args);
+}
+
+async function teamTool(userId, args) {
+  return team.run(userId, args);
+}
+''', "register team mailbox handler")
+replace_once("src/tools.js", '''  ms365: ms365Tool,
+};''', '''  ms365: ms365Tool,
+  team: teamTool,
+};''', "expose team mailbox tool")
+replace_once("src/toolcalls.js", '''  "ms365",
+];''', '''  "ms365",
+  "team",
+];''', "allow team tool calls")
+
+replace_once("start.js", '''      const updateKey = botName + ":" + String(chatId) + ":" + String(message.messageId);
+''', '''      const updateKey = String(chatId) + ":" + String(message.messageId);
+''', "deduplicate group updates across both bot tokens")
+replace_once("start.js", '''    if (called === "both") {
+      if (group && botName !== "mills") return;
+''', '''    if (called === "both") {
+''', "allow either bot to initiate Both in groups")
+replace_once("start.js", '''        text: name + ": " + task,
+        botName: name,
+        telegramClient: this.telegramBots.get(name),
+        _millsFanoutChild: true,
+''', '''        text: name + ": " + task,
+        botName: name,
+        telegramClient: this.telegramBots.get(name),
+        _millsFanoutChild: true,
+        _millsCollabId: "tg-" + String(chatId) + "-" + String(message.messageId || Date.now()),
+        _millsCollabRole: name === "mills" ? "lead" : "peer-reviewer",
+''', "attach shared collaboration context to both turns")
+
+replace_once("start.js", '''      const botMention = message.botUsername && messageText.toLowerCase().includes("@" + message.botUsername.toLowerCase());
+      const repliedToThisBot = message.replyToUsername && message.botUsername && String(message.replyToUsername).toLowerCase() === String(message.botUsername).toLowerCase();
+''', '''      const botMention = message.botUsername && messageText.toLowerCase().includes("@" + message.botUsername.toLowerCase());
+      const repliedToThisBot = message.replyToUsername && message.botUsername && String(message.replyToUsername).toLowerCase() === String(message.botUsername).toLowerCase();
+      if (botMention) messageText = messageText.split("@" + message.botUsername).join("").trim();
+''', "strip bot mention from group task")
+
+replace_once("start.js", '''      const prepared = await this.prepareTelegramPrompt({ ...message, text: messageText }, userId);
+''', '''      if (message._millsCollabId) {
+        const role = message._millsCollabRole || (botName === "favour" ? "peer reviewer" : "lead operator");
+        messageText =
+          "[SHARED TEAM TASK] Collaboration ID: " + message._millsCollabId +
+          ". Your role: " + role + ". You are working with the other agent on the same task. " +
+          "Use the team tool with this exact collab_id to send useful findings/questions to the other agent and read their messages before finalizing. " +
+          "Do not duplicate their work unnecessarily; split independent parts, share evidence, and review each other's results.\\n\\n" +
+          messageText;
+      }
+      const prepared = await this.prepareTelegramPrompt({ ...message, text: messageText }, userId);
+''', "inject team role and shared mailbox id into agent task")
+
+replace_once("src/client.js", '''      max_tokens: 8000,
+''', '''      max_tokens: this.maxTokens || 8000,
+''', "allow per-model output token limits")
+replace_once("start.js", '''        client.timeoutMs = 180000;
+''', '''        client.timeoutMs = 180000;
+        client.maxTokens = 1800;
+''', "limit slow local model output length")
+replace_once("src/prompt.js", '''  for (const turn of (state.history || []).slice(-16)) {
+''', '''  const historyLimit = /:tg:favour$/i.test(String(userId || "")) ? 8 : 16;
+  for (const turn of (state.history || []).slice(-historyLimit)) {
+''', "keep Favour context compact for CPU inference")
+
+replace_once("start.js", '''      await telegram.typing(chatId);
+      const typingTicker = setInterval(() => {
+        telegram.typing(chatId).catch(() => {});
+      }, 4000);
+      if (typingTicker.unref) typingTicker.unref();
+
+      let result;
+      try {
+''', '''      let result;
+      try {
+''', "remove misleading long-running typing indicator")
+replace_once("start.js", '''      } finally {
+        clearInterval(typingTicker);
+      }
+
+      const finalText = String(result && result.text || "").trim();
+''', '''      }
+
+      const finalText = String(result && result.text || "").trim();
+''', "remove typing timer cleanup")
+
+replace_once("prompts/system_prompt.txt", '''## long-task execution and recovery
+''', '''## team collaboration
+
+When the user's task is marked [SHARED TEAM TASK], you are one of two distinct agents
+working on the same job. Use the provided collaboration ID with the team tool.
+At the start, send the other agent a concise note describing your assigned role and
+the part you will handle. During work, share verified findings, blockers and file
+locations. Read the teammate's notes before you finish. If you disagree, explain why
+and cite the evidence you checked. Do not merely repeat the same work. Mills owns
+final integration; Favour should independently review important assumptions, tests
+and outputs. Keep the user's Telegram replies separate under each bot identity.
+
+## long-task execution and recovery
+''', "teach both agents to communicate and coordinate")
+
+replace_once("prompts/tool_manual.txt", '''### ms365 — Microsoft 365 / Outlook
+''', '''### team — message the other agent on a shared task
+
+Both agents use the same collaboration mailbox when a task is launched with Both.
+Use the exact collaboration ID supplied in the task.
+
+Send a message with the team tool action send, collab_id, to and message fields.
+Read teammate messages with action read and the same collab_id.
+Check shared task status with action status and the same collab_id.
+The recipient can be mills, favour, or both. Messages are saved in the operator's shared task folder.
+
+### ms365 — Microsoft 365 / Outlook
+''', "document team mailbox usage")
+
+replace_once("tests/run.js", '''if (!toolsModule.HANDLERS.ms365) throw new Error("Outlook MCP handler missing");
+''', '''if (!toolsModule.HANDLERS.ms365) throw new Error("Outlook MCP handler missing");
+if (!toolsModule.HANDLERS.team) throw new Error("Mills/Favour team mailbox handler missing");
+''', "test team mailbox registration")
+replace_once("tests/run.js", '''if (!patchedStart.includes("Promise.allSettled(targets.map")) throw new Error("Both must fan out independently");
+''', '''if (!patchedStart.includes("Promise.allSettled(targets.map")) throw new Error("Both must fan out independently");
+if (!patchedStart.includes("_millsCollabId")) throw new Error("Both shared collaboration context missing");
+''', "test Both collaboration context")
+
+print("Added cross-bot group deduplication, shared Mills/Favour collaboration mailbox, faster local inference settings, and completion-only status.")
