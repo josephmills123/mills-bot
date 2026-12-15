@@ -8,7 +8,7 @@ const toolcalls = require("../src/toolcalls");
     body: JSON.stringify({
       model: process.env.FAVOUR_LOCAL_MODEL || "qwen3-vl:4b-instruct",
       temperature: 0,
-      max_tokens: 256,
+      max_tokens: 128,
       messages: [
         {
           role: "system",
@@ -36,6 +36,8 @@ const toolcalls = require("../src/toolcalls");
     body: JSON.stringify({
       model: process.env.FAVOUR_LOCAL_MODEL || "qwen3-vl:4b-instruct",
       stream: false,
+      think: false,
+      options: { temperature: 0, num_predict: 32 },
       messages: [{
         role: "user",
         content: "What color is the square? Answer with the color only.",
