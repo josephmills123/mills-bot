@@ -29,7 +29,7 @@ const notifyEndToken = '    }\n  }\n\n  // -------------------------------------
 const notifyEnd = s.indexOf(notifyEndToken, notifyStart);
 if (notifyStart < 0 || notifyEnd < 0) throw new Error("cannot locate startup notification block");
 if (!s.slice(notifyStart, notifyEnd).includes('role !== "worker"')) {
-  s = s.slice(0, notifyStart) + '    if (role !== "worker") {\n' + s.slice(notifyStart, notifyEnd) + '    }\n' + s.slice(notifyEnd + 6);
+  s = s.slice(0, notifyStart) + '    if (role !== "worker") {\n' + s.slice(notifyStart, notifyEnd + 6) + '\n    }\n' + s.slice(notifyEnd + 6);
 }
 const waSwitch = /\n    \/\/ Persona switching is handled locally so it costs no model\/API call\.[\s\S]*?\n    \/\/ Common call words select the named persona for this turn\/session\./;
 s = s.replace(waSwitch, '\n    // .switch is reserved for the WhatsApp connector model-switch command.\n    // Do not reinterpret it as a Mills/Favour persona selector.\n\n    // Common call words select the named persona for this turn/session.');
