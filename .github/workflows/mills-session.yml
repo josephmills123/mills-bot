@@ -14,6 +14,7 @@ env:
   DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
   DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
   DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL }}
+  DEEPSEEK_ALLOWED_MODELS: ${{ secrets.DEEPSEEK_ALLOWED_MODELS }}
   TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
   FAVOUR_TELEGRAM_BOT_TOKEN: ${{ secrets.FAVOUR_TELEGRAM_BOT_TOKEN }}
   ADMIN_ID: ${{ secrets.ADMIN_ID }}
@@ -25,42 +26,42 @@ env:
 
 jobs:
   browser-session:
-    name: Browser environment (Telegram + WhatsApp controller)
+    name: Browser environment - Telegram + WhatsApp controller
     runs-on: ubuntu-latest
     timeout-minutes: 345
     env:
       MILLS_ROLE: controller
     steps:
       - uses: actions/checkout@v4
-      - name: Extract application package
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Extract and patch application
         shell: bash
         run: |
           set -euo pipefail
-          test -f mills-bot-upgrade.zip
           DEST="$RUNNER_TEMP/mills-package"
           mkdir -p "$DEST"
           unzip -q mills-bot-upgrade.zip -d "$DEST"
           PACKAGE_JSON="$(find "$DEST" -name package.json -type f -print -quit)"
           test -n "$PACKAGE_JSON"
           cp -a "$(dirname "$PACKAGE_JSON")/." "$GITHUB_WORKSPACE/"
-          test -f start.js
-          test -f scripts/patch-upgrade.js
-          test -f scripts/run-session.sh
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
+          node scripts/patch-upgrade.js
+          node --check start.js
+          node --check src/model_switch.js
+          npm test
       - name: Install system and Node dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           python -m pip install --upgrade yt-dlp
           npm ci
-      - name: Validate and start controller
+      - name: Start controller
         run: bash scripts/run-session.sh
 
   android-phone-session:
-    name: Android phone emulator worker
+    name: Android emulator worker
     runs-on: ubuntu-latest
     timeout-minutes: 345
     env:
@@ -68,21 +69,22 @@ jobs:
       VEX_DATA_DIR: ${{ runner.temp }}/mills-worker-data
     steps:
       - uses: actions/checkout@v4
-      - name: Extract application package
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Extract and patch application
         shell: bash
         run: |
           set -euo pipefail
-          test -f mills-bot-upgrade.zip
           DEST="$RUNNER_TEMP/mills-package"
           mkdir -p "$DEST"
           unzip -q mills-bot-upgrade.zip -d "$DEST"
           PACKAGE_JSON="$(find "$DEST" -name package.json -type f -print -quit)"
           test -n "$PACKAGE_JSON"
           cp -a "$(dirname "$PACKAGE_JSON")/." "$GITHUB_WORKSPACE/"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
+          node scripts/patch-upgrade.js
+          node --check start.js
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -109,26 +111,24 @@ jobs:
       VEX_DATA_DIR: ${{ runner.temp }}\\mills-worker-data
     steps:
       - uses: actions/checkout@v4
-      - name: Extract application package
-        shell: pwsh
-        run: |
-          $archive = Join-Path $env:GITHUB_WORKSPACE "mills-bot-upgrade.zip"
-          if (!(Test-Path $archive)) { throw "mills-bot-upgrade.zip not found" }
-          $destination = Join-Path $env:RUNNER_TEMP "mills-package"
-          New-Item -ItemType Directory -Force -Path $destination | Out-Null
-          Expand-Archive -LiteralPath $archive -DestinationPath $destination -Force
-          $package = Get-ChildItem -Path $destination -Filter package.json -Recurse -File | Select-Object -First 1
-          if (!$package) { throw "No package.json found in upgrade archive" }
-          Copy-Item -Path (Join-Path $package.Directory.FullName "*") -Destination $env:GITHUB_WORKSPACE -Recurse -Force
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
-      - name: Install dependencies
+      - name: Extract and patch application
         shell: pwsh
         run: |
-          choco install ffmpeg yt-dlp -y --no-progress
-          npm ci
+          $destination = Join-Path $env:RUNNER_TEMP "mills-package"
+          New-Item -ItemType Directory -Force -Path $destination | Out-Null
+          Expand-Archive -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "mills-bot-upgrade.zip") -DestinationPath $destination -Force
+          $package = Get-ChildItem -Path $destination -Filter package.json -Recurse -File | Select-Object -First 1
+          if (!$package) { throw "No package.json found in upgrade archive" }
+          Copy-Item -Path (Join-Path $package.Directory.FullName "*") -Destination $env:GITHUB_WORKSPACE -Recurse -Force
+          node scripts/patch-upgrade.js
+          node --check start.js
+      - name: Install dependencies
+        shell: pwsh
+        run: npm ci
       - name: Start Windows worker
         shell: pwsh
         run: scripts/run-session.ps1
