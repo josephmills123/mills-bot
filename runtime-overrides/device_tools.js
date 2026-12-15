@@ -1,0 +1,216 @@
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const { execFile } = require("child_process");
+const config = require("./config");
+const TIMEOUT = 60000;
+
+function run(file, args, timeout = TIMEOUT) {
+  return new Promise((resolve) => execFile(file, args, { timeout, maxBuffer: 12 * 1024 * 1024, encoding: "utf8", windowsHide: true }, (err, stdout, stderr) => {
+    const out = [stdout, stderr].filter(Boolean).join("\n").trim();
+    if (err) {
+      const code = typeof err.code === "number" ? ` (exit ${err.code})` : "";
+      return resolve(`error: ${err.message}${code}${out ? `\n${out}` : ""}`);
+    }
+    resolve(out || "(command completed with no output)");
+  }));
+}
+function workspace(userId) {
+  const base = config.userWorkspace(userId);
+  const dir = path.join(base, "device");
+  fs.mkdirSync(dir, { recursive: true });
+  return { base, dir };
+}
+function safeName(value, fallback) {
+  const name = path.basename(String(value || fallback)).replace(/[^a-zA-Z0-9_.-]/g, "_").slice(0, 80);
+  return name || fallback;
+}
+function number(value, name) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0 || n > 10000) throw new Error(`${name} must be a number from 0 to 10000`);
+  return String(Math.round(n));
+}
+function localFile(userId, value, extension) {
+  const base = config.userWorkspace(userId);
+  const file = path.resolve(base, String(value || ""));
+  const relative = path.relative(base, file);
+  if (!value || relative.startsWith("..") || path.isAbsolute(relative)) throw new Error("file must be inside your Mills workspace");
+  if (extension && path.extname(file).toLowerCase() !== extension) throw new Error(`file must be a ${extension} file`);
+  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) throw new Error("file does not exist in your Mills workspace");
+  return file;
+}
+function adbDevices(output) {
+  return String(output).split(/\r?\n/).slice(1).map((line) => line.trim().split(/\s+/))
+    .filter((parts) => parts.length >= 2).map((parts) => ({ id: parts[0], state: parts[1] }));
+}
+
+async function android(userId, args = {}) {
+  const action = String(args.action || "status").toLowerCase();
+  const adb = process.env.ADB_PATH || "adb";
+  const call = async (...argv) => run(adb, argv);
+  const listing = await call("devices", "-l");
+  if (listing.startsWith("error:")) return `Android ADB is unavailable. ${listing}`;
+  const ready = adbDevices(listing).filter((device) => device.state === "device");
+  if (!ready.length) return `No Android device is ready. ADB reported:\n${listing}`;
+  const requested = String(args.device || "").trim();
+  const selected = requested ? ready.find((device) => device.id === requested) :
+    (ready.find((device) => device.id === "emulator-5554") || ready[0]);
+  if (!selected) return `Requested Android device '${requested}' is not connected and ready. Available: ${ready.map((d) => d.id).join(", ")}`;
+  const id = selected.id;
+  const cmd = async (...argv) => call("-s", id, ...argv);
+
+  if (action === "status") {
+    const [model, version, size, foreground] = await Promise.all([
+      cmd("shell", "getprop", "ro.product.model"), cmd("shell", "getprop", "ro.build.version.release"),
+      cmd("shell", "wm", "size"), cmd("shell", "dumpsys", "activity", "activities"),
+    ]);
+    const failed = [model, version, size].find((value) => String(value).startsWith("error:"));
+    if (failed) return failed;
+    const top = String(foreground).match(/mResumedActivity[^\n]*/)?.[0] || "foreground app unavailable";
+    return `Android device: ${id}\nModel: ${String(model).trim()}\nAndroid: ${String(version).trim()}\nDisplay: ${String(size).trim()}\n${top}`;
+  }
+  if (action === "screenshot") {
+    const { dir } = workspace(userId);
+    const file = path.join(dir, safeName(args.filename, `android-${Date.now()}.png`));
+    const binary = await new Promise((resolve) => execFile(adb, ["-s", id, "exec-out", "screencap", "-p"], {
+      encoding: "buffer", timeout: TIMEOUT, maxBuffer: 20 * 1024 * 1024,
+    }, (err, stdout, stderr) => resolve(err ? `error: ${String(stderr || err.message || "screenshot failed")}` : stdout)));
+    if (typeof binary === "string") return binary;
+    if (!binary || !binary.length) return "error: Android returned an empty screenshot";
+    fs.writeFileSync(file, binary);
+    return `Android screenshot saved: ${path.relative(config.userWorkspace(userId), file)}`;
+  }
+  if (action === "install") {
+    const apk = localFile(userId, args.file || args.path, ".apk");
+    const result = await cmd("install", "-r", apk);
+    if (/^error:|Failure/i.test(result)) return `Android app installation failed: ${result}`;
+    if (!/\bSuccess\b/i.test(result)) return `Android installation did not confirm success: ${result}`;
+    return `Successfully installed ${path.basename(apk)} on ${id}.`;
+  }
+  if (action === "tap") return cmd("shell", "input", "tap", number(args.x, "x"), number(args.y, "y"));
+  if (action === "swipe") return cmd("shell", "input", "swipe", number(args.x1, "x1"), number(args.y1, "y1"), number(args.x2, "x2"), number(args.y2, "y2"), number(args.duration_ms || 350, "duration_ms"));
+  if (action === "type") {
+    const value = String(args.text || "");
+    if (value.length > 2000) return "error: text is limited to 2000 characters";
+    const encoded = value.replace(/%/g, "%25").replace(/ /g, "%s").replace(/[&<>"'`]/g, "");
+    return cmd("shell", "input", "text", encoded);
+  }
+  if (action === "key") {
+    const keys = { enter: "66", back: "4", home: "3", recent: "187", menu: "82", volume_up: "24", volume_down: "25", power: "26", tab: "61", delete: "67" };
+    const key = keys[String(args.key || "").toLowerCase()];
+    if (!key) return `unsupported key. choose: ${Object.keys(keys).join(", ")}`;
+    return cmd("shell", "input", "keyevent", key);
+  }
+  if (action === "launch") {
+    const pkg = String(args.package || "").trim();
+    if (!/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/.test(pkg)) return "error: provide an Android package name";
+    return cmd("shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1");
+  }
+  if (action === "apps") return cmd("shell", "pm", "list", "packages", "-3");
+  if (action === "back") return cmd("shell", "input", "keyevent", "4");
+  if (action === "home") return cmd("shell", "input", "keyevent", "3");
+  if (action === "notifications") return cmd("shell", "cmd", "statusbar", "expand-notifications");
+  return "unknown Android action. use status, screenshot, install, tap, swipe, type, key, launch, apps, back, home, notifications";
+}
+
+const PS = String.raw`
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$action = $env:MILLS_DEVICE_ACTION
+switch ($action) {
+  'status' {
+    $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $active = (Get-Process | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 15 ProcessName,Id,MainWindowTitle | ConvertTo-Json -Compress)
+    $winget = Get-Command winget -ErrorAction SilentlyContinue
+    $choco = Get-Command choco -ErrorAction SilentlyContinue
+    Write-Output (('screen={0}x{1}' -f $screen.Width,$screen.Height) + [Environment]::NewLine + ('windows={0}' -f $active) + [Environment]::NewLine + ('winget={0}; choco={1}' -f [bool]$winget,[bool]$choco))
+  }
+  'screenshot' {
+    $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $bmp = New-Object System.Drawing.Bitmap($bounds.Width,$bounds.Height)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.CopyFromScreen($bounds.Location,[System.Drawing.Point]::Empty,$bounds.Size)
+    $bmp.Save($env:MILLS_DEVICE_FILE,[System.Drawing.Imaging.ImageFormat]::Png)
+    $g.Dispose(); $bmp.Dispose(); Write-Output 'screenshot saved'
+  }
+  'click' {
+    Add-Type @'
+using System; using System.Runtime.InteropServices;
+public class Mouse { [DllImport("user32.dll")] public static extern void SetCursorPos(int X,int Y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,uint x,uint y,uint d,UIntPtr e); }
+'@
+    [Mouse]::SetCursorPos([int]$env:MILLS_DEVICE_X,[int]$env:MILLS_DEVICE_Y)
+    [Mouse]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [Mouse]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
+    Write-Output 'clicked'
+  }
+  'type' { [System.Windows.Forms.SendKeys]::SendWait($env:MILLS_DEVICE_TEXT); Write-Output 'typed' }
+  'key' {
+    $map = @{enter='{ENTER}'; tab='{TAB}'; esc='{ESC}'; escape='{ESC}'; backspace='{BACKSPACE}'; delete='{DELETE}'; up='{UP}'; down='{DOWN}'; left='{LEFT}'; right='{RIGHT}'; ctrl_l='^a'; ctrl_c='^c'; ctrl_v='^v'; alt_f4='%{F4}'; win_d='^{ESC}'}
+    $k = $env:MILLS_DEVICE_KEY.ToLower(); if (!$map.ContainsKey($k)) { throw 'unsupported key' }
+    [System.Windows.Forms.SendKeys]::SendWait($map[$k]); Write-Output 'key sent'
+  }
+  'launch' {
+    $target = $env:MILLS_DEVICE_TARGET
+    if ($target -notmatch '^[A-Za-z0-9 _.:\\/-]{1,240}$') { throw 'invalid application target' }
+    Start-Process -FilePath $target -ErrorAction Stop; Write-Output 'launch requested'
+  }
+  'install' {
+    $id = $env:MILLS_DEVICE_TARGET
+    if ($id -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{1,120}$') { throw 'provide an exact winget package ID' }
+    $winget = Get-Command winget -ErrorAction SilentlyContinue
+    if ($winget) {
+      & winget install --id $id --exact --silent --accept-package-agreements --accept-source-agreements
+      if ($LASTEXITCODE -ne 0) { throw "winget installation failed with exit code $LASTEXITCODE" }
+      Write-Output "Successfully installed $id with winget."
+    } else {
+      $choco = Get-Command choco -ErrorAction SilentlyContinue
+      if (!$choco) { throw 'No supported Windows package manager (winget or choco) is installed.' }
+      $chocoId = if ($id -eq '7zip.7zip') { '7zip' } else { $id }
+      & choco install $chocoId -y --no-progress
+      if ($LASTEXITCODE -ne 0) { throw "Chocolatey installation failed with exit code $LASTEXITCODE" }
+      Write-Output "Successfully installed $id with Chocolatey."
+    }
+  }
+  'apps' {
+    $winget = Get-Command winget -ErrorAction SilentlyContinue
+    if ($winget) { & winget list --accept-source-agreements; if ($LASTEXITCODE -ne 0) { throw "winget list failed with exit code $LASTEXITCODE" } }
+    else { Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*,HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName | Select-Object -ExpandProperty DisplayName }
+  }
+  'processes' { Get-Process | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object ProcessName,Id,MainWindowTitle | Format-Table -AutoSize | Out-String }
+  default { throw 'unknown Windows desktop action' }
+}
+`;
+
+async function windows(userId, args = {}) {
+  const action = String(args.action || "status").toLowerCase();
+  const allowed = ["status", "screenshot", "click", "type", "key", "launch", "install", "apps", "processes"];
+  if (!allowed.includes(action)) return `unknown Windows action. use ${allowed.join(", ")}`;
+  const { dir } = workspace(userId);
+  const file = path.join(dir, safeName(args.filename, `windows-${Date.now()}.png`));
+  const env = { ...process.env, MILLS_DEVICE_ACTION: action, MILLS_DEVICE_FILE: file };
+  if (action === "click") { env.MILLS_DEVICE_X = number(args.x, "x"); env.MILLS_DEVICE_Y = number(args.y, "y"); }
+  if (action === "type") env.MILLS_DEVICE_TEXT = String(args.text || "").slice(0, 1500);
+  if (action === "key") env.MILLS_DEVICE_KEY = String(args.key || "");
+  if (action === "launch") env.MILLS_DEVICE_TARGET = String(args.target || "");
+  if (action === "install") env.MILLS_DEVICE_TARGET = String(args.package || args.id || "");
+  const result = await new Promise((resolve) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", PS], {
+    env, windowsHide: true, timeout: action === "install" ? 300000 : TIMEOUT, maxBuffer: 12 * 1024 * 1024, encoding: "utf8",
+  }, (err, stdout, stderr) => {
+    const out = [stdout, stderr].filter(Boolean).join("\n").trim();
+    if (err) return resolve(`error: ${err.message}${out ? `\n${out}` : ""}`);
+    resolve(out || "(command completed with no output)");
+  }));
+  if (action === "screenshot" && fs.existsSync(file)) return `Windows desktop screenshot saved: ${path.relative(config.userWorkspace(userId), file)}`;
+  return result;
+}
+
+async function device(userId, args = {}) {
+  const target = String(args.target || process.env.MILLS_DEVICE_TARGET || "auto").toLowerCase();
+  if (target === "android") return android(userId, args);
+  if (target === "windows" || target === "pc") return windows(userId, args);
+  if (target === "auto") return process.platform === "win32" ? windows(userId, args) : android(userId, args);
+  return "target must be android or windows";
+}
+
+module.exports = { device, android, windows };
