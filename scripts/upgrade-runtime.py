@@ -713,6 +713,22 @@ replace_once("start.js", """      for (const part of chunks(result.text, 4000)) 
       }
 """, "never send empty Telegram replies")
 
+replace_once("start.js", """    } catch (err) {
+      this.stats.errors += 1;
+      log("agent error:", err.message);
+      await telegram.sendText(chatId, `error: ${err.message}`);
+    } finally {
+""", """    } catch (err) {
+      this.stats.errors += 1;
+      log("agent error:", err.message);
+      try {
+        await telegram.sendText(chatId, `I hit an execution error: ${err.message}`);
+      } catch (deliveryError) {
+        log("could not deliver Telegram error reply:", deliveryError.message);
+      }
+    } finally {
+""", "keep Telegram delivery failures from breaking turn cleanup")
+
 replace_once("start.js", """    if (called === "both") {
 """, """    if (!message._millsFanoutChild && !message._millsInternalRetry && message.messageId !== undefined && message.messageId !== null) {
       const updateKey = botName + ":" + String(chatId) + ":" + String(message.messageId);
