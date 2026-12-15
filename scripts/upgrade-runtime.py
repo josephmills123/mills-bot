@@ -237,35 +237,15 @@ print("Applied independent Mills/Favour Telegram routing, state isolation, and O
 
 # Reliability, visible progress, and Telegram update de-duplication.
 replace_once("src/agent.js", "const MAX_REPAIRS = 1;", "const MAX_REPAIRS = 2;", "two-pass tool-call repair")
-""", "two-pass tool-call repair and progress stages")
-replace_once("src/agent.js", """    this.out = opts.out || (() => {});
-    this.state = stateStore.ensureSession(userId);
-""", """    this.out = opts.out || (() => {});
-    this.progress = typeof opts.progress === "function" ? opts.progress : null;
-    this.state = stateStore.ensureSession(userId);
-""", "agent progress callback")
-""", "initial visible progress")
-replace_once("src/agent.js", """        repairs += 1;
-        this.state.history.push({ role: "assistant", content: toolcalls.strip(reply) });
-        pending = toolcalls.REPAIR_PROMPT;
-""", """        repairs += 1;
-        this.state.history.push({ role: "assistant", content: "[Invalid tool-call formatting omitted. No tool was executed. Retry using the exact tool-call format.]" });
-        pending = toolcalls.REPAIR_PROMPT + (repairs > 1 ? "\\nThis is the final repair attempt. Use one valid tool name and a JSON object for arguments. Do not repeat the previous malformed format." : "");
-""", "repair without replaying malformed output")
-replace_once("src/agent.js", """        repairs += 1;
-        this.state.history.push({ role: "assistant", content: toolcalls.strip(reply) });
-        pending = toolcalls.NUDGE_PROMPT;
-""", """        repairs += 1;
-        this.state.history.push({ role: "assistant", content: "[The previous response did not execute a tool. Send a valid tool call or a concise final answer.]" });
-        pending = toolcalls.NUDGE_PROMPT;
-""", "stall repair without repeating output")
-replace_once("src/agent.js", """        const answer = gaveUp
-          ? "Couldn't get a clean command out of that one — the model kept replying in a format I can't run. Try rephrasing, or ask again."
-          : toolcalls.strip(reply) || reply;
-""", """        const answer = gaveUp
-          ? persona + " couldn't safely execute that step because the model returned an invalid command twice. Nothing was run for that step. Send 'continue' and I'll retry it with a simpler command."
-          : toolcalls.strip(reply) || reply;
-""", "agent-specific non-repeating recovery message")
+replace_once("src/agent.js", """    const rounds = config.maxRounds(this.userId);
+""", """    const rounds = config.maxRounds(this.userId);
+    const persona = /:tg:favour$/.test(this.userId) ? "Favour" : "Mills";
+""", "agent persona label")
+
+replace_once("src/agent.js", """      const results = [];
+      for (const call of calls) {
+        const output = await tools.run(this.userId, call);
+        const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
 """, """      const results = [];
       for (const call of calls) {
         let output;
@@ -282,7 +262,6 @@ replace_once("src/agent.js", """        const answer = gaveUp
           if (detail) await this.emitProgress(persona + " · ✅ Successfully completed: " + detail.slice(0, 180));
         }
 """, "meaningful outcome-only progress and isolated execution errors")
-""", "tool progress and isolated execution errors")
 
 replace_once("start.js", """    this.telegramBots = new Map();
     this.controls = new Map();
