@@ -236,31 +236,7 @@ console.log("Mills tests passed:''', "Outlook MCP regression tests")
 print("Applied independent Mills/Favour Telegram routing, state isolation, and Outlook MCP bridge.")
 
 # Reliability, visible progress, and Telegram update de-duplication.
-replace_once("src/agent.js", "const MAX_REPAIRS = 1;", """const MAX_REPAIRS = 2;
-
-function progressForTool(name) {
-  const stages = {
-    browser: "🌐 Chat → Browsing",
-    http: "🌐 Chat → Fetching information",
-    scrape: "🌐 Chat → Reading a webpage",
-    wget: "🌐 Chat → Downloading information",
-    run_shell: "⚙️ Build → Running a command",
-    write_file: "🛠️ Build → Writing a file",
-    read_file: "📖 Chat → Reading a file",
-    list_files: "📁 Chat → Checking files",
-    imgproc: "🖼️ Build → Processing an image",
-    image: "🎨 Build → Creating an image",
-    video: "🎬 Chat → Processing a video",
-    send_file: "📤 Chat → Sending a file",
-    ms365: "📧 Outlook → Working with Microsoft 365",
-    device: "📱 Device → Running a device task",
-    subagent: "🧩 Chat → Delegating a task",
-    task: "🧩 Chat → Managing a task",
-    checkpoint: "💾 Build → Saving a checkpoint",
-    undo: "↩️ Build → Reverting a change",
-  };
-  return stages[name] || "⚙️ Chat → Running " + String(name || "a tool");
-}
+replace_once("src/agent.js", "const MAX_REPAIRS = 1;", "const MAX_REPAIRS = 2;", "two-pass tool-call repair")
 """, "two-pass tool-call repair and progress stages")
 replace_once("src/agent.js", """    this.out = opts.out || (() => {});
     this.state = stateStore.ensureSession(userId);
@@ -268,14 +244,6 @@ replace_once("src/agent.js", """    this.out = opts.out || (() => {});
     this.progress = typeof opts.progress === "function" ? opts.progress : null;
     this.state = stateStore.ensureSession(userId);
 """, "agent progress callback")
-replace_once("src/agent.js", """    const rounds = config.maxRounds(this.userId);
-
-    for (let roundIndex = 0; roundIndex < rounds; roundIndex += 1) {
-""", """    const rounds = config.maxRounds(this.userId);
-    const persona = /:tg:favour$/.test(this.userId) ? "Favour" : "Mills";
-    await this.emitProgress(persona + " · 💬 Chat → Planning");
-
-    for (let roundIndex = 0; roundIndex < rounds; roundIndex += 1) {
 """, "initial visible progress")
 replace_once("src/agent.js", """        repairs += 1;
         this.state.history.push({ role: "assistant", content: toolcalls.strip(reply) });
@@ -298,14 +266,8 @@ replace_once("src/agent.js", """        const answer = gaveUp
           ? persona + " couldn't safely execute that step because the model returned an invalid command twice. Nothing was run for that step. Send 'continue' and I'll retry it with a simpler command."
           : toolcalls.strip(reply) || reply;
 """, "agent-specific non-repeating recovery message")
-replace_once("src/agent.js", """      const results = [];
-      for (const call of calls) {
-        const output = await tools.run(this.userId, call);
-        const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
 """, """      const results = [];
       for (const call of calls) {
-        const stage = progressForTool(call.name);
-        await this.emitProgress(persona + " · " + stage);
         let output;
         try {
           output = await tools.run(this.userId, call);
@@ -313,7 +275,13 @@ replace_once("src/agent.js", """      const results = [];
           output = "tool execution error: " + (error && error.message ? error.message : String(error));
         }
         const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
-        await this.emitProgress(persona + " · ✅ " + stage.replace(/^.*→\\s*/, "") + " complete");
+        const sideEffectTools = new Set(["write_file", "wget", "send_file", "image", "video", "imgproc", "device", "ms365"]);
+        const failed = /\\b(error|failed|failure|denied|not found|could not|cannot|invalid)\\b/i.test(trimmed);
+        if (sideEffectTools.has(call.name) && !failed && trimmed && trimmed !== "undefined") {
+          const detail = trimmed.split(/[\\r\\n]/).map((line) => line.trim()).find(Boolean) || "";
+          if (detail) await this.emitProgress(persona + " · ✅ Successfully completed: " + detail.slice(0, 180));
+        }
+""", "meaningful outcome-only progress and isolated execution errors")
 """, "tool progress and isolated execution errors")
 
 replace_once("start.js", """    this.telegramBots = new Map();
@@ -426,8 +394,8 @@ const patchedStart = fs.readFileSync(path.join(root, "start.js"), "utf8");
 const patchedAgent = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
 if (!patchedStart.includes("Promise.allSettled(targets.map")) throw new Error("Both must fan out independently");
 if (!patchedStart.includes("seenTelegramUpdates")) throw new Error("Telegram duplicate-update guard missing");
-if (!patchedAgent.includes("Chat → Planning") || !patchedAgent.includes("progressForTool")) throw new Error("visible progress updates missing");
-console.log("Mills tests passed: independent agents, Both fan-out, progress updates, duplicate suppression, tool-call recovery, DSML/OpenAI parsing, and Android/Windows worker wiring.");
+if (!patchedAgent.includes("Successfully completed:") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
+console.log("Mills tests passed: independent agents, Both fan-out, meaningful outcome-only progress, duplicate suppression, tool-call recovery, DSML/OpenAI parsing, and Android/Windows worker wiring.");
 """, "expanded regression suite")
 
 print("Applied independent Mills/Favour routing, visible progress, duplicate suppression, resilient tool parsing, and Outlook MCP bridge.")
