@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/mills-app"
           unzip -q mills-bot-upgrade.zip -d "$RUNNER_TEMP/mills-app"
-          PACKAGE_JSON="$(find "$RUNNER_TEMP/mills-app" -name package.json -type f -print -quit)"
+          PACKAGE_JSON="$(find "$RUNNER_TEMP/mills-app" -path "*/node_modules" -prune -o -name package.json -type f -print -quit)"
           test -n "$PACKAGE_JSON"
           echo "APP_DIR=$(dirname "$PACKAGE_JSON")" >> "$GITHUB_ENV"
       - name: Apply compatible security fixes
@@ -50,6 +50,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          find "$APP_DIR" -type d -name node_modules -prune -exec rm -rf {} +
           cd "$RUNNER_TEMP/mills-app"
           rm -f "$GITHUB_WORKSPACE/mills-bot-upgrade.zip"
           zip -qr "$GITHUB_WORKSPACE/mills-bot-upgrade.zip" mills-work
