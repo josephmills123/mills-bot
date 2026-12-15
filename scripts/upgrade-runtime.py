@@ -1043,9 +1043,10 @@ replace_once("tests/run.js", '''if (!startSource.includes("qwen3-vl:4b-instruct"
 ''', '''if (!startSource.includes("qwen3-vl:4b-instruct") || startSource.includes("fallbackClient") || startSource.includes("remoteFallback")) throw new Error("Favour must stay on its independent local brain without Mills fallback");
 if (startSource.includes('client.describeImage = (...args) => localVisionClient.describeImage(...args)')) throw new Error("Mills must not share Favour's local vision endpoint");
 ''', "assert separate brain endpoints")
-replace_once("tests/run.js", '''if (!patchedAgent.includes("Successfully completed:") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
-''', '''if (!patchedAgent.includes("Successfully completed:") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
-if (!patchedAgent.includes("pending_tool") || !patchedAgent.includes("last completed checkpoint") || !patchedAgent.includes("Recovery rule")) throw new Error("durable checkpoint and recovery policy missing");
+replace_once("tests/run.js", '''if (!patchedAgent.includes("Successfully ") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
+''', '''if (!patchedAgent.includes("Successfully ") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
+if (!patchedAgent.includes("pending_tool") || !patchedAgent.includes("last completed checkpoint") || !patchedAgent.includes("Recovery rule") || !patchedAgent.includes("retryableTools") || !patchedAgent.includes("MAX_REPAIRS = 4")) throw new Error("durable checkpoint and recovery policy missing");
+if (!fs.readFileSync(path.join(root, "prompts/system_prompt.txt"), "utf8").includes("long-task execution and recovery")) throw new Error("long-task execution policy missing");
 if (!fs.readFileSync(path.join(root, "src/state.js"), "utf8").includes("active_task")) throw new Error("durable active task state missing");
 ''', "assert durable recovery checkpoints")
 replace_once("tests/run.js", '''  if (progress.length !== 1 || !progress[0].includes("Successfully downloaded")) throw new Error("Agent progress callback did not deliver one deduplicated completed outcome");
@@ -1119,10 +1120,6 @@ replace_once("src/agent.js", '''        const progressTools = new Set(["write_fi
         }
 ''', "report concrete completed progress instead of generic chatter")
 
-replace_once("tests/run.js", '''if (!patchedAgent.includes("pending_tool") || !patchedAgent.includes("last completed checkpoint") || !patchedAgent.includes("Recovery rule")) throw new Error("durable checkpoint and recovery policy missing");
-''', '''if (!patchedAgent.includes("pending_tool") || !patchedAgent.includes("last completed checkpoint") || !patchedAgent.includes("Recovery rule") || !patchedAgent.includes("retryableTools") || !patchedAgent.includes("MAX_REPAIRS = 4")) throw new Error("durable checkpoint and recovery policy missing");
-if (!fs.readFileSync(path.join(root, "prompts/system_prompt.txt"), "utf8").includes("long-task execution and recovery")) throw new Error("long-task execution policy missing");
-''', "test end-to-end execution policy")
 
 print("Added verified long-task execution instructions and concrete completion-only progress messages.")
 
