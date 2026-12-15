@@ -1319,3 +1319,24 @@ if (!patchedStart.includes("_millsCollabId")) throw new Error("Both shared colla
 print("Added cross-bot group deduplication, shared Mills/Favour collaboration mailbox, faster local inference settings, and completion-only status.")
 
 
+
+
+# Resolve an addressed bot mention before parsing the Mills/Favour/Both selector.
+# This lets "@MillsBot Both: ..." enter the same fan-out path as "Both: ...".
+replace_once("start.js", '''    const group = message.chatType === "group" || message.chatType === "supergroup";
+    const callMatch = messageText.match(/^\\s*@?(mills|favour|both)\\s*[:,]?\\s*/i);
+''', '''    const group = message.chatType === "group" || message.chatType === "supergroup";
+    const botWasMentioned = Boolean(group && message.botUsername && messageText.toLowerCase().includes("@" + message.botUsername.toLowerCase()));
+    if (botWasMentioned) messageText = messageText.split("@" + message.botUsername).join("").trim();
+    const callMatch = messageText.match(/^\\s*@?(mills|favour|both)\\s*[:,]?\\s*/i);
+''', "parse Both after removing the addressed bot mention")
+replace_once("start.js", '''      const botMention = message.botUsername && messageText.toLowerCase().includes("@" + message.botUsername.toLowerCase());
+      const repliedToThisBot = message.replyToUsername && message.botUsername && String(message.replyToUsername).toLowerCase() === String(message.botUsername).toLowerCase();
+      if (botMention) messageText = messageText.split("@" + message.botUsername).join("").trim();
+''', '''      const botMention = botWasMentioned;
+      const repliedToThisBot = message.replyToUsername && message.botUsername && String(message.replyToUsername).toLowerCase() === String(message.botUsername).toLowerCase();
+''', "retain mention authorization after normalizing group text")
+replace_once("tests/run.js", '''if (!patchedStart.includes("_millsCollabId")) throw new Error("Both shared collaboration context missing");
+''', '''if (!patchedStart.includes("_millsCollabId")) throw new Error("Both shared collaboration context missing");
+if (!patchedStart.includes("botWasMentioned")) throw new Error("group bot mention normalization missing");
+''', "test addressed group Both routing")
