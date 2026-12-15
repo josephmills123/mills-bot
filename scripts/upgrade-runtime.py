@@ -78,10 +78,13 @@ replace_once("start.js", """  async boot() {
     const adminId = config.env("ADMIN_ID");
     const bookingSource = path.join(config.ROOT, "data", "us-catering-booking-platforms.json");
     if (adminId && fs.existsSync(bookingSource)) {
-      const researchDir = path.join(config.userWorkspace(adminId), "research");
-      fs.mkdirSync(researchDir, { recursive: true });
-      const savedDirectory = path.join(researchDir, "us-catering-booking-platforms.json");
-      if (!fs.existsSync(savedDirectory)) fs.copyFileSync(bookingSource, savedDirectory);
+      const operatorSessions = [adminId, adminId + ":tg:mills", adminId + ":tg:favour"];
+      for (const sessionId of operatorSessions) {
+        const researchDir = path.join(config.userWorkspace(sessionId), "research");
+        fs.mkdirSync(researchDir, { recursive: true });
+        const savedDirectory = path.join(researchDir, "us-catering-booking-platforms.json");
+        if (!fs.existsSync(savedDirectory)) fs.copyFileSync(bookingSource, savedDirectory);
+      }
     }
 """, "persist researched catering directory in admin workspace")
 
