@@ -160,13 +160,19 @@ public class Mouse { [DllImport("user32.dll")] public static extern void SetCurs
     if ($id -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{1,120}$') { throw 'provide an exact winget package ID' }
     $winget = Get-Command winget -ErrorAction SilentlyContinue
     if ($winget) {
-      & winget install --id $id --exact --silent --accept-package-agreements --accept-source-agreements
-      if ($LASTEXITCODE -ne 0) { throw "winget installation failed with exit code $LASTEXITCODE" }
-      Write-Output "Successfully installed $id with winget."
+      $installOutput = & winget install --id $id --exact --silent --accept-package-agreements --accept-source-agreements 2>&1 | Out-String
+      $installExit = $LASTEXITCODE
+      if ($installExit -ne 0 -and $installOutput -match 'already installed|No available upgrade found') {
+        Write-Output "$id is already installed; winget confirmed the package."
+      } elseif ($installExit -ne 0) {
+        throw "winget installation failed with exit code $installExit. $installOutput"
+      } else {
+        Write-Output "Successfully installed $id with winget."
+      }
     } else {
       $choco = Get-Command choco -ErrorAction SilentlyContinue
       if (!$choco) { throw 'No supported Windows package manager (winget or choco) is installed.' }
-      $chocoId = if ($id -eq '7zip.7zip') { '7zip' } else { $id }
+      $chocoId = switch ($id) { '7zip.7zip' { '7zip' } 'SumatraPDF.SumatraPDF' { 'sumatrapdf' } default { $id } }
       & choco install $chocoId -y --no-progress
       if ($LASTEXITCODE -ne 0) { throw "Chocolatey installation failed with exit code $LASTEXITCODE" }
       Write-Output "Successfully installed $id with Chocolatey."
