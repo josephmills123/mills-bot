@@ -1120,7 +1120,7 @@ replace_once("src/agent.js", '''        const progressTools = new Set(["write_fi
 ''', "report concrete completed progress instead of generic chatter")
 
 replace_once("tests/run.js", '''if (!patchedAgent.includes("pending_tool") || !patchedAgent.includes("last completed checkpoint") || !patchedAgent.includes("Recovery rule")) throw new Error("durable checkpoint and recovery policy missing");
-''', '''if (!patchedAgent.includes("pending_tool") || !patchedAgent.includes("last completed checkpoint") || !patchedAgent.includes("Recovery rule")) throw new Error("durable checkpoint and recovery policy missing");
+''', '''if (!patchedAgent.includes("pending_tool") || !patchedAgent.includes("last completed checkpoint") || !patchedAgent.includes("Recovery rule") || !patchedAgent.includes("retryableTools") || !patchedAgent.includes("MAX_REPAIRS = 4")) throw new Error("durable checkpoint and recovery policy missing");
 if (!fs.readFileSync(path.join(root, "prompts/system_prompt.txt"), "utf8").includes("long-task execution and recovery")) throw new Error("long-task execution policy missing");
 ''', "test end-to-end execution policy")
 
@@ -1159,9 +1159,4 @@ replace_once("src/agent.js", '''        try {
           if (!retryableTools.has(call.name) || !transient || attempt === 3) break;
           await new Promise((resolve) => setTimeout(resolve, attempt * 1200));
         }
-        const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
-''', "retry safe transient tool failures")
-
-replace_once("tests/run.js", '''if (!patchedAgent.includes("pending_tool") || !patchedAgent.includes("last completed checkpoint") || !patchedAgent.includes("Recovery rule")) throw new Error("durable checkpoint and recovery policy missing");
-''', '''if (!patchedAgent.includes("pending_tool") || !patchedAgent.includes("last completed checkpoint") || !patchedAgent.includes("Recovery rule") || !patchedAgent.includes("retryableTools") || !patchedAgent.includes("MAX_REPAIRS = 4")) throw new Error("durable checkpoint and recovery policy missing");
-''', "test bounded retry and checkpoint recovery")
+        const trimmed = Stri
