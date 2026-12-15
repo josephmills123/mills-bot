@@ -1064,3 +1064,62 @@ replace_once("tests/run.js", '''  if (progress.length !== 1 || !progress[0].incl
 ''', "test durable task resume")
 
 print("Applied independent local Favour brain, durable per-tool checkpoints, automatic transient retries, meaningful progress, and resume-from-failure recovery.")
+
+
+# Tell both agents to finish long jobs with verified outputs and continue from
+# checkpoints instead of stopping at the first recoverable tool failure.
+replace_once("prompts/system_prompt.txt", '''## tools
+''', '''## long-task execution and recovery
+
+For a multi-step task, execute it end to end. Do not stop after describing a plan.
+Use the available browser, shell, file, media, device and connector tools rather than
+claiming a capability you have not used. Keep work inside a dedicated project
+workspace. For code, inspect existing files first, make small reversible changes,
+run tests and builds, inspect the actual output, repair failures, and rerun the
+relevant checks before reporting completion. Do not overwrite a working project
+without a backup or a clear reason.
+
+For research, collect source URLs and operating/location details, save the findings
+to a structured file, check duplicates, and verify the final file can be opened.
+For media work, use the installed media tools (FFmpeg and image processing) where
+they fit; use the Windows app controls only when an actual desktop application is
+required. Never claim that CapCut or another GUI app was used unless you opened it
+and verified the result on the active Windows desktop.
+
+After every tool call, inspect its result. If a step fails, preserve successful
+work, diagnose the exact failed step, choose a corrected or alternate method, and
+continue from the latest saved checkpoint. Never restart the whole job or repeat
+a side effect until you have checked whether it already happened. If a worker
+restarts, inspect the saved files and the interrupted operation before continuing.
+Do not finish with a generic error when useful work can still be completed.
+
+Do not send planning chatter or repeated "working" updates. Only report a
+meaningful completed result, such as a file downloaded, app installed, project
+built, test passed, video rendered, or booking request submitted. Distinguish a
+submitted request from a confirmed booking.
+
+## tools
+''', "add verified long-task execution policy")
+replace_once("src/agent.js", '''        const progressTools = new Set(["write_file", "send_file", "image", "video", "imgproc", "pack", "device"]);
+        const successOutcome = /\\\\b(downloaded|saved|created|sent|uploaded|installed|launched|submitted|booked|updated|deleted|wrote|captured|exported|copied|verified|done)\\\\b/i.test(trimmed);
+        const failed = /\\\\b(error|failed|failure|denied|not found|could not|cannot|invalid)\\\\b/i.test(trimmed);
+        if (progressTools.has(call.name) && successOutcome && !failed && trimmed && trimmed !== "undefined") {
+          const detail = trimmed.split(/[\\\\r\\\\n]/).map((line) => line.trim()).find(Boolean) || "";
+          if (detail) await this.emitProgress(persona + " · ✅ Successfully completed: " + detail.slice(0, 180));
+        }
+''', '''        const progressTools = new Set(["write_file", "send_file", "image", "video", "imgproc", "pack", "device"]);
+        const successOutcome = /\\\\b(downloaded|saved|created|sent|uploaded|installed|launched|submitted|booked|updated|deleted|wrote|captured|exported|copied|verified|done|generated|edited|blended)\\\\b/i.test(trimmed) || (call.name === "imgproc" && /->/.test(trimmed));
+        const failed = /\\\\b(error|failed|failure|denied|not found|could not|cannot|invalid)\\\\b/i.test(trimmed);
+        if (progressTools.has(call.name) && successOutcome && !failed && trimmed && trimmed !== "undefined") {
+          const detail = trimmed.split(/[\\\\r\\\\n]/).map((line) => line.trim()).find(Boolean) || "";
+          const verbs = { write_file: "saved file", send_file: "sent file", image: "generated or edited image", video: "processed video", imgproc: "processed image", pack: "created archive", device: "completed device action" };
+          if (detail) await this.emitProgress(persona + " · Successfully " + (verbs[call.name] || "completed task") + ": " + detail.slice(0, 180));
+        }
+''', "report concrete completed progress instead of generic chatter")
+
+replace_once("tests/run.js", '''if (!patchedAgent.includes("pending_tool") || !patchedAgent.includes("last completed checkpoint") || !patchedAgent.includes("Recovery rule")) throw new Error("durable checkpoint and recovery policy missing");
+''', '''if (!patchedAgent.includes("pending_tool") || !patchedAgent.includes("last completed checkpoint") || !patchedAgent.includes("Recovery rule")) throw new Error("durable checkpoint and recovery policy missing");
+if (!fs.readFileSync(path.join(root, "prompts/system_prompt.txt"), "utf8").includes("long-task execution and recovery")) throw new Error("long-task execution policy missing");
+''', "test end-to-end execution policy")
+
+print("Added verified long-task execution instructions and concrete completion-only progress messages.")
