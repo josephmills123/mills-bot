@@ -1,128 +1,22 @@
-name: Mills Bot Session
+name: Mills Bot Session (Retired)
 
-# Manual start only. Starts the Telegram bot for a few hours, then saves its data.
 on:
   workflow_dispatch:
-    inputs:
-      hours:
-        description: "Session length in hours (max 5.75)"
-        required: false
-        default: "5.75"
 
 permissions:
-  contents: write   # only used to save the encrypted backup to the bot-data branch
+  contents: read
 
 concurrency:
-  group: mills-bot          # one session at a time (Telegram allows one poller)
+  group: mills-bot-controller
   cancel-in-progress: false
 
 jobs:
-  bot:
-    name: Run bot
+  retired:
     runs-on: ubuntu-latest
-    timeout-minutes: 360    # hard 6h cap
-    env:
-      VEX_DATA_DIR: ${{ github.workspace }}/botdata
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Unpack bot
+      - name: Use the all-device Mills workflow
         run: |
-          f="$(ls -1 ./*.tar.gz ./*.tgz ./*.tar 2>/dev/null | head -n1 || true)"
-          if [ -z "$f" ]; then
-            echo "::error::No bot archive found in the repo root. Upload mills-bot.tar.gz (any .tar.gz, .tgz or .tar works). See README."
-            echo "Files in repo root:"; ls -la
-            exit 1
-          fi
-          echo "Using archive: $f"
-          mkdir app && tar -xf "$f" -C app
-          if [ ! -f app/start.js ]; then
-            echo "::error::Archive unpacked but app/start.js is missing. Wrong archive? Contents:"
-            ls -la app
-            exit 1
-          fi
-
-      - name: Check secrets are set
-        env:
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          ADMIN_ID: ${{ secrets.ADMIN_ID }}
-          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
-        run: |
-          missing=""
-          for n in DEEPSEEK_API_KEY TELEGRAM_BOT_TOKEN ADMIN_ID BACKUP_PASSPHRASE; do
-            [ -n "${!n}" ] || missing="$missing $n"
-          done
-          if [ -n "$missing" ]; then echo "::error::Missing repo secrets:$missing"; exit 1; fi
-          echo "All required secrets are present."
-
-      - name: Install dependencies (max 2 attempts)
-        working-directory: app
-        run: |
-          for i in 1 2; do
-            echo "Install attempt $i of 2"
-            if npm install --omit=dev --no-audit --no-fund; then exit 0; fi
-            sleep 10
-          done
-          echo "::error::npm install failed twice. Stopping."
+          echo "This legacy single-bot workflow is retired."
+          echo "Run Mills Bot - All Device Environments instead:"
+          echo "https://github.com/josephmills123/mills-bot/actions/workflows/mills-session.yml"
           exit 1
-
-      - name: Test AI backend (fails fast if key, URL or model is wrong)
-        working-directory: app
-        env:
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
-          DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL }}
-        run: |
-          node -e '
-            const { Client } = require("./src/client");
-            const { load } = require("./src/auth");
-            const auth = load();
-            console.log("backend:", auth.baseUrl, "| model:", auth.model);
-            new Client(auth)
-              .ask("[User]: say ok", "[System]: reply with one word\n\n[User]: say ok", null)
-              .then((r) => {
-                const bad = /^(auth failed|request failed)/.test(r.text);
-                console.log(bad ? "FAILED: " + r.text : "AI backend OK: " + r.text.slice(0, 60));
-                process.exit(bad ? 1 : 0);
-              });
-          '
-
-      - name: Install browser for bot's browser tools (optional)
-        working-directory: app
-        continue-on-error: true
-        run: npx playwright install --with-deps chromium
-
-      - name: Restore saved data
-        env:
-          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash scripts/restore.sh
-
-      - name: Run bot
-        env:
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
-          DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          ADMIN_ID: ${{ secrets.ADMIN_ID }}
-          OWNER_ID: ${{ secrets.ADMIN_ID }}
-          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HOURS: ${{ inputs.hours }}
-        run: |
-          secs=$(awk -v h="${HOURS:-5.75}" 'BEGIN{ if (h+0<=0||h+0>5.75) h=5.75; printf "%d", h*3600 }')
-          RUN_SECS="$secs" bash scripts/run.sh
-
-      - name: Save data (always runs, even if cancelled)
-        if: always()
-        env:
-          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash scripts/backup.sh
