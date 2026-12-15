@@ -759,6 +759,37 @@ replace_once("start.js", """    } catch (err) {
     } finally {
 """, "keep Telegram delivery failures from breaking turn cleanup")
 
+replace_once("start.js", """      if (media.kind === "image") {
+        const refs = await vision.uploadForClient(this.getClient(), target);
+        message.refFileIds = refs;
+      }
+""", """      if (media.kind === "image") {
+        const agentName = /:tg:favour$/.test(userId) ? "favour" : "mills";
+        const imageClient = this.getAgentClient(agentName);
+        if (typeof imageClient.describeImage === "function") {
+          const description = await imageClient.describeImage(target, "Describe the user's attached image accurately. Read visible text and identify relevant objects or interface controls.");
+          text = [text, "Image description from local vision: " + description].filter(Boolean).join("\\n\\n");
+        } else {
+          const refs = await vision.uploadForClient(this.getClient(), target);
+          message.refFileIds = refs;
+        }
+      }
+""", "inspect incoming Telegram images with local vision when available")
+
+replace_once("start.js", """        const refs = await vision.uploadForClient(this.getClient(), target);
+        message.refFileIds = refs;
+        text = text || `sent ${name}`;
+""", """        const imageClient = this.getAgentClient("mills");
+        if (typeof imageClient.describeImage === "function") {
+          const description = await imageClient.describeImage(target, "Describe the attached image accurately. Read visible text and identify important details.");
+          text = [text, "Image description from local vision: " + description].filter(Boolean).join("\\n\\n");
+        } else {
+          const refs = await vision.uploadForClient(this.getClient(), target);
+          message.refFileIds = refs;
+        }
+        text = text || `sent ${name}`;
+""", "inspect incoming WhatsApp images with local vision when available")
+
 replace_once("start.js", """    if (called === "both") {
 """, """    if (!message._millsFanoutChild && !message._millsInternalRetry && message.messageId !== undefined && message.messageId !== null) {
       const updateKey = botName + ":" + String(chatId) + ":" + String(message.messageId);
