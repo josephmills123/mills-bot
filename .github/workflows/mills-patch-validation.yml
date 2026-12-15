@@ -5,6 +5,8 @@ on:
       - "mills-bot-upgrade.zip"
       - "patches/**"
       - "scripts/patch-upgrade.js"
+      - "scripts/upgrade-runtime.py"
+      - "runtime-overrides/**"
       - ".github/workflows/mills-patch-validation.yml"
   workflow_dispatch:
 permissions:
@@ -26,11 +28,17 @@ jobs:
           test -n "$PACKAGE_JSON"
           cp -a "$(dirname "$PACKAGE_JSON")/." "$GITHUB_WORKSPACE/"
           node scripts/patch-upgrade.js
+          cp runtime-overrides/ms365_mcp.js src/ms365_mcp.js
+          cp runtime-overrides/device_tools.js src/device_tools.js
+          cp scripts/upgrade-runtime.py upgrade-runtime.py
+          python upgrade-runtime.py "$GITHUB_WORKSPACE"
       - name: Syntax checks and tests
         run: |
           set -euo pipefail
           node --check start.js
           node --check src/model_switch.js
           node --check src/mcp_queue.js
+          node --check src/device_tools.js
+          node --check src/telegram.js
           npm ci
           npm test
