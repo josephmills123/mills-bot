@@ -6,6 +6,7 @@ on:
       - "runtime-overrides/device_tools.js"
       - "scripts/android-device-smoke.js"
       - "scripts/windows-device-smoke.js"
+      - "scripts/mcp-smoke.js"
       - ".github/workflows/mills-device-validation.yml"
       - ".github/workflows/mills-session.yml"
   workflow_dispatch:
@@ -77,3 +78,18 @@ jobs:
       - name: Test Windows apps, installation, launch and screenshot
         shell: pwsh
         run: node scripts/windows-device-smoke.js
+
+  mcp:
+    name: Cloudflare MCP endpoint and authentication test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MCP_URL: ${{ secrets.MCP_URL }}
+      MCP_TOKEN: ${{ secrets.MCP_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Verify Cloudflare MCP health and authenticated initialization
+        run: node scripts/mcp-smoke.js
