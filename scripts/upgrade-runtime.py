@@ -273,7 +273,7 @@ replace_once("src/agent.js", """    const rounds = config.maxRounds(this.userId)
     for (let roundIndex = 0; roundIndex < rounds; roundIndex += 1) {
 """, """    const rounds = config.maxRounds(this.userId);
     const persona = /:tg:favour$/.test(this.userId) ? "Favour" : "Mills";
-    if (this.progress) await this.progress(persona + " · 💬 Chat → Planning");
+    await this.emitProgress(persona + " · 💬 Chat → Planning");
 
     for (let roundIndex = 0; roundIndex < rounds; roundIndex += 1) {
 """, "initial visible progress")
@@ -305,7 +305,7 @@ replace_once("src/agent.js", """      const results = [];
 """, """      const results = [];
       for (const call of calls) {
         const stage = progressForTool(call.name);
-        if (this.progress) await this.progress(persona + " · " + stage);
+        await this.emitProgress(persona + " · " + stage);
         let output;
         try {
           output = await tools.run(this.userId, call);
