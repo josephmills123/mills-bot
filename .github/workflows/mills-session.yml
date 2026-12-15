@@ -79,9 +79,8 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsSL https://ollama.com/install.sh | sh
-          if ! curl -fsS http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
-            nohup ollama serve > "$RUNNER_TEMP/favour-ollama.log" 2>&1 &
-          fi
+          sudo systemctl stop ollama >/dev/null 2>&1 || true
+          nohup env OLLAMA_HOST=127.0.0.1:11434 OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_KEEP_ALIVE=24h ollama serve > "$RUNNER_TEMP/favour-ollama.log" 2>&1 &
           ready=0
           for attempt in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then ready=1; break; fi
