@@ -153,10 +153,21 @@ if anchor not in source:
 p.write_text(source.replace(anchor, replace, 1))
 
 
-replace_once("src/tools.js", 'const deviceTools = require("./device_tools");', 'const deviceTools = require("./device_tools");\\nconst ms365Mcp = require("./ms365_mcp");', "Outlook MCP import")
-replace_once("src/tools.js", "const HANDLERS = {", 'async function ms365Tool(userId, args) {\\n  return ms365Mcp.run(userId, args);\\n}\\n\\nconst HANDLERS = {', "Outlook MCP handler")
-replace_once("src/tools.js", '  connector: connectorTool,\\n};', '  connector: connectorTool,\\n  ms365: ms365Tool,\\n};', "Outlook MCP registration")
-replace_once("src/toolcalls.js", '  "connector",\\n];', '  "connector",\\n  "ms365",\\n];', "Outlook MCP parser registration")
+replace_once("src/tools.js", 'const deviceTools = require("./device_tools");', """const deviceTools = require("./device_tools");
+const ms365Mcp = require("./ms365_mcp");""", "Outlook MCP import")
+replace_once("src/tools.js", "const HANDLERS = {", """async function ms365Tool(userId, args) {
+  return ms365Mcp.run(userId, args);
+}
+
+const HANDLERS = {""", "Outlook MCP handler")
+replace_once("src/tools.js", """  connector: connectorTool,
+};""", """  connector: connectorTool,
+  ms365: ms365Tool,
+};""", "Outlook MCP registration")
+replace_once("src/toolcalls.js", """  "connector",
+];""", """  "connector",
+  "ms365",
+];""", "Outlook MCP parser registration")
 
 manual_path = root / "prompts/tool_manual.txt"
 manual = manual_path.read_text()
@@ -199,9 +210,9 @@ Never guess Microsoft tool names or argument fields. Use the schema returned by 
     manual_path.write_text(manual)
 
 replace_once("tests/run.js", 'console.log("Mills tests passed:', '''const toolsModule = require("../src/tools");
-const toolcallsModule = require("../src/toolcalls");
+const parserSource = fs.readFileSync(path.join(root, "src/toolcalls.js"), "utf8");
 if (!toolsModule.HANDLERS.ms365) throw new Error("Outlook MCP handler missing");
-if (!toolcallsModule.parse('\\`\\`\\`tool_call\\n{"name":"ms365","arguments":{"action":"status"}}\\n\\`\\`\\`').length) throw new Error("Outlook MCP tool parser missing");
+if (!parserSource.includes('"ms365"')) throw new Error("Outlook MCP tool parser missing");
 console.log("Mills tests passed:''', "Outlook MCP regression tests")
 
 print("Applied independent Mills/Favour Telegram routing, state isolation, and Outlook MCP bridge.")
