@@ -172,6 +172,13 @@ chunk_replace('''    } else if (called) {
     }
 
     users.touch(userId, null, message.firstName || message.username);
+    const bookingSource = path.join(config.ROOT, "data", "us-catering-booking-platforms.json");
+    if (fs.existsSync(bookingSource)) {
+      const researchDir = path.join(config.userWorkspace(userId), "research");
+      fs.mkdirSync(researchDir, { recursive: true });
+      const savedDirectory = path.join(researchDir, "us-catering-booking-platforms.json");
+      if (!fs.existsSync(savedDirectory)) fs.copyFileSync(bookingSource, savedDirectory);
+    }
 ''', "selector-only message handling")
 
 chunk = chunk.replace("      this.getClient(),\n      this.allowed\n", "      this.getAgentClient(botName),\n      this.allowed\n")
