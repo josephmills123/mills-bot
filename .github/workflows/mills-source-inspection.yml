@@ -1,8 +1,6 @@
 name: Mills Source Inspection
 on:
   push:
-    paths:
-      - ".github/workflows/mills-source-inspection.yml"
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,13 +10,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Extract application source archives
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p extracted
-          if [ -f mills-bot-upgrade.zip ]; then unzip -q mills-bot-upgrade.zip -d extracted/upgrade; fi
-          if [ -f mills-bot.tar.gz ]; then mkdir -p extracted/tar; tar -xzf mills-bot.tar.gz -C extracted/tar; fi
-          if [ -f mills-bot1.tar.gz ]; then mkdir -p extracted/tar1; tar -xzf mills-bot1.tar.gz -C extracted/tar1; fi
+          shopt -s nullglob
+          for f in ./*.zip; do
+            dest="extracted/$(basename "$f" .zip)"
+            mkdir -p "$dest"
+            unzip -q "$f" -d "$dest"
+          done
+          for f in ./*.tar.gz ./*.tgz; do
+            dest="extracted/$(basename "$f")"
+            mkdir -p "$dest"
+            tar -xzf "$f" -C "$dest"
+          done
+          for f in ./*.tar; do
+            dest="extracted/$(basename "$f" .tar)"
+            mkdir -p "$dest"
+            tar -xf "$f" -C "$dest"
+          done
           echo "=== Source files ==="
           find extracted -type f | sort
+          test -n "$(find extracted -type f -print -quit)"
       - uses: actions/upload-artifact@v4
         with:
           name: mills-source-for-review
