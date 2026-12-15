@@ -336,20 +336,6 @@ replace_once("src/agent.js", """        const answer = gaveUp
           : toolcalls.strip(reply) || reply;
 """, "fallback to second brain after invalid local tool calls")
 
-replace_once("src/agent.js", """  async emitProgress(message) {
-    if (!this.progress) return;
-    try { await this.progress(message); } catch { /* status delivery must not stop the task */ }
-  }
-""", """  async emitProgress(message) {
-    if (!this.progress) return;
-    const value = String(message || "").trim();
-    if (!value || !this.progressSeen) return;
-    const key = value.toLowerCase().replace(/\\s+/g, " ");
-    if (this.progressSeen.has(key)) return;
-    this.progressSeen.add(key);
-    try { await this.progress(value); } catch { /* status delivery must not stop the task */ }
-  }
-""", "deduplicate meaningful progress updates")
 replace_once("src/agent.js", """    const rounds = config.maxRounds(this.userId);
 """, """    const rounds = config.maxRounds(this.userId);
     const persona = /:tg:favour$/.test(this.userId) ? "Favour" : "Mills";
@@ -728,13 +714,18 @@ replace_once("src/agent.js", """  save() {
   }
 """, """  async emitProgress(message) {
     if (!this.progress) return;
-    try { await this.progress(message); } catch { /* status delivery must not stop the task */ }
+    const value = String(message || "").trim();
+    if (!value || !this.progressSeen) return;
+    const key = value.toLowerCase().replace(/\\s+/g, " ");
+    if (this.progressSeen.has(key)) return;
+    this.progressSeen.add(key);
+    try { await this.progress(value); } catch { /* status delivery must not stop the task */ }
   }
 
   save() {
     stateStore.save(this.userId, this.state);
   }
-""", "non-blocking progress delivery")
+""", "non-blocking deduplicated progress delivery")
 
 replace_once("src/agent.js", """    this.out = opts.out || (() => {});
     this.state = stateStore.ensureSession(userId);
