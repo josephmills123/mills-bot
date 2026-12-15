@@ -33,14 +33,21 @@ jobs:
           echo "=== Source files ==="
           find extracted -type f | sort
           test -n "$(find extracted -type f -print -quit)"
+      - name: Upload extracted source for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: mills-source-for-review
+          path: extracted/
+          retention-days: 3
       - name: Apply runtime fixes and run tests
         shell: bash
         run: |
           set -euo pipefail
           APP_DIR="$(find extracted/mills-bot-upgrade -name package.json -type f -print -quit | xargs dirname)"
           test -n "$APP_DIR"
-          mkdir -p "$APP_DIR/scripts" "$APP_DIR/.github/workflows"
+          mkdir -p "$APP_DIR/scripts" "$APP_DIR/.github/workflows" "$APP_DIR/patches"
           cp scripts/patch-upgrade.js "$APP_DIR/scripts/patch-upgrade.js"
+          cp patches/mills-runtime.patch.gz.b64 "$APP_DIR/patches/mills-runtime.patch.gz.b64"
           cp .github/workflows/mills-session.yml "$APP_DIR/.github/workflows/mills-session.yml"
           cd "$APP_DIR"
           npm ci
@@ -48,8 +55,3 @@ jobs:
           node scripts/patch-upgrade.js
           node --check start.js
           npm test
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mills-source-for-review
-          path: extracted/
-          retention-days: 3
