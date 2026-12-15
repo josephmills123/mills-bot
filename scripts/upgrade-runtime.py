@@ -30,7 +30,11 @@ replace_once("start.js", '''    this.client = null;
 replace_once("start.js", '''  async boot() {
 ''', '''  getAgentClient(agentName = "mills") {
     const key = String(agentName || "mills").toLowerCase();
-    if (!this.clients.has(key)) this.clients.set(key, new Client(this.auth));
+    if (!this.clients.has(key)) {
+      const client = new Client(this.auth);
+      client.model = modelSwitch.current(this.auth.model);
+      this.clients.set(key, client);
+    }
     return this.clients.get(key);
   }
 
