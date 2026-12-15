@@ -6,7 +6,7 @@ const toolcalls = require("../src/toolcalls");
     method: "POST",
     headers: { "content-type": "application/json", authorization: "Bearer ollama" },
     body: JSON.stringify({
-      model: process.env.FAVOUR_LOCAL_MODEL || "qwen3:4b-instruct",
+      model: process.env.FAVOUR_LOCAL_MODEL || "qwen3-vl:4b-instruct",
       temperature: 0,
       max_tokens: 256,
       messages: [
@@ -27,6 +27,27 @@ const toolcalls = require("../src/toolcalls");
   if (calls.length !== 1 || calls[0].name !== "list_files") {
     throw new Error("Favour local model failed the tool-call format test. Output: " + answer.slice(0, 1000));
   }
-  console.log("FAVOUR LOCAL MODEL READY: qwen3:4b-instruct");
+  console.log("FAVOUR LOCAL MODEL READY: qwen3-vl:4b-instruct");
   console.log("FAVOUR TOOL-CALL FORMAT VERIFIED: list_files");
+
+  const imageResponse = await fetch("http://127.0.0.1:11434/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      model: process.env.FAVOUR_LOCAL_MODEL || "qwen3-vl:4b-instruct",
+      stream: false,
+      messages: [{
+        role: "user",
+        content: "What color is the square? Answer with the color only.",
+        images: ["iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAX0lEQVR4nO3PQQ0AIBDAMMC/50MEj4ZkVbDtWX87OuBVA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA9oFUoUBf3Xr7AgAAAAASUVORK5CYII="]
+      }]
+    }),
+    signal: AbortSignal.timeout(180000)
+  });
+  if (!imageResponse.ok) throw new Error("Favour local vision returned HTTP " + imageResponse.status + ": " + (await imageResponse.text()).slice(0, 500));
+  const imageData = await imageResponse.json();
+  const imageText = imageData.message?.content || "";
+  if (!/red/i.test(imageText)) throw new Error("Favour local vision failed the red-square image test: " + imageText.slice(0, 500));
+  console.log("FAVOUR LOCAL VISION VERIFIED: image input recognized");
+
 })().catch((error) => { console.error(error); process.exitCode = 1; });
