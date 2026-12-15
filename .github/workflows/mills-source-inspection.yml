@@ -54,6 +54,6 @@ jobs:
           npm ci
           node --check scripts/patch-upgrade.js
           node scripts/patch-upgrade.js
-          python scripts/upgrade-runtime.py "$APP_DIR"
+          python scripts/upgrade-runtime.py .
           node --check start.js
           npm test
