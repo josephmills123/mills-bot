@@ -1,4 +1,7 @@
 "use strict";
+const fs = require("fs");
+const path = require("path");
+const config = require("../src/config");
 const device = require("../src/device_tools");
 (async () => {
   const user = "android-device-smoke";
@@ -8,6 +11,18 @@ const device = require("../src/device_tools");
   const apps = await device.android(user, { action: "apps" });
   if (apps.startsWith("error:")) throw new Error("Android app inventory failed: " + apps);
   console.log("ANDROID APP INVENTORY OK\n" + apps.slice(0, 1200));
+  const apkUrl = "https://f-droid.org/F-Droid.apk";
+  const apkResponse = await fetch(apkUrl);
+  if (!apkResponse.ok) throw new Error("Official F-Droid APK download failed: HTTP " + apkResponse.status);
+  const apk = Buffer.from(await apkResponse.arrayBuffer());
+  if (apk.length < 1000000) throw new Error("Official F-Droid APK download was unexpectedly small");
+  const apkPath = path.join(config.userWorkspace(user), "F-Droid.apk");
+  fs.writeFileSync(apkPath, apk);
+  const install = await device.android(user, { action: "install", file: "F-Droid.apk" });
+  if (!install.startsWith("Successfully installed")) throw new Error("Android APK installation failed: " + install);
+  const verifiedApps = await device.android(user, { action: "apps" });
+  if (!verifiedApps.includes("org.fdroid.fdroid")) throw new Error("Installed Android package was not found: org.fdroid.fdroid");
+  console.log("ANDROID APK INSTALL VERIFIED\n" + install);
   const launch = await device.android(user, { action: "launch", package: "com.android.settings" });
   if (launch.startsWith("error:") || /no activities found/i.test(launch)) throw new Error("Android app launch failed: " + launch);
   console.log("ANDROID SETTINGS LAUNCH OK\n" + launch);
