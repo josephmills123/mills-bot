@@ -1,0 +1,79 @@
+name: Mills Device Validation
+
+on:
+  push:
+    paths:
+      - "runtime-overrides/device_tools.js"
+      - "scripts/android-device-smoke.js"
+      - "scripts/windows-device-smoke.js"
+      - ".github/workflows/mills-device-validation.yml"
+      - ".github/workflows/mills-session.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mills-device-validation
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android emulator interaction test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      VEX_DATA_DIR: ${{ runner.temp }}/mills-android-smoke
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Extract application config
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mills-package"
+          unzip -q mills-bot-upgrade.zip -d "$RUNNER_TEMP/mills-package"
+          PACKAGE_JSON="$(find "$RUNNER_TEMP/mills-package" -name package.json -type f -print -quit)"
+          test -n "$PACKAGE_JSON"
+          cp -a "$(dirname "$PACKAGE_JSON")/." "$GITHUB_WORKSPACE/"
+          cp runtime-overrides/device_tools.js src/device_tools.js
+          node --check src/device_tools.js
+      - name: Boot emulator and test phone controls
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: node scripts/android-device-smoke.js
+
+  windows:
+    name: Windows desktop and app installation test
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      VEX_DATA_DIR: ${{ runner.temp }}\\mills-windows-smoke
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Extract application config
+        shell: pwsh
+        run: |
+          $destination = Join-Path $env:RUNNER_TEMP "mills-package"
+          New-Item -ItemType Directory -Force -Path $destination | Out-Null
+          Expand-Archive -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "mills-bot-upgrade.zip") -DestinationPath $destination -Force
+          $package = Get-ChildItem -Path $destination -Filter package.json -Recurse -File | Select-Object -First 1
+          if (!$package) { throw "No package.json found in upgrade archive" }
+          Copy-Item -Path (Join-Path $package.Directory.FullName "*") -Destination $env:GITHUB_WORKSPACE -Recurse -Force
+          Copy-Item -Path "runtime-overrides/device_tools.js" -Destination "src/device_tools.js" -Force
+          node --check src/device_tools.js
+      - name: Test Windows apps, installation, launch and screenshot
+        shell: pwsh
+        run: node scripts/windows-device-smoke.js
