@@ -3,8 +3,9 @@
   const base = String(process.env.MCP_URL || "").replace(/\/+$/, "");
   const token = String(process.env.MCP_TOKEN || "");
   if (!base || !token) throw new Error("MCP_URL or MCP_TOKEN secret is missing");
+  console.log("Testing MCP host:", new URL(base).host);
   const health = await fetch(base + "/health", { headers: { accept: "application/json" } });
-  if (!health.ok) throw new Error("MCP health check returned HTTP " + health.status + ": " + (await health.text()).slice(0, 300));
+  if (!health.ok) throw new Error("MCP health check returned HTTP " + health.status + " (CF-Ray " + (health.headers.get("cf-ray") || "none") + "): " + (await health.text()).slice(0, 300));
   const healthBody = await health.json();
   if (!healthBody.ok || healthBody.service !== "mills-favour-mcp") throw new Error("Unexpected MCP health response: " + JSON.stringify(healthBody));
   console.log("MCP HEALTH OK: " + healthBody.service);
