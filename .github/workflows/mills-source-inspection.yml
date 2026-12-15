@@ -54,8 +54,7 @@ jobs:
           npm ci
           node --check scripts/patch-upgrade.js
           node scripts/patch-upgrade.js
-          tar -czf "$RUNNER_TEMP/mills-patched-source.tar.gz" -C "$APP_DIR" .
-          cd "$APP_DIR"
+          tar -czf "$RUNNER_TEMP/mills-patched-source.tar.gz" .
           python scripts/upgrade-runtime.py .
           node --check start.js
           npm test
