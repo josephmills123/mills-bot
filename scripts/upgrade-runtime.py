@@ -353,6 +353,12 @@ toolcalls_path.write_text(toolcalls_source[:repair_start] + repair_replacement +
 
 
 # Reliability, visible progress, and Telegram update de-duplication.
+replace_once("src/agent.js", """              const text = await vision.describeViaSession(this.client, full);
+""", """              const text = typeof this.client.describeImage === "function"
+                ? await this.client.describeImage(full, "Describe this screenshot accurately. Read visible text and identify buttons, fields, menus and their approximate positions.")
+                : await vision.describeViaSession(this.client, full);
+""", "use local vision model for screenshots when available")
+
 replace_once("src/agent.js", "const MAX_REPAIRS = 1;", "const MAX_REPAIRS = 2;", "two-pass tool-call repair")
 
 replace_once("src/agent.js", """    let repairs = 0;
