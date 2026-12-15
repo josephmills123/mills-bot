@@ -65,7 +65,7 @@ jobs:
     timeout-minutes: 345
     env:
       MILLS_ROLE: worker
-      VEX_DATA_DIR: ${{ runner.temp }}/mills-worker-data
+      VEX_DATA_DIR: ${{ github.workspace }}/mills-worker-data
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -106,7 +106,7 @@ jobs:
     timeout-minutes: 345
     env:
       MILLS_ROLE: worker
-      VEX_DATA_DIR: ${{ runner.temp }}\\mills-worker-data
+      VEX_DATA_DIR: ${{ github.workspace }}/mills-worker-data
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
