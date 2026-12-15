@@ -39,7 +39,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/mills-package"
           unzip -q mills-bot-upgrade.zip -d "$RUNNER_TEMP/mills-package"
-          PACKAGE_JSON="$(find "$RUNNER_TEMP/mills-package" -name package.json -type f -print -quit)"
+          PACKAGE_JSON="$(find "$RUNNER_TEMP/mills-package" -path "*/node_modules" -prune -o -name package.json -type f -print -quit)"
           test -n "$PACKAGE_JSON"
           cp -a "$(dirname "$PACKAGE_JSON")/." "$GITHUB_WORKSPACE/"
           cp runtime-overrides/device_tools.js src/device_tools.js
