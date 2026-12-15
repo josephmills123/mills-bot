@@ -40,5 +40,7 @@ jobs:
           node --check src/mcp_queue.js
           node --check src/device_tools.js
           node --check src/telegram.js
+          node --check scripts/favour-local-smoke.js
+          node -e 'const d=require("./data/us-catering-booking-platforms.json"); if(d.entries.length < 10) throw new Error("catering directory incomplete"); console.log("Catering directory entries:", d.entries.length);'
           npm ci
           npm test
