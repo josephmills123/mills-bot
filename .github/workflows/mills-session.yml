@@ -126,6 +126,8 @@ jobs:
           if (!$package) { throw "No package.json found in upgrade archive" }
           Copy-Item -Path (Join-Path $package.Directory.FullName "*") -Destination $env:GITHUB_WORKSPACE -Recurse -Force
           node scripts/patch-upgrade.js
+          Copy-Item -Path "scripts/upgrade-runtime.py" -Destination (Join-Path $env:GITHUB_WORKSPACE "upgrade-runtime.py") -Force
+          python upgrade-runtime.py $env:GITHUB_WORKSPACE
           node --check start.js
       - name: Install dependencies
         shell: pwsh
