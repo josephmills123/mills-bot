@@ -67,7 +67,7 @@ jobs:
 
   android-phone-session:
     name: Android emulator worker
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 345
     env:
       MILLS_ROLE: worker
@@ -102,10 +102,10 @@ jobs:
       - name: Boot Android emulator worker
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 34
           target: google_apis
           arch: x86_64
-          profile: pixel_6
+          profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
           script: bash scripts/run-session.sh
