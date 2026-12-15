@@ -292,8 +292,8 @@
       "name": "Catering Broker",
       "url": "https://catering.broker/services/caterers",
       "type": "caterer directory",
-      "coverage": "Advertises 1,689 listings across 52 US states/territories as of November 2026; listing accuracy should be rechecked.",
-      "operating_locations": "United States; filter by location and catering service.",
+      "coverage": "US-wide directory; 3,076 caterers and food trucks listed as of November 5, 2026. Listing data is sourced from OpenStreetMap and must be verified with each provider.",
+      "operating_locations": "United States; search by city, state or ZIP. Listings span the 50 states and DC.",
       "booking_method": "Use listings to discover caterers and contact providers; confirm whether any booking is handled on-platform.",
       "best_for": [
         "full-service caterers",
@@ -305,6 +305,112 @@
         "https://catering.broker/services/caterers"
       ],
       "coverage_status": "US-directory-confirmed"
+    },
+    {
+      "name": "The Knot",
+      "url": "https://www.theknot.com/marketplace/catering",
+      "type": "wedding caterer marketplace and quote requests",
+      "coverage": "US-wide wedding vendor marketplace with state and city directories; local caterers define service radius.",
+      "operating_locations": "All US states; popular city searches include Atlanta, Austin, Baltimore, Boston, Chicago, Dallas, Denver, Houston, Los Angeles, Miami, New York, Philadelphia, Phoenix, San Diego, San Francisco, Seattle and others.",
+      "booking_method": "Browse local caterers, message providers and request pricing; tasting appointments are arranged with the vendor.",
+      "best_for": [
+        "weddings",
+        "rehearsal dinners",
+        "wedding tastings"
+      ],
+      "sources": [
+        "https://www.theknot.com/marketplace/catering",
+        "https://helpcenter.theknot.com/hc/en-us/articles/46635549990548-How-do-I-find-local-wedding-vendors"
+      ],
+      "coverage_status": "US-directory-confirmed"
+    },
+    {
+      "name": "WeddingWire",
+      "url": "https://www.weddingwire.com/wedding-caterers",
+      "type": "wedding caterer directory and quote marketplace",
+      "coverage": "US-wide vendor search; provider availability is local.",
+      "operating_locations": "United States; enter wedding city/state to see caterers and their service areas.",
+      "booking_method": "Compare profiles, starting prices and services; request pricing and contact vendors.",
+      "best_for": [
+        "weddings",
+        "rehearsal dinners",
+        "wedding tastings"
+      ],
+      "sources": [
+        "https://www.weddingwire.com/wedding-caterers"
+      ],
+      "coverage_status": "US-directory-confirmed"
+    },
+    {
+      "name": "TopCaterers",
+      "url": "https://topcaterers.com/",
+      "type": "national catering quote marketplace",
+      "coverage": "Advertises 3,905 caterers across 280 US cities in 50 states plus DC; inventory and provider service areas vary by ZIP.",
+      "operating_locations": "United States, 50 states plus Washington DC; 280 listed cities.",
+      "booking_method": "Submit event date, guest count, location and catering style; platform routes request to up to five matching caterers for quotes.",
+      "best_for": [
+        "weddings",
+        "office catering",
+        "private parties",
+        "BBQ and food trucks"
+      ],
+      "sources": [
+        "https://topcaterers.com/"
+      ],
+      "coverage_status": "nationwide-directory-claimed"
+    },
+    {
+      "name": "Celebrateio",
+      "url": "https://celebrateio.com/",
+      "type": "wedding and event vendor marketplace",
+      "coverage": "Advertises 41,262 vendors across 40 US cities, including 6,050 caterers; local inventory varies.",
+      "operating_locations": "40 US cities; enter event city or state to see vendor coverage.",
+      "booking_method": "Submit event date, city, guest count and budget; receive availability/pricing from matching caterers.",
+      "best_for": [
+        "weddings",
+        "private events",
+        "corporate events"
+      ],
+      "sources": [
+        "https://celebrateio.com/"
+      ],
+      "coverage_status": "40-city-marketplace-claimed"
+    },
+    {
+      "name": "Wedding-Venue.us",
+      "url": "https://wedding-venue.us/",
+      "type": "wedding and event vendor quote marketplace",
+      "coverage": "Advertises listings in 50 states and 11,869 cities/towns; caterer availability depends on local listings.",
+      "operating_locations": "All 50 US states and 11,869 cities/towns according to the platform.",
+      "booking_method": "Submit one catering request; up to three local vendors can respond with availability and pricing. No instant booking guarantee.",
+      "best_for": [
+        "weddings",
+        "private parties",
+        "event catering"
+      ],
+      "sources": [
+        "https://wedding-venue.us/"
+      ],
+      "coverage_status": "nationwide-directory-claimed"
+    },
+    {
+      "name": "Caterizi",
+      "url": "https://caterizi.com/",
+      "type": "catering marketplace and quote request platform",
+      "coverage": "US vendor marketplace with city-specific packages; current listings show South Florida and Southern California examples. Confirm ZIP coverage.",
+      "operating_locations": "Published listings include Miami, Fort Lauderdale, Pompano Beach and Huntington Beach; search event city for additional vendors.",
+      "booking_method": "Post event location, date and guest count; compare catering packages and request quotes from listed caterers.",
+      "best_for": [
+        "office lunch",
+        "weddings",
+        "birthdays",
+        "BBQ",
+        "private chefs"
+      ],
+      "sources": [
+        "https://caterizi.com/"
+      ],
+      "coverage_status": "multi-city-vendor-dependent"
     }
   ],
   "booking_workflow_for_later": {
