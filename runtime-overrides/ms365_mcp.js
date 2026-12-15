@@ -15,6 +15,9 @@ class Ms365Mcp {
     this.initializing = null;
     this.cachedTools = null;
     this.lastError = null;
+    process.once("exit", () => {
+      if (this.child && !this.child.killed) this.child.kill();
+    });
   }
 
   start() {
@@ -28,12 +31,10 @@ class Ms365Mcp {
       SILENT: "true",
     };
     const command = process.platform === "win32" ? "npx.cmd" : "npx";
-    this.child = spawn(command, [
-      "-y",
-      "@softeria/ms-365-mcp-server@0.206.0",
-      "--preset",
-      "outlook",
-    ], {
+    const args = ["-y", "@softeria/ms-365-mcp-server@0.206.0"];
+    if (String(env.MS365_MCP_ORG_MODE || "true").toLowerCase() !== "false") args.push("--org-mode");
+    args.push("--preset", "outlook");
+    this.child = spawn(command, args, {
       cwd: config.ROOT,
       env,
       stdio: ["pipe", "pipe", "pipe"],
