@@ -424,7 +424,7 @@ replace_once("src/agent.js", """      const results = [];
           output = "tool execution error: " + (error && error.message ? error.message : String(error));
         }
         const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
-        const successOutcome = /\\b(successfully|downloaded|saved|created|sent|uploaded|installed|submitted|booked|updated|deleted|wrote|captured|exported|copied)\\b/i.test(trimmed);
+        const successOutcome = /\\b(downloaded|saved|created|sent|uploaded|installed|launched|submitted|booked|updated|deleted|wrote|captured|exported|copied|verified)\\b/i.test(trimmed);
         const failed = /\\b(error|failed|failure|denied|not found|could not|cannot|invalid)\\b/i.test(trimmed);
         if (successOutcome && !failed && trimmed && trimmed !== "undefined") {
           const detail = trimmed.split(/[\\r\\n]/).map((line) => line.trim()).find(Boolean) || "";
