@@ -66,7 +66,7 @@ jobs:
         run: bash scripts/run-session.sh
 
   android-phone-session:
-    name: Android task worker (no emulator required)
+    name: Android emulator worker
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     env:
@@ -99,8 +99,18 @@ jobs:
           sudo apt-get install -y ffmpeg
           python -m pip install --upgrade yt-dlp
           npm ci
-      - name: Start Android task worker
-        run: bash scripts/run-session.sh
+      - name: Boot Android emulator worker
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-snapshot-load -no-snapshot-save -noaudio -no-boot-anim -wipe-data
+          disable-linux-hw-accel: true
+          disable-animations: true
+          script: bash scripts/run-session.sh
 
   windows-session:
     name: Windows PC worker
