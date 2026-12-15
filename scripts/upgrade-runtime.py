@@ -277,6 +277,48 @@ print("Applied independent Mills/Favour Telegram routing, state isolation, and O
 
 # Reliability, visible progress, and Telegram update de-duplication.
 replace_once("src/agent.js", "const MAX_REPAIRS = 1;", "const MAX_REPAIRS = 2;", "two-pass tool-call repair")
+
+replace_once("src/agent.js", """    let repairs = 0;
+    const files = [];
+""", """    let repairs = 0;
+    let usedRemoteFallback = false;
+    this.progressSeen = new Set();
+    const files = [];
+""", "per-turn progress and fallback state")
+
+replace_once("src/agent.js", """        const answer = gaveUp
+          ? "Couldn't get a clean command out of that one — the model kept replying in a format I can't run. Try rephrasing, or ask again."
+          : toolcalls.strip(reply) || reply;
+""", """        if (gaveUp && !usedRemoteFallback && this.client && this.client.fallbackClient) {
+          usedRemoteFallback = true;
+          this.state.history.push({ role: "assistant", content: "[Invalid local-model tool-call formatting omitted. No command was executed. Switching to the independent backup model for this task.]" });
+          this.client = this.client.fallbackClient;
+          repairs = 0;
+          pending = "The local model could not format a valid tool call. Retry the original task now using the available tool manual. Return a single valid fenced tool_call JSON block when a tool is needed. Do not repeat invalid syntax.";
+          this.save();
+          continue;
+        }
+        const answer = gaveUp
+          ? (usedRemoteFallback
+            ? "Favour and its backup model could not produce a valid command. No command was executed. Send continue to retry from the last completed step."
+            : "The model could not produce a valid command after two repairs. No command was executed. Send continue to retry from the last completed step.")
+          : toolcalls.strip(reply) || reply;
+""", "fallback to second brain after invalid local tool calls")
+
+replace_once("src/agent.js", """  async emitProgress(message) {
+    if (!this.progress) return;
+    try { await this.progress(message); } catch { /* status delivery must not stop the task */ }
+  }
+""", """  async emitProgress(message) {
+    if (!this.progress) return;
+    const value = String(message || "").trim();
+    if (!value || !this.progressSeen) return;
+    const key = value.toLowerCase().replace(/\\s+/g, " ");
+    if (this.progressSeen.has(key)) return;
+    this.progressSeen.add(key);
+    try { await this.progress(value); } catch { /* status delivery must not stop the task */ }
+  }
+""", "deduplicate meaningful progress updates")
 replace_once("src/agent.js", """    const rounds = config.maxRounds(this.userId);
 """, """    const rounds = config.maxRounds(this.userId);
     const persona = /:tg:favour$/.test(this.userId) ? "Favour" : "Mills";
