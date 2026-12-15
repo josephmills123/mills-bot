@@ -438,6 +438,34 @@ replace_once("start.js", """      this.holdMidTurn(userId, chatId, messageText, 
 replace_once("start.js", """    if (message.messageId !== undefined && message.messageId !== null) {
 """, """    if (!message._millsInternalRetry && message.messageId !== undefined && message.messageId !== null) {
 """, "allow queued message retries")
+
+replace_once("start.js", """    if (!message._millsInternalRetry && message.messageId !== undefined && message.messageId !== null) {
+      const updateKey = botName + ":" + String(chatId) + ":" + String(message.messageId);
+      if (this.seenTelegramUpdates.has(updateKey)) return;
+      this.seenTelegramUpdates.add(updateKey);
+      if (this.seenTelegramUpdates.size > 3000) this.seenTelegramUpdates = new Set([...this.seenTelegramUpdates].slice(-1500));
+    }
+
+    if (!messageText && !message.media) {
+""", """    if (!messageText && !message.media) {
+""", "remove late Telegram de-duplication")
+replace_once("start.js", """    if (called === "both") {
+""", """    if (!message._millsFanoutChild && !message._millsInternalRetry && message.messageId !== undefined && message.messageId !== null) {
+      const updateKey = botName + ":" + String(chatId) + ":" + String(message.messageId);
+      if (this.seenTelegramUpdates.has(updateKey)) return;
+      this.seenTelegramUpdates.add(updateKey);
+      if (this.seenTelegramUpdates.size > 3000) this.seenTelegramUpdates = new Set([...this.seenTelegramUpdates].slice(-1500));
+    }
+
+    if (called === "both") {
+""", "de-duplicate before Both fan-out")
+replace_once("start.js", """        botName: name,
+        telegramClient: this.telegramBots.get(name),
+""", """        botName: name,
+        telegramClient: this.telegramBots.get(name),
+        _millsFanoutChild: true,
+""", "mark independent Both child turns")
+
 replace_once("src/toolcalls.js", """  if (low.includes("tool_call") || low.includes("dsml")) return true;
 """, """  if (low.includes("tool_call") || low.includes("dsml")) return true;
   if (/<\\\\s*(?:function|parameter)\\\\s*=/i.test(text)) return true;
