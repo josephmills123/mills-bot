@@ -432,6 +432,18 @@ console.log("Mills tests passed: independent agents, Both fan-out, progress upda
 
 print("Applied independent Mills/Favour routing, visible progress, duplicate suppression, resilient tool parsing, and Outlook MCP bridge.")
 
+replace_once("start.js", """      this.holdMidTurn(userId, chatId, messageText, () => this.incomingTelegram(message));
+""", """      this.holdMidTurn(userId, chatId, messageText, () => this.incomingTelegram({ ...message, _millsInternalRetry: true }));
+""", "preserve queued Telegram messages after de-duplication")
+replace_once("start.js", """    if (message.messageId !== undefined && message.messageId !== null) {
+""", """    if (!message._millsInternalRetry && message.messageId !== undefined && message.messageId !== null) {
+""", "allow queued message retries")
+replace_once("src/toolcalls.js", """  if (low.includes("tool_call") || low.includes("dsml")) return true;
+""", """  if (low.includes("tool_call") || low.includes("dsml")) return true;
+  if (/<\\\\s*(?:function|parameter)\\\\s*=/i.test(text)) return true;
+""", "recognise malformed DSML for repair")
+
+
 replace_once("src/agent.js", """  save() {
     stateStore.save(this.userId, this.state);
   }
