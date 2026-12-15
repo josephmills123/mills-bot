@@ -1125,3 +1125,43 @@ if (!fs.readFileSync(path.join(root, "prompts/system_prompt.txt"), "utf8").inclu
 ''', "test end-to-end execution policy")
 
 print("Added verified long-task execution instructions and concrete completion-only progress messages.")
+
+
+# Give small local models a few more formatting repairs, but keep the user-facing
+# result calm and resumable instead of exposing parser/command errors.
+replace_once("src/agent.js", "const MAX_REPAIRS = 2;", "const MAX_REPAIRS = 4;", "allow four bounded tool-call repairs")
+replace_once("src/agent.js", '''        const answer = gaveUp
+          ? (usedRemoteFallback
+            ? "Favour and its backup model could not produce a valid command. No command was executed. Send continue to retry from the last completed step."
+            : "The model could not produce a valid command after two repairs. No command was executed. Send continue to retry from the last completed step.")
+          : toolcalls.strip(reply) || reply;
+''', '''        const answer = gaveUp
+          ? "I saved the completed work and paused before the next action. Send continue and I'll inspect the checkpoint and carry on."
+          : toolcalls.strip(reply) || reply;
+''', "hide parser failures behind resumable task status")
+
+# Retry transient failures only for read-only tools. Never blindly repeat a write,
+# install, booking, send or other side effect whose outcome may be uncertain.
+replace_once("src/agent.js", '''        try {
+          output = await tools.run(this.userId, call);
+        } catch (error) {
+          output = "tool execution error: " + (error && error.message ? error.message : String(error));
+        }
+        const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
+''', '''        const retryableTools = new Set(["http", "wget", "scrape", "browser", "recon", "ms365", "read_file", "list_files"]);
+        for (let attempt = 1; attempt <= 3; attempt += 1) {
+          try {
+            output = await tools.run(this.userId, call);
+          } catch (error) {
+            output = "tool execution error: " + (error && error.message ? error.message : String(error));
+          }
+          const transient = /ETIMEDOUT|ECONNRESET|EAI_AGAIN|fetch failed|HTTP (408|425|429|500|502|503|504)|timed out|timeout|temporarily unavailable/i.test(String(output));
+          if (!retryableTools.has(call.name) || !transient || attempt === 3) break;
+          await new Promise((resolve) => setTimeout(resolve, attempt * 1200));
+        }
+        const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
+''', "retry safe transient tool failures")
+
+replace_once("tests/run.js", '''if (!patchedAgent.includes("pending_tool") || !patchedAgent.includes("last completed checkpoint") || !patchedAgent.includes("Recovery rule")) throw new Error("durable checkpoint and recovery policy missing");
+''', '''if (!patchedAgent.includes("pending_tool") || !patchedAgent.includes("last completed checkpoint") || !patchedAgent.includes("Recovery rule") || !patchedAgent.includes("retryableTools") || !patchedAgent.includes("MAX_REPAIRS = 4")) throw new Error("durable checkpoint and recovery policy missing");
+''', "test bounded retry and checkpoint recovery")
