@@ -1,0 +1,20 @@
+"use strict";
+const device = require("../src/device_tools");
+(async () => {
+  const user = "android-device-smoke";
+  const status = await device.android(user, { action: "status" });
+  if (status.startsWith("error:") || status.startsWith("No Android device")) throw new Error("Android status failed: " + status);
+  console.log("ANDROID STATUS OK\n" + status);
+  const apps = await device.android(user, { action: "apps" });
+  if (apps.startsWith("error:")) throw new Error("Android app inventory failed: " + apps);
+  console.log("ANDROID APP INVENTORY OK\n" + apps.slice(0, 1200));
+  const launch = await device.android(user, { action: "launch", package: "com.android.settings" });
+  if (launch.startsWith("error:") || /no activities found/i.test(launch)) throw new Error("Android app launch failed: " + launch);
+  console.log("ANDROID SETTINGS LAUNCH OK\n" + launch);
+  const screenshot = await device.android(user, { action: "screenshot", filename: "android-smoke.png" });
+  if (!screenshot.startsWith("Android screenshot saved:")) throw new Error("Android screenshot failed: " + screenshot);
+  console.log(screenshot);
+  const home = await device.android(user, { action: "home" });
+  if (home.startsWith("error:")) throw new Error("Android home action failed: " + home);
+  console.log("ANDROID HOME ACTION OK");
+})().catch((error) => { console.error(error); process.exitCode = 1; });
