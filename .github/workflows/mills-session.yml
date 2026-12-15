@@ -1,0 +1,161 @@
+name: Mills Bot Session
+
+on:
+  workflow_dispatch:
+    inputs:
+      device_environment:
+        description: Temporary environment to start for this session
+        required: true
+        type: choice
+        default: browser
+        options:
+          - browser
+          - android
+          - windows
+      session_note:
+        description: Optional note for this run
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mills-bot-session
+  cancel-in-progress: false
+
+env:
+  DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+  TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+  FAVOUR_TELEGRAM_BOT_TOKEN: ${{ secrets.FAVOUR_TELEGRAM_BOT_TOKEN }}
+  ADMIN_ID: ${{ secrets.ADMIN_ID }}
+  MCP_URL: ${{ secrets.MCP_URL }}
+  MCP_TOKEN: ${{ secrets.MCP_TOKEN }}
+  BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+  GITHUB_TOKEN: ${{ github.token }}
+  SESSION_NOTE: ${{ inputs.session_note }}
+
+jobs:
+  browser-session:
+    if: ${{ inputs.device_environment == 'browser' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - name: Check out repository and uploaded package
+        uses: actions/checkout@v4
+
+      - name: Extract the exact uploaded Mills package
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$GITHUB_WORKSPACE/mills-bot-upgrade.zip" || {
+            echo "::error::mills-bot-upgrade.zip was not found at the repository root."
+            exit 1
+          }
+          mkdir -p "$RUNNER_TEMP/mills-package"
+          unzip -q "$GITHUB_WORKSPACE/mills-bot-upgrade.zip" -d "$RUNNER_TEMP/mills-package"
+          PACKAGE_JSON="$(find "$RUNNER_TEMP/mills-package" -name package.json -type f -print -quit)"
+          test -n "$PACKAGE_JSON" || {
+            echo "::error::No package.json was found inside mills-bot-upgrade.zip."
+            exit 1
+          }
+          APP_DIR="$(dirname "$PACKAGE_JSON")"
+          cp -a "$APP_DIR/." "$GITHUB_WORKSPACE/"
+          echo "Loaded package from: $APP_DIR"
+          test -f "$GITHUB_WORKSPACE/start.js"
+          test -f "$GITHUB_WORKSPACE/.github/scripts/run-session.sh"
+
+      - name: Install browser-session dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install --upgrade yt-dlp
+          npm ci
+
+      - name: Start Mills and Favour session
+        shell: bash
+        run: bash .github/scripts/run-session.sh
+
+  android-session:
+    if: ${{ inputs.device_environment == 'android' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - name: Check out repository and uploaded package
+        uses: actions/checkout@v4
+
+      - name: Extract the exact uploaded Mills package
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$GITHUB_WORKSPACE/mills-bot-upgrade.zip" || {
+            echo "::error::mills-bot-upgrade.zip was not found at the repository root."
+            exit 1
+          }
+          mkdir -p "$RUNNER_TEMP/mills-package"
+          unzip -q "$GITHUB_WORKSPACE/mills-bot-upgrade.zip" -d "$RUNNER_TEMP/mills-package"
+          PACKAGE_JSON="$(find "$RUNNER_TEMP/mills-package" -name package.json -type f -print -quit)"
+          test -n "$PACKAGE_JSON" || {
+            echo "::error::No package.json was found inside mills-bot-upgrade.zip."
+            exit 1
+          }
+          APP_DIR="$(dirname "$PACKAGE_JSON")"
+          cp -a "$APP_DIR/." "$GITHUB_WORKSPACE/"
+          echo "Loaded package from: $APP_DIR"
+          test -f "$GITHUB_WORKSPACE/start.js"
+          test -f "$GITHUB_WORKSPACE/.github/scripts/run-session.sh"
+
+      - name: Install Android and bot dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install --upgrade yt-dlp
+          npm ci
+
+      - name: Start Android emulator and Mills/Favour session
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash .github/scripts/run-session.sh
+
+  windows-session:
+    if: ${{ inputs.device_environment == 'windows' }}
+    runs-on: windows-latest
+    timeout-minutes: 345
+    steps:
+      - name: Check out repository and uploaded package
+        uses: actions/checkout@v4
+
+      - name: Extract the exact uploaded Mills package
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:GITHUB_WORKSPACE "mills-bot-upgrade.zip"
+          if (!(Test-Path $archive)) {
+            throw "mills-bot-upgrade.zip was not found at the repository root."
+          }
+          $destination = Join-Path $env:RUNNER_TEMP "mills-package"
+          New-Item -ItemType Directory -Force -Path $destination | Out-Null
+          Expand-Archive -LiteralPath $archive -DestinationPath $destination -Force
+          $package = Get-ChildItem -Path $destination -Filter package.json -Recurse -File | Select-Object -First 1
+          if (!$package) { throw "No package.json was found inside mills-bot-upgrade.zip." }
+          Copy-Item -Path (Join-Path $package.Directory.FullName "*") -Destination $env:GITHUB_WORKSPACE -Recurse -Force
+          if (!(Test-Path (Join-Path $env:GITHUB_WORKSPACE "start.js"))) { throw "start.js is missing from the extracted package." }
+          if (!(Test-Path (Join-Path $env:GITHUB_WORKSPACE ".github/scripts/run-session.ps1"))) { throw ".github/scripts/run-session.ps1 is missing from the extracted package." }
+          Write-Host "Loaded package from: $($package.Directory.FullName)"
+
+      - name: Install Windows session dependencies
+        shell: pwsh
+        run: |
+          choco install ffmpeg yt-dlp -y --no-progress
+          npm ci
+
+      - name: Start Mills and Favour session on Windows
+        shell: pwsh
+        run: .github/scripts/run-session.ps1
