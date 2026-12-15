@@ -1164,3 +1164,20 @@ error_reply_new = '        await telegram.sendText(chatId, "I saved the last com
 replace_once("start.js", error_reply_old, error_reply_new, "keep raw execution errors out of user-facing Telegram replies")
 
 print("Added bounded recovery retries and calm checkpoint status messages.")
+
+
+# Qwen3-VL sometimes wraps its valid call as {"tool_call":{...}} inside a
+# JSON fence. Unwrap that envelope instead of rejecting a usable command.
+replace_once("src/toolcalls.js", '''function fromObject(obj) {
+  if (!obj || typeof obj !== "object") return null;
+  const name = obj.name || obj.tool || obj.function?.name;
+''', '''function fromObject(obj) {
+  if (!obj || typeof obj !== "object") return null;
+  if (obj.tool_call && typeof obj.tool_call === "object") obj = obj.tool_call;
+  const name = obj.name || obj.tool || obj.function?.name;
+''', "accept nested local-model tool_call envelope")
+replace_once("tests/run.js", '''if (parsedOpenAI.length !== 1 || parsedOpenAI[0].name !== "run_shell") throw new Error("OpenAI tool-call parsing failed");
+''', '''if (parsedOpenAI.length !== 1 || parsedOpenAI[0].name !== "run_shell") throw new Error("OpenAI tool-call parsing failed");
+const nestedToolCall = toolcalls.parse(String.fromCharCode(96).repeat(3) + "json\\\\n" + JSON.stringify({ tool_call: { name: "list_files", arguments: { path: "." } } }) + "\\\\n" + String.fromCharCode(96).repeat(3));
+if (nestedToolCall.length !== 1 || nestedToolCall[0].name !== "list_files" || nestedToolCall[0].arguments.path !== ".") throw new Error("nested local-model tool_call envelope parsing failed");
+''', "test nested Qwen tool-call envelope")
