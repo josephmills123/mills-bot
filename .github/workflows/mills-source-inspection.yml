@@ -51,14 +51,17 @@ jobs:
           cp .github/workflows/mills-session.yml "$APP_DIR/.github/workflows/mills-session.yml"
           cp scripts/upgrade-runtime.py "$APP_DIR/scripts/upgrade-runtime.py"
           cp runtime-overrides/ms365_mcp.js "$APP_DIR/src/ms365_mcp.js"
+          cp runtime-overrides/device_tools.js "$APP_DIR/src/device_tools.js"
           cd "$APP_DIR"
           npm ci
           node --check scripts/patch-upgrade.js
           node scripts/patch-upgrade.js
-          tar -czf "$RUNNER_TEMP/mills-patched-source.tar.gz" .
           python scripts/upgrade-runtime.py .
           node --check start.js
+          node --check src/device_tools.js
+          node --check src/telegram.js
           npm test
+          tar -czf "$RUNNER_TEMP/mills-patched-source.tar.gz" .
       - name: Smoke-test Outlook MCP transport
         working-directory: extracted/mills-bot-upgrade/mills-work
         shell: bash
