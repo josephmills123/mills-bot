@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mills-device-validation
+  group: mills-device-validation-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
