@@ -1340,3 +1340,20 @@ replace_once("tests/run.js", '''if (!patchedStart.includes("_millsCollabId")) th
 ''', '''if (!patchedStart.includes("_millsCollabId")) throw new Error("Both shared collaboration context missing");
 if (!patchedStart.includes("botWasMentioned")) throw new Error("group bot mention normalization missing");
 ''', "test addressed group Both routing")
+
+
+# Exercise the shared mailbox in both directions using isolated Mills/Favour IDs.
+replace_once("tests/run.js", '''const { Agent } = require("../src/agent");
+''', '''const { Agent } = require("../src/agent");
+const teamMailbox = require("../src/team");
+''', "load team mailbox in regression tests")
+replace_once("tests/run.js", '''  if (progress.length !== 1 || !progress[0].includes("Successfully downloaded")) throw new Error("Agent progress callback did not deliver one deduplicated completed outcome");
+''', '''  if (progress.length !== 1 || !progress[0].includes("Successfully downloaded")) throw new Error("Agent progress callback did not deliver one deduplicated completed outcome");
+  const teamTaskId = "team-regression-" + Date.now();
+  await teamMailbox.run("team-mailbox-test:tg:mills", { action: "send", collab_id: teamTaskId, to: "favour", message: "Mills primary findings are ready." });
+  const favourInbox = await teamMailbox.run("team-mailbox-test:tg:favour", { action: "read", collab_id: teamTaskId });
+  if (!favourInbox.includes("Mills primary findings are ready.")) throw new Error("Favour could not read Mills' shared collaboration note");
+  await teamMailbox.run("team-mailbox-test:tg:favour", { action: "send", collab_id: teamTaskId, to: "mills", message: "Favour independent review is ready." });
+  const millsInbox = await teamMailbox.run("team-mailbox-test:tg:mills", { action: "read", collab_id: teamTaskId });
+  if (!millsInbox.includes("Favour independent review is ready.")) throw new Error("Mills could not read Favour's shared collaboration note");
+''', "verify two-way Mills/Favour mailbox communication")
