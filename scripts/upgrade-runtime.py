@@ -70,6 +70,21 @@ replace_once("start.js", '''  async boot() {
   async boot() {
 ''', "per-agent model clients")
 
+replace_once("start.js", """  async boot() {
+    this.auth = authModule.load();
+""", """  async boot() {
+    this.auth = authModule.load();
+
+    const adminId = config.env("ADMIN_ID");
+    const bookingSource = path.join(config.ROOT, "data", "us-catering-booking-platforms.json");
+    if (adminId && fs.existsSync(bookingSource)) {
+      const researchDir = path.join(config.userWorkspace(adminId), "research");
+      fs.mkdirSync(researchDir, { recursive: true });
+      const savedDirectory = path.join(researchDir, "us-catering-booking-platforms.json");
+      if (!fs.existsSync(savedDirectory)) fs.copyFileSync(bookingSource, savedDirectory);
+    }
+""", "persist researched catering directory in admin workspace")
+
 p = root / "start.js"
 source = p.read_text()
 start = source.index("  async incomingTelegram(message) {")
@@ -251,6 +266,19 @@ Never guess Microsoft tool names or argument fields. Use the schema returned by 
     manual_path.write_text(manual)
 
 manual = manual_path.read_text()
+if "### US catering booking directory" not in manual:
+    manual += """
+
+---
+
+### US catering booking directory
+
+A researched starter directory is saved at research/us-catering-booking-platforms.json in the operator workspace. When asked to find US catering booking sites, read this file first. Expand it by state, metro, platform and local caterer when useful. For every added entry, save the website, service area, exact cities/states if published, booking or quote method, whether it is instant booking or request-only, and the source URL plus checked date. Do not describe a directory or quote request as a confirmed appointment. Save new findings back to the same JSON file so future sessions can continue from it.
+
+When the operator later asks to book or schedule a tasting/appointment, check the exact event ZIP, date and vendor availability first. Fill out only the information the operator has approved. Before committing a payment, deposit, contract, or final booking, show the exact vendor, date/time, total and terms and obtain explicit approval.
+"""
+    manual_path.write_text(manual)
+
 manual = manual.replace(
     "Android actions: `status`, `screenshot`, `tap`, `swipe`, `type`, `key`, `launch`, `apps`, `back`, `home`, `notifications`.",
     "Android actions: `status`, `screenshot`, `install`, `tap`, `swipe`, `type`, `key`, `launch`, `apps`, `back`, `home`, `notifications`. For `install`, provide `file` with an APK already downloaded inside the Mills workspace. The worker verifies the ADB install result before reporting success."
