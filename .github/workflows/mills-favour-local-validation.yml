@@ -68,5 +68,5 @@ jobs:
             sleep 2
           done
           if [ "$ready" -ne 1 ]; then cat "$RUNNER_TEMP/favour-ollama.log" || true; exit 1; fi
-          ollama pull qwen3-vl:4b-instruct
+          timeout 600s ollama pull qwen3-vl:4b-instruct
           node scripts/favour-local-smoke.js
