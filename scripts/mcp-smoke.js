@@ -4,7 +4,7 @@
   const token = String(process.env.MCP_TOKEN || "");
   if (!base || !token) throw new Error("MCP_URL or MCP_TOKEN secret is missing");
   console.log("Testing MCP host:", new URL(base).host);
-  console.log("Using the host-scoped Browser Integrity Check exception.");
+  console.log("Using the direct Workers endpoint to avoid the custom-domain challenge.");
   const health = await fetch(base + "/health", { headers: { accept: "application/json" } });
   if (!health.ok) throw new Error("MCP health check returned HTTP " + health.status + " (CF-Ray " + (health.headers.get("cf-ray") || "none") + "): " + (await health.text()).slice(0, 300));
   const healthBody = await health.json();
