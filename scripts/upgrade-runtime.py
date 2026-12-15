@@ -44,7 +44,7 @@ replace_once("start.js", '''  async boot() {
         const localChat = client.chat.bind(client);
         client.chat = async (messages) => localChat(messages.map((message, index) =>
           index === 0 && message.role === "system"
-            ? { ...message, content: message.content + "\n\nYou are Favour running on a local Qwen model. Be concise and practical. When a tool is needed, output exactly one valid fenced tool_call block with JSON containing name and arguments. Use only tool names and argument fields from the tool manual. Never emit XML, DSML, pseudo-XML, bare JSON, or invented commands. Do not expose hidden reasoning. /no_think" }
+            ? { ...message, content: message.content + "\\n\\nYou are Favour running on a local Qwen model. Be concise and practical. When a tool is needed, output exactly one valid fenced tool_call block with JSON containing name and arguments. Use only tool names and argument fields from the tool manual. Never emit XML, DSML, pseudo-XML, bare JSON, or invented commands. Do not expose hidden reasoning. /no_think" }
             : message
         ));
         const localAsk = client.ask.bind(client);
