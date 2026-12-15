@@ -152,4 +152,56 @@ if anchor not in source:
     raise SystemExit("persona isolation test anchor not found")
 p.write_text(source.replace(anchor, replace, 1))
 
-print("Applied independent Mills/Favour Telegram routing and state isolation.")
+
+replace_once("src/tools.js", 'const deviceTools = require("./device_tools");', 'const deviceTools = require("./device_tools");\\nconst ms365Mcp = require("./ms365_mcp");', "Outlook MCP import")
+replace_once("src/tools.js", "const HANDLERS = {", 'async function ms365Tool(userId, args) {\\n  return ms365Mcp.run(userId, args);\\n}\\n\\nconst HANDLERS = {', "Outlook MCP handler")
+replace_once("src/tools.js", '  connector: connectorTool,\\n};', '  connector: connectorTool,\\n  ms365: ms365Tool,\\n};', "Outlook MCP registration")
+replace_once("src/toolcalls.js", '  "connector",\\n];', '  "connector",\\n  "ms365",\\n];', "Outlook MCP parser registration")
+
+manual_path = root / "prompts/tool_manual.txt"
+manual = manual_path.read_text()
+if "### ms365" not in manual:
+    manual += """
+
+---
+
+### ms365 — Microsoft 365 / Outlook
+
+Use this connector for Outlook mail, calendar and contacts. It runs the Softeria Microsoft 365 MCP server with the Outlook preset. First-time setup:
+
+1. Call `ms365` with action `login`.
+2. Give the operator the device-login URL and code returned by Microsoft. They complete sign-in in their browser.
+3. Call `ms365` with action `verify` to confirm the account.
+4. Call action `list` (optionally with a query such as `mail`) to discover exact tool names and argument schemas. Then call the exact tool.
+
+Check connection:
+```tool_call
+{"name":"ms365","arguments":{"action":"status"}}
+```
+
+Start Microsoft sign-in:
+```tool_call
+{"name":"ms365","arguments":{"action":"login"}}
+```
+
+Discover Outlook tools:
+```tool_call
+{"name":"ms365","arguments":{"action":"list","query":"mail"}}
+```
+
+Execute a discovered Outlook tool:
+```tool_call
+{"name":"ms365","arguments":{"action":"call","tool":"EXACT_TOOL_NAME","arguments":{}}}
+```
+
+Never guess Microsoft tool names or argument fields. Use the schema returned by discovery. The Microsoft login cache is stored under the encrypted Mills state directory and survives normal runner restarts.
+"""
+    manual_path.write_text(manual)
+
+replace_once("tests/run.js", 'console.log("Mills tests passed:', '''const toolsModule = require("../src/tools");
+const toolcallsModule = require("../src/toolcalls");
+if (!toolsModule.HANDLERS.ms365) throw new Error("Outlook MCP handler missing");
+if (!toolcallsModule.parse('\\`\\`\\`tool_call\\n{"name":"ms365","arguments":{"action":"status"}}\\n\\`\\`\\`').length) throw new Error("Outlook MCP tool parser missing");
+console.log("Mills tests passed:''', "Outlook MCP regression tests")
+
+print("Applied independent Mills/Favour Telegram routing, state isolation, and Outlook MCP bridge.")
