@@ -81,11 +81,11 @@ chunk_replace('''    const called = callMatch ? callMatch[1].toLowerCase() : nul
         await telegram.sendText(chatId, "Mills and Favour are both ready. Add the task after 'Both'.");
         return;
       }
-      const targets = ["mills", "favour"].filter((name) => this.telegramBots.has(name));
-      if (!targets.length) {
-        await telegram.sendText(chatId, "No Telegram agents are connected right now.");
+      if (!this.telegramBots.has("mills") || !this.telegramBots.has("favour")) {
+        await telegram.sendText(chatId, "Both needs both Telegram bots connected. Check TELEGRAM_BOT_TOKEN and FAVOUR_TELEGRAM_BOT_TOKEN.");
         return;
       }
+      const targets = ["mills", "favour"];
       await Promise.allSettled(targets.map((name) => this.incomingTelegram({
         ...message,
         text: name + ": " + task,
@@ -234,3 +234,201 @@ if (!startSource.includes("getAgentClient(botName)")) throw new Error("Telegram 
 console.log("Mills tests passed:''', "Outlook MCP regression tests")
 
 print("Applied independent Mills/Favour Telegram routing, state isolation, and Outlook MCP bridge.")
+
+# Reliability, visible progress, and Telegram update de-duplication.
+replace_once("src/agent.js", "const MAX_REPAIRS = 1;", """const MAX_REPAIRS = 2;
+
+function progressForTool(name) {
+  const stages = {
+    browser: "🌐 Chat → Browsing",
+    http: "🌐 Chat → Fetching information",
+    scrape: "🌐 Chat → Reading a webpage",
+    wget: "🌐 Chat → Downloading information",
+    run_shell: "⚙️ Build → Running a command",
+    write_file: "🛠️ Build → Writing a file",
+    read_file: "📖 Chat → Reading a file",
+    list_files: "📁 Chat → Checking files",
+    imgproc: "🖼️ Build → Processing an image",
+    image: "🎨 Build → Creating an image",
+    video: "🎬 Chat → Processing a video",
+    send_file: "📤 Chat → Sending a file",
+    ms365: "📧 Outlook → Working with Microsoft 365",
+    device: "📱 Device → Running a device task",
+    subagent: "🧩 Chat → Delegating a task",
+    task: "🧩 Chat → Managing a task",
+    checkpoint: "💾 Build → Saving a checkpoint",
+    undo: "↩️ Build → Reverting a change",
+  };
+  return stages[name] || "⚙️ Chat → Running " + String(name || "a tool");
+}
+""", "two-pass tool-call repair and progress stages")
+replace_once("src/agent.js", """    this.out = opts.out || (() => {});
+    this.state = stateStore.ensureSession(userId);
+""", """    this.out = opts.out || (() => {});
+    this.progress = typeof opts.progress === "function" ? opts.progress : null;
+    this.state = stateStore.ensureSession(userId);
+""", "agent progress callback")
+replace_once("src/agent.js", """    const rounds = config.maxRounds(this.userId);
+
+    for (let roundIndex = 0; roundIndex < rounds; roundIndex += 1) {
+""", """    const rounds = config.maxRounds(this.userId);
+    const persona = /:tg:favour$/.test(this.userId) ? "Favour" : "Mills";
+    if (this.progress) await this.progress(persona + " · 💬 Chat → Planning");
+
+    for (let roundIndex = 0; roundIndex < rounds; roundIndex += 1) {
+""", "initial visible progress")
+replace_once("src/agent.js", """        repairs += 1;
+        this.state.history.push({ role: "assistant", content: toolcalls.strip(reply) });
+        pending = toolcalls.REPAIR_PROMPT;
+""", """        repairs += 1;
+        this.state.history.push({ role: "assistant", content: "[Invalid tool-call formatting omitted. No tool was executed. Retry using the exact tool-call format.]" });
+        pending = toolcalls.REPAIR_PROMPT + (repairs > 1 ? "\\nThis is the final repair attempt. Use one valid tool name and a JSON object for arguments. Do not repeat the previous malformed format." : "");
+""", "repair without replaying malformed output")
+replace_once("src/agent.js", """        repairs += 1;
+        this.state.history.push({ role: "assistant", content: toolcalls.strip(reply) });
+        pending = toolcalls.NUDGE_PROMPT;
+""", """        repairs += 1;
+        this.state.history.push({ role: "assistant", content: "[The previous response did not execute a tool. Send a valid tool call or a concise final answer.]" });
+        pending = toolcalls.NUDGE_PROMPT;
+""", "stall repair without repeating output")
+replace_once("src/agent.js", """        const answer = gaveUp
+          ? "Couldn't get a clean command out of that one — the model kept replying in a format I can't run. Try rephrasing, or ask again."
+          : toolcalls.strip(reply) || reply;
+""", """        const answer = gaveUp
+          ? persona + " couldn't safely execute that step because the model returned an invalid command twice. Nothing was run for that step. Send 'continue' and I'll retry it with a simpler command."
+          : toolcalls.strip(reply) || reply;
+""", "agent-specific non-repeating recovery message")
+replace_once("src/agent.js", """      const results = [];
+      for (const call of calls) {
+        const output = await tools.run(this.userId, call);
+        const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
+""", """      const results = [];
+      for (const call of calls) {
+        const stage = progressForTool(call.name);
+        if (this.progress) await this.progress(persona + " · " + stage);
+        let output;
+        try {
+          output = await tools.run(this.userId, call);
+        } catch (error) {
+          output = "tool execution error: " + (error && error.message ? error.message : String(error));
+        }
+        const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
+        if (this.progress) await this.progress(persona + " · ✅ " + stage.replace(/^.*→\\s*/, "") + " complete");
+""", "tool progress and isolated execution errors")
+
+replace_once("start.js", """    this.telegramBots = new Map();
+    this.controls = new Map();
+""", """    this.telegramBots = new Map();
+    this.seenTelegramUpdates = new Set();
+    this.controls = new Map();
+""", "Telegram duplicate-update guard")
+replace_once("start.js", """    if (!messageText && !message.media) {
+      const label = botName === "favour" ? "Favour" : "Mills";
+""", """    if (message.messageId !== undefined && message.messageId !== null) {
+      const updateKey = botName + ":" + String(chatId) + ":" + String(message.messageId);
+      if (this.seenTelegramUpdates.has(updateKey)) return;
+      this.seenTelegramUpdates.add(updateKey);
+      if (this.seenTelegramUpdates.size > 3000) this.seenTelegramUpdates = new Set([...this.seenTelegramUpdates].slice(-1500));
+    }
+
+    if (!messageText && !message.media) {
+      const label = botName === "favour" ? "Favour" : "Mills";
+""", "Telegram update de-duplication")
+replace_once("start.js", """        const agent = new Agent(this.getAgentClient(botName), userId, {
+          takeSteer: () => this.takeSteer(userId),
+          out: async (chunk) => {
+""", """        const agent = new Agent(this.getAgentClient(botName), userId, {
+          takeSteer: () => this.takeSteer(userId),
+          progress: async (stage) => {
+            const value = String(stage || "").trim();
+            if (value) await telegram.sendText(chatId, value);
+          },
+          out: async (chunk) => {
+""", "Telegram progress callback")
+
+replace_once("src/toolcalls.js", """  let args = obj.arguments ?? obj.args ?? obj.parameters ?? obj.function?.arguments;
+""", """  let args = obj.arguments ?? obj.args ?? obj.parameters ?? obj.input ?? obj.function?.arguments ?? obj.function?.parameters;
+""", "tool parser argument aliases")
+replace_once("src/toolcalls.js", """  if (!name || typeof name !== "string") return null;
+  if (!TOOL_NAMES.includes(name)) return null;
+  return { name, arguments: args && typeof args === "object" ? args : {} };
+""", """  if (!name || typeof name !== "string") return null;
+  if (!TOOL_NAMES.includes(name)) return null;
+  if (args && typeof args === "object" && Array.isArray(args)) args = Object.fromEntries(args.map((item) => [item.name, item.value]));
+  return { name, arguments: args && typeof args === "object" ? args : {} };
+""", "tool parser normalisation")
+replace_once("src/toolcalls.js", """  const full = normaliseDsml(text);
+  const calls = rawWriteFileCalls(full);
+""", """  const full = normaliseDsml(text);
+  const calls = rawWriteFileCalls(full);
+  const dsmlFunction = /<function\\s*=\\s*([a-z0-9_]+)\\s*>([\\s\\S]*?)<\\/function\\s*>/gi;
+  let dsmlMatch;
+  while ((dsmlMatch = dsmlFunction.exec(full)) !== null) {
+    const args = {};
+    const parameter = /<parameter\\s*=\\s*([a-z0-9_]+)\\s*>([\\s\\S]*?)<\\/parameter\\s*>/gi;
+    let paramMatch;
+    while ((paramMatch = parameter.exec(dsmlMatch[2])) !== null) {
+      const raw = paramMatch[2].trim();
+      try { args[paramMatch[1]] = JSON.parse(raw); } catch { args[paramMatch[1]] = raw; }
+    }
+    const call = fromObject({ name: dsmlMatch[1], arguments: args });
+    if (call) calls.push(call);
+  }
+""", "DSML function-call parser")
+replace_once("src/toolcalls.js", """  if (!calls.length) {
+    for (const blob of objects(body)) {
+      try {
+        const obj = JSON.parse(blob);
+        if (obj && obj.arguments !== undefined) {
+          const call = fromObject(obj);
+          if (call) calls.push(call);
+        }
+      } catch {
+        // skip
+
+      }
+    }
+  }
+""", """  if (!calls.length) {
+    for (const blob of objects(body)) {
+      try {
+        const obj = JSON.parse(blob);
+        if (obj && Array.isArray(obj.tool_calls)) {
+          for (const item of obj.tool_calls) {
+            const call = fromObject(item);
+            if (call) calls.push(call);
+          }
+        }
+        if (obj && (obj.arguments !== undefined || obj.args !== undefined || obj.input !== undefined || obj.function)) {
+          const call = fromObject(obj);
+          if (call) calls.push(call);
+        }
+      } catch {
+        // skip
+      }
+    }
+  }
+""", "OpenAI tool_calls parser")
+
+replace_once("tests/run.js", """const manual = fs.readFileSync(path.join(root, "prompts/tool_manual.txt"), "utf8");
+""", """const manual = fs.readFileSync(path.join(root, "prompts/tool_manual.txt"), "utf8");
+const toolcalls = require(path.join(root, "src/toolcalls.js"));
+""", "tool parser regression tests import")
+replace_once("tests/run.js", """console.log("Mills tests passed: persona switching, dual mode, comma-separated admin IDs, isolated MCP admin scope, and browser/Android/Windows workflow wiring.");
+""", """const fence = String.fromCharCode(96).repeat(3);
+const parsedFence = toolcalls.parse(fence + "tool_call\\n" + JSON.stringify({ name: "run_shell", arguments: { command: "echo ok" } }) + "\\n" + fence);
+if (parsedFence.length !== 1 || parsedFence[0].name !== "run_shell") throw new Error("standard tool-call parsing failed");
+const parsedDsml = toolcalls.parse('<function=run_shell><parameter=command>echo ok</parameter></function>');
+if (parsedDsml.length !== 1 || parsedDsml[0].arguments.command !== "echo ok") throw new Error("DSML tool-call parsing failed");
+const parsedOpenAI = toolcalls.parse(JSON.stringify({ tool_calls: [{ function: { name: "run_shell", arguments: JSON.stringify({ command: "echo ok" }) } }] }));
+if (parsedOpenAI.length !== 1 || parsedOpenAI[0].name !== "run_shell") throw new Error("OpenAI tool-call parsing failed");
+const patchedStart = fs.readFileSync(path.join(root, "start.js"), "utf8");
+const patchedAgent = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
+if (!patchedStart.includes("Promise.allSettled(targets.map")) throw new Error("Both must fan out independently");
+if (!patchedStart.includes("seenTelegramUpdates")) throw new Error("Telegram duplicate-update guard missing");
+if (!patchedAgent.includes("Chat → Planning") || !patchedAgent.includes("progressForTool")) throw new Error("visible progress updates missing");
+console.log("Mills tests passed: independent agents, Both fan-out, progress updates, duplicate suppression, tool-call recovery, DSML/OpenAI parsing, and Android/Windows worker wiring.");
+""", "expanded regression suite")
+
+print("Applied independent Mills/Favour routing, visible progress, duplicate suppression, resilient tool parsing, and Outlook MCP bridge.")
+
