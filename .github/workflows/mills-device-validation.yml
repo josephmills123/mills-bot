@@ -45,6 +45,13 @@ jobs:
           cp -a "$(dirname "$PACKAGE_JSON")/." "$GITHUB_WORKSPACE/"
           cp runtime-overrides/device_tools.js src/device_tools.js
           node --check src/device_tools.js
+      - name: Enable KVM acceleration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          ls -l /dev/kvm
       - name: Boot emulator and test phone controls
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -53,7 +60,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 900
-          disable-linux-hw-accel: true
+          disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: node scripts/android-device-smoke.js
