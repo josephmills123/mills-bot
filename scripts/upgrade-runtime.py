@@ -242,6 +242,16 @@ replace_once("src/agent.js", """    const rounds = config.maxRounds(this.userId)
     const persona = /:tg:favour$/.test(this.userId) ? "Favour" : "Mills";
 """, "agent persona label")
 
+replace_once("src/agent.js", """      if (!calls.length && toolcalls.looksLikeAttempt(reply) && repairs < MAX_REPAIRS) {
+        repairs += 1;
+        this.state.history.push({ role: "assistant", content: toolcalls.strip(reply) });
+        pending = toolcalls.REPAIR_PROMPT;
+""", """      if (!calls.length && toolcalls.looksLikeAttempt(reply) && repairs < MAX_REPAIRS) {
+        repairs += 1;
+        this.state.history.push({ role: "assistant", content: "[Invalid tool-call formatting omitted. No tool was executed.]" });
+        pending = toolcalls.REPAIR_PROMPT + "\\nUse the correct tool for the original task. Return one valid JSON tool call inside a tool_call fence. Do not repeat the malformed syntax.";
+""", "sanitize malformed tool-call retry history")
+
 replace_once("src/agent.js", """      const results = [];
       for (const call of calls) {
         const output = await tools.run(this.userId, call);
@@ -262,6 +272,95 @@ replace_once("src/agent.js", """      const results = [];
           if (detail) await this.emitProgress(persona + " · ✅ Successfully completed: " + detail.slice(0, 180));
         }
 """, "meaningful outcome-only progress and isolated execution errors")
+
+
+replace_once("src/telegram.js", """const API_FILE = "https://api.telegram.org";
+""", """const API_FILE = "https://api.telegram.org";
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function splitTelegramText(value, limit = 3900) {
+  const chars = Array.from(String(value || ""));
+  const parts = [];
+  while (chars.length > limit) {
+    let cut = -1;
+    for (let i = limit; i >= Math.floor(limit * 0.6); i -= 1) {
+      if (chars[i] === "\\n" || chars[i] === " ") { cut = i; break; }
+    }
+    if (cut < 1) cut = limit;
+    parts.push(chars.slice(0, cut).join("").trim());
+    chars.splice(0, cut);
+    while (chars[0] === " " || chars[0] === "\\n") chars.shift();
+  }
+  if (chars.length) parts.push(chars.join(""));
+  return parts;
+}
+""", "Telegram retry and safe message splitting helpers")
+
+replace_once("src/telegram.js", """    if (!body.ok) {
+      throw new Error(body.description || `telegram ${response.status}`);
+    }
+""", """    if (!body.ok) {
+      const error = new Error(body.description || `telegram ${response.status}`);
+      error.status = response.status;
+      error.retryAfter = Number(body.parameters && body.parameters.retry_after) || 0;
+      throw error;
+    }
+""", "preserve Telegram API retry metadata")
+
+replace_once("src/telegram.js", """  async sendText(chatId, text, extra = {}) {
+    const payload = {
+      chat_id: chatId,
+      text: forTelegram(String(text)).slice(0, 4000),
+      parse_mode: "Markdown",
+      disable_web_page_preview: true,
+      ...extra,
+    };
+
+    try {
+      return await this.call("sendMessage", payload);
+    } catch {
+      delete payload.parse_mode;
+      try {
+        return await this.call("sendMessage", payload);
+      } catch (err) {
+        console.error("[tg-chat] send failed:", err.message);
+        return null;
+      }
+    }
+  }
+""", """  async sendText(chatId, text, extra = {}) {
+    const parts = splitTelegramText(forTelegram(String(text || "")));
+    if (!parts.length) return null;
+    let lastResult = null;
+    for (const part of parts) {
+      const payload = { chat_id: chatId, text: part, parse_mode: "Markdown", disable_web_page_preview: true, ...extra };
+      let delivered = false;
+      for (let attempt = 0; attempt < 5 && !delivered; attempt += 1) {
+        try {
+          lastResult = await this.call("sendMessage", payload);
+          delivered = true;
+        } catch (error) {
+          if (error.status === 400 && payload.parse_mode) {
+            delete payload.parse_mode;
+            continue;
+          }
+          if (error.retryAfter > 0) {
+            await sleep(Math.min(60000, (error.retryAfter + 1) * 1000));
+          } else if (!error.status || error.status === 429 || error.status >= 500) {
+            await sleep([500, 1000, 2000, 4000, 8000][attempt]);
+          } else {
+            throw error;
+          }
+          if (attempt === 4) {
+            console.error("[tg-chat] send failed after retries:", error.message);
+            throw error;
+          }
+        }
+      }
+    }
+    return lastResult;
+  }
+""", "reliable Telegram delivery with retries and no silent truncation")
 
 replace_once("start.js", """    this.telegramBots = new Map();
     this.controls = new Map();
@@ -296,6 +395,21 @@ replace_once("start.js", """        const agent = new Agent(this.getAgentClient(
 replace_once("src/toolcalls.js", """  let args = obj.arguments ?? obj.args ?? obj.parameters ?? obj.function?.arguments;
 """, """  let args = obj.arguments ?? obj.args ?? obj.parameters ?? obj.input ?? obj.function?.arguments ?? obj.function?.parameters;
 """, "tool parser argument aliases")
+replace_once("src/toolcalls.js", """  if (typeof args === "string") {
+    try {
+      args = JSON.parse(args);
+    } catch {
+      args = {};
+    }
+  }
+""", """  if (typeof args === "string") {
+    try {
+      args = JSON.parse(args);
+    } catch {
+      return null;
+    }
+  }
+""", "reject malformed JSON tool arguments")
 replace_once("src/toolcalls.js", """  if (!name || typeof name !== "string") return null;
   if (!TOOL_NAMES.includes(name)) return null;
   return { name, arguments: args && typeof args === "object" ? args : {} };
@@ -396,6 +510,21 @@ replace_once("start.js", """    if (!message._millsInternalRetry && message.mess
     if (!messageText && !message.media) {
 """, """    if (!messageText && !message.media) {
 """, "remove late Telegram de-duplication")
+replace_once("start.js", """      for (const part of chunks(result.text, 4000)) {
+        this.stats.out += 1;
+        await telegram.sendText(chatId, part);
+      }
+""", """      const finalText = String(result && result.text || "").trim();
+      if (!finalText) {
+        await telegram.sendText(chatId, "I couldn't produce a final reply for that task. No further action was taken. Send 'continue' and I'll retry from the last completed step.");
+      } else {
+        for (const part of chunks(finalText, 3500)) {
+          this.stats.out += 1;
+          await telegram.sendText(chatId, part);
+        }
+      }
+""", "never send empty Telegram replies")
+
 replace_once("start.js", """    if (called === "both") {
 """, """    if (!message._millsFanoutChild && !message._millsInternalRetry && message.messageId !== undefined && message.messageId !== null) {
       const updateKey = botName + ":" + String(chatId) + ":" + String(message.messageId);
@@ -413,9 +542,9 @@ replace_once("start.js", """        botName: name,
         _millsFanoutChild: true,
 """, "mark independent Both child turns")
 
-replace_once("src/toolcalls.js", """  if (low.includes("tool_call") || low.includes("dsml")) return true;
-""", """  if (low.includes("tool_call") || low.includes("dsml")) return true;
-  if (/<\\\\s*(?:function|parameter)\\\\s*=/i.test(text)) return true;
+replace_once("src/toolcalls.js", r"""  if (low.includes("tool_call") || low.includes("dsml")) return true;
+""", r"""  if (low.includes("tool_call") || low.includes("dsml")) return true;
+  if (/<\\s*(?:function|parameter)\\s*=/i.test(text)) return true;
 """, "recognise malformed DSML for repair")
 
 
@@ -431,5 +560,12 @@ replace_once("src/agent.js", """  save() {
     stateStore.save(this.userId, this.state);
   }
 """, "non-blocking progress delivery")
+
+replace_once("src/agent.js", """    this.out = opts.out || (() => {});
+    this.state = stateStore.ensureSession(userId);
+""", """    this.out = opts.out || (() => {});
+    this.progress = typeof opts.progress === "function" ? opts.progress : null;
+    this.state = stateStore.ensureSession(userId);
+""", "store meaningful progress callback")
 
 
