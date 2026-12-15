@@ -59,6 +59,10 @@ jobs:
           python scripts/upgrade-runtime.py .
           node --check start.js
           npm test
+      - name: Smoke-test Outlook MCP transport
+        shell: bash
+        run: |
+          node -e 'const m=require("./src/ms365_mcp"); m.listTools().then((tools)=>{ console.log("Softeria Outlook MCP tools:", tools.length); if (!tools.some((tool)=>tool.name==="login")) throw new Error("Microsoft device-code login tool missing"); m.stop(); }).catch((error)=>{ console.error(error); m.stop(); process.exitCode=1; });'
       - name: Upload patched source for review
         if: always()
         uses: actions/upload-artifact@v4
