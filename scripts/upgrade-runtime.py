@@ -607,7 +607,8 @@ const { Agent } = require("../src/agent");
   const progress = [];
   const agent = new Agent({ ask: async () => ({ text: "ok" }) }, "progress-test", { progress: async (message) => progress.push(message) });
   await agent.emitProgress("Successfully downloaded test.zip.");
-  if (progress.length !== 1 || !progress[0].includes("Successfully downloaded")) throw new Error("Agent progress callback did not deliver a completed outcome");
+  await agent.emitProgress("Successfully downloaded test.zip.");
+  if (progress.length !== 1 || !progress[0].includes("Successfully downloaded")) throw new Error("Agent progress callback did not deliver one deduplicated completed outcome");
   const telegram = new Telegram({ token: "test-token" });
   let sends = 0;
   telegram.call = async (_method, payload) => {
@@ -715,7 +716,8 @@ replace_once("src/agent.js", """  save() {
 """, """  async emitProgress(message) {
     if (!this.progress) return;
     const value = String(message || "").trim();
-    if (!value || !this.progressSeen) return;
+    if (!value) return;
+    if (!this.progressSeen) this.progressSeen = new Set();
     const key = value.toLowerCase().replace(/\\s+/g, " ");
     if (this.progressSeen.has(key)) return;
     this.progressSeen.add(key);
