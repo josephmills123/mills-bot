@@ -1,0 +1,341 @@
+{
+  "title": "United States catering booking and discovery platforms",
+  "version": 1,
+  "verified_on": "2026-12-15",
+  "purpose": "Research directory for later catering enquiries, appointment requests, quote requests and bookings. Availability must be rechecked by ZIP code and event date before contacting or booking.",
+  "entries": [
+    {
+      "name": "ezCater",
+      "url": "https://www.ezcater.com/",
+      "type": "catering marketplace and direct online ordering",
+      "coverage": "Nationwide United States, including rural areas; availability is address-specific.",
+      "operating_locations": "Nationwide US; enter delivery address or ZIP to show local restaurants.",
+      "booking_method": "Browse local restaurant menus, schedule delivery and place catering orders online.",
+      "best_for": [
+        "office catering",
+        "meetings",
+        "corporate events"
+      ],
+      "sources": [
+        "https://help.ezcater.io/en/articles/14714981-where-does-ezcater-deliver",
+        "https://help.ezcater.io/en/articles/11401019-is-ezcater-available-in-my-city"
+      ],
+      "coverage_status": "nationwide-confirmed"
+    },
+    {
+      "name": "CaterCow",
+      "url": "https://www.catercow.com/",
+      "type": "curated catering marketplace",
+      "coverage": "Multiple US metro areas; address-level availability required.",
+      "operating_locations": "Published explore markets include NYC, Boston/Cambridge, Chicago, Washington DC, San Francisco/Bay Area, Austin, Los Angeles/Orange County, Phoenix, Seattle, Denver, Nashville, Minneapolis/St Paul, Salt Lake City, Atlanta, Las Vegas, Miami, Dallas, Sacramento, Philadelphia, Houston, San Jose/South Bay, Oxnard and Baltimore.",
+      "booking_method": "Browse curated menus and order catering online.",
+      "best_for": [
+        "corporate catering",
+        "office meals",
+        "group orders"
+      ],
+      "sources": [
+        "https://www.catercow.com/",
+        "https://www.catercow.com/explore"
+      ],
+      "coverage_status": "multi-metro-confirmed"
+    },
+    {
+      "name": "Cater2.me",
+      "url": "https://cater2.me/",
+      "type": "corporate catering and food-truck coordination",
+      "coverage": "Core operations in more than 11 US markets; Roaming Hunger network can coordinate food trucks and pop-ups more broadly across the US.",
+      "operating_locations": "Atlanta, Austin, Boston, Chicago, Dallas/Fort Worth, Denver, Los Angeles, Miami, New York, Phoenix, San Francisco Bay Area, Seattle and Washington DC.",
+      "booking_method": "Contact sales or local office for catering programs, event menus and food-truck bookings.",
+      "best_for": [
+        "corporate catering",
+        "office meal programs",
+        "food trucks",
+        "pop-ups"
+      ],
+      "sources": [
+        "https://cater2.me/faq",
+        "https://cater2.me/contact"
+      ],
+      "coverage_status": "multi-market-confirmed"
+    },
+    {
+      "name": "Fooda Catering",
+      "url": "https://catering.fooda.com/",
+      "type": "office catering marketplace and managed ordering",
+      "coverage": "More than 40 US metropolitan areas; actual delivery/menu coverage varies by city and ZIP.",
+      "operating_locations": "Published menu locations include Atlanta, Austin, Baltimore, Boston, Chicago, Cincinnati, Columbus, Dallas, Denver, Detroit, Houston, Indianapolis, Kansas City, Las Vegas, Los Angeles, Memphis, Milwaukee, Minneapolis, Nashville, New York, Omaha, Orange County, Orlando, Philadelphia, Phoenix, San Antonio, San Diego, San Francisco, San Jose, Seattle, Stamford, Tampa and Washington DC, plus other markets.",
+      "booking_method": "Select a city, browse menus and place office catering orders online.",
+      "best_for": [
+        "office catering",
+        "corporate meetings",
+        "workplace food"
+      ],
+      "sources": [
+        "https://catering.fooda.com/",
+        "https://www.fooda.com/faqs",
+        "https://www.fooda.com/contact-us"
+      ],
+      "coverage_status": "multi-metro-confirmed"
+    },
+    {
+      "name": "Sharebite Corporate Catering",
+      "url": "https://sharebite.com/products/corporate-catering",
+      "type": "corporate catering ordering platform",
+      "coverage": "Catering currently listed for seven US metro areas; separate Passport/Stations coverage is broader and should not be confused with catering availability.",
+      "operating_locations": "Austin, Boston, Chicago, Los Angeles, New York City, San Francisco/Bay Area and Washington DC.",
+      "booking_method": "Enter office address, choose restaurant and menu, set delivery time and order online; business demo/onboarding may be needed.",
+      "best_for": [
+        "office catering",
+        "corporate meetings",
+        "group meals"
+      ],
+      "sources": [
+        "https://sharebite.com/products/corporate-catering",
+        "https://sharebite.com/where-we-operate"
+      ],
+      "coverage_status": "seven-catering-metros-confirmed"
+    },
+    {
+      "name": "Foodee",
+      "url": "https://food.ee/",
+      "type": "corporate meal planning and catering",
+      "coverage": "North American service; current US city availability should be confirmed with the provider before relying on older market lists.",
+      "operating_locations": "Historical/currently published city information includes US markets such as San Francisco/Silicon Valley, Austin, Denver/Boulder, Chicago, Columbus, Irvine, Minneapolis, Philadelphia, Atlanta and Pittsburgh; verify current availability directly.",
+      "booking_method": "Business account and meal-program onboarding; online ordering through company portal.",
+      "best_for": [
+        "corporate catering",
+        "recurring office meals"
+      ],
+      "sources": [
+        "https://www.chewse.com/",
+        "https://www.sodexo.com/news/newsroom/2021/sodexo-acquires-foodee"
+      ],
+      "coverage_status": "verify-current-markets"
+    },
+    {
+      "name": "CaterBid",
+      "url": "https://cater-bid.com/",
+      "type": "catering bid marketplace",
+      "coverage": "Currently promoted around Los Angeles; provider supply may vary by ZIP code.",
+      "operating_locations": "Los Angeles is the specifically advertised market; confirm other locations before submitting an event.",
+      "booking_method": "Submit event details; local caterers bid and the customer chooses a provider. Submission is a request, not a confirmed booking.",
+      "best_for": [
+        "private events",
+        "office lunches",
+        "parties",
+        "comparing caterer bids"
+      ],
+      "sources": [
+        "https://cater-bid.com/"
+      ],
+      "coverage_status": "LA-focus-confirmed"
+    },
+    {
+      "name": "Events in Minutes",
+      "url": "https://www.eventsinminutes.com/",
+      "type": "event vendor and catering marketplace",
+      "coverage": "Bookable packages across the US; strongest stated market is California and Lake Tahoe, with vendors elsewhere able to list.",
+      "operating_locations": "United States; California and Lake Tahoe are named primary markets. Check individual package locations.",
+      "booking_method": "Compare priced packages and submit request-to-book; vendor confirms availability.",
+      "best_for": [
+        "private events",
+        "corporate events",
+        "catering packages"
+      ],
+      "sources": [
+        "https://www.eventsinminutes.com/"
+      ],
+      "coverage_status": "US-listings-primary-market-California"
+    },
+    {
+      "name": "Vendraa",
+      "url": "https://www.vendraa.com/",
+      "type": "event vendor marketplace",
+      "coverage": "Advertises nationwide booking as vendors join; availability is vendor- and city-dependent.",
+      "operating_locations": "United States; listings currently show city-specific providers including Las Vegas and Los Angeles. Search by event location.",
+      "booking_method": "Message vendors, request quotes and book directly.",
+      "best_for": [
+        "event catering",
+        "food trucks",
+        "coffee carts",
+        "dessert vendors"
+      ],
+      "sources": [
+        "https://www.vendraa.com/"
+      ],
+      "coverage_status": "nationwide-vendor-dependent"
+    },
+    {
+      "name": "Konfetti",
+      "url": "https://www.konfettiapp.com/",
+      "type": "event vendor marketplace",
+      "coverage": "Expanding across the US; currently onboarding vendors in major metro areas, so local inventory must be checked.",
+      "operating_locations": "United States; app search by event location determines available vendors.",
+      "booking_method": "Search vendors, compare profiles/pricing and send a booking request.",
+      "best_for": [
+        "event caterers",
+        "food trucks",
+        "private chefs",
+        "bartenders"
+      ],
+      "sources": [
+        "https://www.konfettiapp.com/"
+      ],
+      "coverage_status": "US-expansion-vendor-dependent"
+    },
+    {
+      "name": "GigSalad",
+      "url": "https://www.gigsalad.com/Event-Services/Caterer",
+      "type": "caterer directory and quote/booking marketplace",
+      "coverage": "United States-wide directory with state and city searches; provider availability is local.",
+      "operating_locations": "All US regions; search by ZIP, city or state.",
+      "booking_method": "Review caterer profiles, request free quotes and book/pay through the platform where supported.",
+      "best_for": [
+        "weddings",
+        "private parties",
+        "corporate events",
+        "food trucks"
+      ],
+      "sources": [
+        "https://www.gigsalad.com/Event-Services/Caterer"
+      ],
+      "coverage_status": "US-directory-confirmed"
+    },
+    {
+      "name": "The Bash",
+      "url": "https://www.thebash.com/services/caterer",
+      "type": "event caterer directory and booking marketplace",
+      "coverage": "US-wide vendor search; local providers determine service areas.",
+      "operating_locations": "Search by city/state across the United States.",
+      "booking_method": "View caterers, request free quotes and book/pay through the site when enabled by the vendor.",
+      "best_for": [
+        "private parties",
+        "weddings",
+        "corporate events"
+      ],
+      "sources": [
+        "https://www.thebash.com/services/caterer"
+      ],
+      "coverage_status": "US-directory-confirmed"
+    },
+    {
+      "name": "Eventective",
+      "url": "https://www.eventective.com/caterers/",
+      "type": "event venue and vendor directory",
+      "coverage": "United States and Canada; caterers listed by state and city.",
+      "operating_locations": "US states and local city directories; examples include Los Angeles, San Diego, San Francisco, Miami, Orlando, Tampa, Chicago, Boston, New York, Dallas, Austin, Houston, Seattle and more.",
+      "booking_method": "Find local providers and contact them by email, phone or their own website; not every listing has instant booking.",
+      "best_for": [
+        "weddings",
+        "private events",
+        "corporate events"
+      ],
+      "sources": [
+        "https://www.eventective.com/caterers/"
+      ],
+      "coverage_status": "US-directory-confirmed"
+    },
+    {
+      "name": "Thumbtack",
+      "url": "https://www.thumbtack.com/k/catering/near-me",
+      "type": "local services marketplace",
+      "coverage": "US-wide local pro search; enter ZIP code to see providers.",
+      "operating_locations": "United States; ZIP-code-based availability.",
+      "booking_method": "Describe event, compare local caterers, request quotes and message providers; booking depends on the pro.",
+      "best_for": [
+        "private events",
+        "weddings",
+        "corporate catering"
+      ],
+      "sources": [
+        "https://www.thumbtack.com/k/catering/near-me"
+      ],
+      "coverage_status": "US-directory-confirmed"
+    },
+    {
+      "name": "Bark",
+      "url": "https://www.bark.com/en/us/caterers/",
+      "type": "local caterer quote marketplace",
+      "coverage": "US-wide service request directory; providers are matched by ZIP/town.",
+      "operating_locations": "United States; popular city pages include New York, Los Angeles, Chicago, Houston, Philadelphia, Phoenix, San Antonio, Dallas, Austin, Jacksonville, San Francisco, Seattle, Denver, Boston and many more.",
+      "booking_method": "Submit event details and receive quotes from local caterers; choose and contact a provider.",
+      "best_for": [
+        "weddings",
+        "private parties",
+        "corporate catering",
+        "food truck catering"
+      ],
+      "sources": [
+        "https://www.bark.com/en/us/caterers/",
+        "https://www.bark.com/en/us/food-services/"
+      ],
+      "coverage_status": "US-directory-confirmed"
+    },
+    {
+      "name": "US Caterer Directory",
+      "url": "https://uscaterer.com/",
+      "type": "caterer discovery directory",
+      "coverage": "US cities; listings sourced from Google business information.",
+      "operating_locations": "Search by US city and service type; local provider coverage.",
+      "booking_method": "Browse caterers, open maps/websites and contact the provider directly; directory itself does not complete bookings.",
+      "best_for": [
+        "finding local caterers",
+        "comparing local reviews and websites"
+      ],
+      "sources": [
+        "https://uscaterer.com/"
+      ],
+      "coverage_status": "US-directory-confirmed"
+    },
+    {
+      "name": "Catering Broker",
+      "url": "https://catering.broker/services/caterers",
+      "type": "caterer directory",
+      "coverage": "Advertises 1,689 listings across 52 US states/territories as of November 2026; listing accuracy should be rechecked.",
+      "operating_locations": "United States; filter by location and catering service.",
+      "booking_method": "Use listings to discover caterers and contact providers; confirm whether any booking is handled on-platform.",
+      "best_for": [
+        "full-service caterers",
+        "weddings",
+        "parties",
+        "corporate events"
+      ],
+      "sources": [
+        "https://catering.broker/services/caterers"
+      ],
+      "coverage_status": "US-directory-confirmed"
+    }
+  ],
+  "booking_workflow_for_later": {
+    "required_fields": [
+      "event_city_state_or_zip",
+      "event_date",
+      "event_start_time",
+      "guest_count",
+      "event_type",
+      "catering_style",
+      "cuisine_or_menu",
+      "budget",
+      "delivery_or_full_service",
+      "dietary_requirements"
+    ],
+    "steps": [
+      "Check whether each platform serves the event ZIP code and date.",
+      "Compare the provider's menu, minimum spend, delivery/service fees and staffing.",
+      "Submit quote or availability request.",
+      "Record the response, proposed appointment/tasting time, and follow-up date.",
+      "Only confirm a booking or payment after the user approves the exact vendor, price and terms."
+    ],
+    "status_values": [
+      "not_checked",
+      "coverage_confirmed",
+      "quote_requested",
+      "appointment_requested",
+      "appointment_confirmed",
+      "booked",
+      "unavailable",
+      "needs_follow_up"
+    ]
+  }
+}
