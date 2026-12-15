@@ -37,7 +37,7 @@ replace_once("start.js", '''  async boot() {
         client = new Client({
           apiKey: config.env("FAVOUR_LOCAL_API_KEY", "ollama"),
           baseUrl: config.env("FAVOUR_LOCAL_BASE_URL", "http://127.0.0.1:11434/v1"),
-          model: config.env("FAVOUR_LOCAL_MODEL", "qwen3:4b-instruct"),
+          model: config.env("FAVOUR_LOCAL_MODEL", "qwen3-vl:4b-instruct"),
         });
         client.timeoutMs = 120000;
         client.fallbackClient = remoteFallback;
@@ -57,11 +57,35 @@ replace_once("start.js", '''  async boot() {
           return result;
         };
         client.powHeader = (...args) => remoteFallback.powHeader(...args);
-        client.model = config.env("FAVOUR_LOCAL_MODEL", "qwen3:4b-instruct");
-        client.brainName = "Favour local Qwen";
+        client.model = config.env("FAVOUR_LOCAL_MODEL", "qwen3-vl:4b-instruct");
+        client.brainName = "Favour local Qwen3-VL";
+        client.describeImage = async (filePath, question) => {
+          const image = fs.readFileSync(filePath).toString("base64");
+          const response = await fetch(config.env("FAVOUR_LOCAL_IMAGE_URL", "http://127.0.0.1:11434/api/chat"), {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              model: client.model,
+              stream: false,
+              messages: [{ role: "user", content: question || "Describe this screenshot accurately, including visible text, buttons and their approximate positions.", images: [image] }]
+            }),
+            signal: AbortSignal.timeout(180000)
+          });
+          if (!response.ok) throw new Error("Local vision model returned HTTP " + response.status + ": " + (await response.text()).slice(0, 300));
+          const data = await response.json();
+          const description = data.message && data.message.content;
+          if (typeof description !== "string" || !description.trim()) throw new Error("Local vision model returned an empty image description");
+          return description.trim();
+        };
       } else {
         client = new Client(this.auth);
         client.model = modelSwitch.current(this.auth.model);
+        if (key === "mills" && config.env("FAVOUR_LOCAL_LLM", "true").toLowerCase() !== "false") {
+          const localVisionClient = this.getAgentClient("favour");
+          if (typeof localVisionClient.describeImage === "function") {
+            client.describeImage = (...args) => localVisionClient.describeImage(...args);
+          }
+        }
       }
       this.clients.set(key, client);
     }
