@@ -39,6 +39,12 @@ jobs:
           name: mills-source-for-review
           path: extracted/
           retention-days: 3
+      - name: Upload patched source for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: mills-patched-source
+          path: ${{ runner.temp }}/mills-patched-source.tar.gz
+          retention-days: 3
       - name: Apply runtime fixes and run tests
         shell: bash
         run: |
