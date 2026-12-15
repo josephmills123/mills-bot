@@ -74,6 +74,11 @@ jobs:
           python -m pip install --upgrade yt-dlp
           npm ci
           npm test
+      - name: Restore Favour local model cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ollama/models
+          key: ollama-qwen3-4b-instruct-v1
       - name: Download and start Favour's local Qwen brain
         shell: bash
         run: |
