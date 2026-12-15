@@ -433,7 +433,7 @@ console.log("Mills tests passed: independent agents, Both fan-out, progress upda
 print("Applied independent Mills/Favour routing, visible progress, duplicate suppression, resilient tool parsing, and Outlook MCP bridge.")
 
 replace_once("src/agent.js", """  save() {
-    return stateStore.save(this.userId, this.state);
+    stateStore.save(this.userId, this.state);
   }
 """, """  async emitProgress(message) {
     if (!this.progress) return;
@@ -441,7 +441,7 @@ replace_once("src/agent.js", """  save() {
   }
 
   save() {
-    return stateStore.save(this.userId, this.state);
+    stateStore.save(this.userId, this.state);
   }
 """, "non-blocking progress delivery")
 
