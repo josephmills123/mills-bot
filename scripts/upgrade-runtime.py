@@ -313,7 +313,7 @@ replace_once("src/agent.js", """      const results = [];
           output = "tool execution error: " + (error && error.message ? error.message : String(error));
         }
         const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
-        if (this.progress) await this.progress(persona + " · ✅ " + stage.replace(/^.*→\\s*/, "") + " complete");
+        await this.emitProgress(persona + " · ✅ " + stage.replace(/^.*→\\s*/, "") + " complete");
 """, "tool progress and isolated execution errors")
 
 replace_once("start.js", """    this.telegramBots = new Map();
