@@ -130,6 +130,11 @@ jobs:
           node scripts/patch-upgrade.js
           npm ci
           python upgrade-runtime.py "$GITHUB_WORKSPACE"
+      - name: Restore Favour local model cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ollama/models
+          key: ollama-qwen3-4b-instruct-v1
       - name: Download local Qwen model and verify tool-call format
         shell: bash
         run: |
