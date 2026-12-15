@@ -1269,7 +1269,6 @@ replace_once("start.js", '''      await telegram.typing(chatId);
       let result;
       try {
 ''', '''      let result;
-      try {
 ''', "remove misleading long-running typing indicator")
 replace_once("start.js", '''      } finally {
         clearInterval(typingTicker);
