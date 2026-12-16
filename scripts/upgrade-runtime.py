@@ -1887,3 +1887,54 @@ replace_once("tests/run.js", """if (!telegramHandler.includes("typingTicker")) t
 if (!telegramHandler.includes("activeTelegramTasks") || !telegramHandler.includes("QUICK INTERRUPTION") || !telegramHandler.includes("statusRequest")) throw new Error("Telegram quick lane and background task status missing");
 if (!telegramHandler.includes("queued this new request")) throw new Error("heavy Telegram requests must be queued behind active work");
 """, "test Telegram priority lanes and task status")
+
+
+# Keep Telegram's typing hint alive, but pair it with explicit task-state messages.
+replace_once("src/telegram.js", """  async sendText(chatId, text, extra = {}) {
+""", """  async sendTyping(chatId) {
+    try {
+      return await this.call("sendChatAction", { chat_id: chatId, action: "typing" });
+    } catch (error) {
+      console.error("[tg-chat] typing indicator failed:", error.message);
+      return null;
+    }
+  }
+
+  async sendText(chatId, text, extra = {}) {
+""", "add reliable Telegram typing action")
+
+replace_once("start.js", """    this.activeTelegramTasks = new Map();
+""", """    this.activeTelegramTasks = new Map();
+    this.telegramTypingTimers = new Map();
+""", "track typing indicators by Telegram chat")
+
+replace_once("start.js", """        this.activeTelegramTasks.set(userId, {
+          agent: botName,
+""", """        this.activeTelegramTasks.set(userId, {
+          agent: botName,
+""", "preserve active task tracking")
+
+replace_once("start.js", """        await telegram.sendText(chatId, "🔄 " + (botName === "favour" ? "Favour" : "Mills") + " started: " + String(messageText || "your task").slice(0, 180) + ". I'll send progress as work completes.");
+        const agent = new Agent(this.getAgentClient(botName), userId, {
+""", """        await telegram.sendText(chatId, "🔄 " + (botName === "favour" ? "Favour" : "Mills") + " started: " + String(messageText || "your task").slice(0, 180) + ". I'll send progress as work completes.");
+        if (this.telegramTypingTimers.has(userId)) clearInterval(this.telegramTypingTimers.get(userId));
+        const typingTicker = setInterval(() => {
+          if (typeof telegram.sendTyping === "function") telegram.sendTyping(chatId).catch((error) => log("typing indicator:", error.message));
+        }, 4500);
+        this.telegramTypingTimers.set(userId, typingTicker);
+        if (typeof telegram.sendTyping === "function") telegram.sendTyping(chatId).catch(() => {});
+        const agent = new Agent(this.getAgentClient(botName), userId, {
+""", "refresh typing indicator during active task")
+
+replace_once("start.js", """    } finally {
+      if (this.activeTelegramTasks) this.activeTelegramTasks.delete(userId);
+""", """    } finally {
+      const typingTicker = this.telegramTypingTimers && this.telegramTypingTimers.get(userId);
+      if (typingTicker) clearInterval(typingTicker);
+      if (this.telegramTypingTimers) this.telegramTypingTimers.delete(userId);
+      if (this.activeTelegramTasks) this.activeTelegramTasks.delete(userId);
+""", "stop typing indicator and clear task state after turn")
+
+replace_once("tests/run.js", """if (!telegramSource.includes("error.retryAfter") || !telegramSource.includes("splitTelegramText")) throw new Error("Telegram retry/splitting delivery is missing");
+""", """if (!telegramSource.includes("error.retryAfter") || !telegramSource.includes("splitTelegramText") || !telegramSource.includes("sendChatAction")) throw new Error("Telegram retry/splitting/typing delivery is missing");
+""", "test Telegram typing action support")
