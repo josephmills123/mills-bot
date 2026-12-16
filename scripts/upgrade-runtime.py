@@ -295,7 +295,7 @@ replace_once("src/mcp_queue.js", '''    let task = null;
         this.request("/runner/heartbeat", { method: "POST", body: JSON.stringify({ id: task.id, worker, worker_id: workerId }) })
           .catch((error) => console.error("[mcp] heartbeat failed:", error.message));
       }, 15000);
-      const heartbeatChild = spawn(process.execPath, [path.join(__dirname, "..", "scripts", "task-heartbeat.js"), task.id, worker, workerId], { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
+      const heartbeatChild = spawn(process.execPath, [path.join(__dirname, "..", "scripts", "task-heartbeat.js"), task.id, worker, workerId, process.pid], { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
       heartbeatChild.on("error", (error) => console.error("[mcp] independent heartbeat spawn failed:", error.message));
       if (heartbeatChild.stderr) heartbeatChild.stderr.on("data", (chunk) => console.error("[mcp] independent heartbeat:", String(chunk).trim()));
       await this.request("/runner/heartbeat", { method: "POST", body: JSON.stringify({ id: task.id, worker, worker_id: workerId }) })
@@ -447,7 +447,7 @@ const startSource = fs.readFileSync(path.join(root, "start.js"), "utf8");
 if (!toolsModule.HANDLERS.ms365) throw new Error("Outlook MCP handler missing");
 if (!parserSource.includes('"ms365"')) throw new Error("Outlook MCP tool parser missing");
 if (queueSource.includes("this.timer.unref")) throw new Error("MCP worker queue must keep the worker process alive");
-if (!queueSource.includes("DEVICE_TASK_JSON:") || !queueSource.includes("MILLS_WORKER_TYPE") || !queueSource.includes("/runner/next?worker=") || !queueSource.includes("worker_id") || !queueSource.includes("workerId")) throw new Error("device jobs must be assigned to a unique runner instance");
+if (!queueSource.includes("DEVICE_TASK_JSON:") || !queueSource.includes("MILLS_WORKER_TYPE") || !queueSource.includes("/runner/next?worker=") || !queueSource.includes("worker_id") || !queueSource.includes("workerId") || !queueSource.includes("process.pid")) throw new Error("device jobs must be assigned to a unique runner instance");
 const deviceSource = fs.readFileSync(path.join(root, "src/device_tools.js"), "utf8");
 if (!deviceSource.includes("sendPhoto") || !deviceSource.includes("assigned_worker")) throw new Error("device screenshot delivery or worker routing is missing");
 if (!queueSource.includes("mcp-${operator}") || queueSource.includes("mcp:${operator}")) throw new Error("MCP worker identity must be safe for Windows paths");
