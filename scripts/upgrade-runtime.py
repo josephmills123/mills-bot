@@ -417,6 +417,9 @@ if (queueSource.includes("this.timer.unref")) throw new Error("MCP worker queue 
 if (!queueSource.includes("DEVICE_TASK_JSON:") || !queueSource.includes("MILLS_WORKER_TYPE") || !queueSource.includes("/runner/next?worker=")) throw new Error("device jobs must be deterministic and assigned to the correct worker");
 const deviceSource = fs.readFileSync(path.join(root, "src/device_tools.js"), "utf8");
 if (!deviceSource.includes("sendPhoto") || !deviceSource.includes("assigned_worker")) throw new Error("device screenshot delivery or worker routing is missing");
+if (!queueSource.includes("mcp-${operator}") || queueSource.includes("mcp:${operator}")) throw new Error("MCP worker identity must be safe for Windows paths");
+const configSource = fs.readFileSync(path.join(root, "src/config.js"), "utf8");
+if (!configSource.includes("mcp[:-]")) throw new Error("MCP worker admin scope must support Windows-safe IDs");
 if (!startSource.includes("Promise.allSettled(targets.map")) throw new Error("Both must fan out to independent agents");
 if (!startSource.includes('telegramUserId + ":tg:" + botName')) throw new Error("Telegram agent state is not isolated");
 if (!startSource.includes("getAgentClient(botName)")) throw new Error("Telegram model clients are not isolated");
