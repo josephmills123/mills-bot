@@ -2,7 +2,7 @@
 
 (async () => {
   const key = String(process.env.DEEPSEEK_API_KEY || "").trim();
-  const base = String(process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com").replace(/\\/+$/, "");
+  const base = String(process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com").replace(/\/+$/, "");
   const model = String(process.env.DEEPSEEK_MODEL || "deepseek-chat").trim();
   if (!key) throw new Error("Mills remote model is not configured: DEEPSEEK_API_KEY secret is missing");
   if (!/^https:\/\//i.test(base)) throw new Error("DEEPSEEK_BASE_URL must be an HTTPS URL");
