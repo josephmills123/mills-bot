@@ -1542,7 +1542,6 @@ if (!queueSource.includes("/runner/heartbeat") || !queueSource.includes("/runner
 if (queueSource.includes("heartbeat.unref") || !queueSource.includes("}, 15000)")) throw new Error("long-task heartbeats must remain active and renew every 15 seconds");
 if (!queueSource.includes('spawn(process.execPath') || !queueSource.includes("task-heartbeat.js")) throw new Error("long-task lease heartbeat must run independently of the agent event loop");
 if (!queueSource.includes("continuationCount < 8") || !queueSource.includes("task paused after")) throw new Error("long queue tasks must continue after a checkpoint pause");
-const agentSource = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
 if (!agentSource.includes("const maxRepairs = 1;")) throw new Error("each agent must get one tool-call repair before checkpointing");
 if (!queueSource.includes('agent.state.active_task.status === "paused"') || !queueSource.includes("saved (?:the )?completed work and paused")) throw new Error("queue must resume every saved Agent pause instead of marking it completed");
 if (!queueSource.includes('typeof this.client === "function" ? this.client(agentName) : this.client') || !queueSource.includes("agent: agentName")) throw new Error("MCP task queue must preserve Mills/Favour identity and use the matching model client");
