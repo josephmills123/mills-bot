@@ -6,6 +6,7 @@ on:
     paths:
       - "scripts/upgrade-runtime.py"
       - ".github/workflows/mills-session.yml"
+      - "data/us-roofing-booking-platforms.json"
       - "mills-bot-upgrade.zip"
       - "runtime-overrides/**"
   workflow_dispatch:
@@ -95,29 +96,19 @@ jobs:
           curl -fsSL https://ollama.com/install.sh | sh
           sudo systemctl stop ollama >/dev/null 2>&1 || true
           nohup env OLLAMA_HOST=127.0.0.1:11434 OLLAMA_CONTEXT_LENGTH=8192 OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_KEEP_ALIVE=24h ollama serve > "$RUNNER_TEMP/favour-ollama.log" 2>&1 &
-          ready=0
-          for attempt in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then ready=1; break; fi
-            sleep 2
-          done
-          if [ "$ready" -ne 1 ]; then
-            cat "$RUNNER_TEMP/favour-ollama.log" || true
-            echo "Favour's independent local model did not start."
+          # Never hold the Telegram controller behind model downloads. Start the
+          # model pull asynchronously; Favour has a bounded remote fallback until ready.
+          nohup bash -c '
+            for attempt in $(seq 1 30); do
+              if curl -fsS --max-time 2 http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
+                ollama pull qwen3-vl:4b-instruct
+                exit $?
+              fi
+              sleep 2
+            done
+            echo "Ollama did not become ready; remote fallback remains available."
             exit 1
-          fi
-          # Pull in the background so a slow first download never holds the Telegram
-          # controller offline. Local calls have bounded timeouts and a remote fallback.
-          nohup bash -c 'ollama pull qwen3-vl:4b-instruct' > "$RUNNER_TEMP/favour-ollama-pull.log" 2>&1 </dev/null &
-          ready=0
-          for attempt in $(seq 1 20); do
-            if curl -fsS --max-time 3 http://127.0.0.1:11434/api/tags 2>/dev/null | grep -q 'qwen3-vl:4b-instruct'; then ready=1; break; fi
-            sleep 3
-          done
-          if [ "$ready" -eq 1 ]; then
-            timeout 120s node scripts/favour-local-smoke.js || echo "Local smoke exceeded its startup budget; bounded remote fallback remains enabled."
-          else
-            echo "Qwen is still downloading; starting the controller with bounded remote fallback."
-          fi
+          ' > "$RUNNER_TEMP/favour-ollama-pull.log" 2>&1 </dev/null &
           echo "FAVOUR_LOCAL_LLM=true" >> "$GITHUB_ENV"
       - name: Start controller
         run: bash scripts/run-session.sh
