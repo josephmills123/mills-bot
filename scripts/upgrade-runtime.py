@@ -34,6 +34,9 @@ replace_once("start.js", '''  async boot() {
       let client;
       if (key === "favour") {
         const remoteFallback = new Client(this.auth);
+        remoteFallback.timeoutMs = 60000;
+        remoteFallback.maxRetries = 1;
+        remoteFallback.maxAskRetries = 1;
         client = new Client({
           apiKey: config.env("FAVOUR_LOCAL_API_KEY", "ollama"),
           baseUrl: config.env("FAVOUR_LOCAL_BASE_URL", "http://127.0.0.1:11434/v1"),
@@ -96,10 +99,6 @@ replace_once("start.js", '''  async boot() {
 
   async boot() {
 ''', "per-agent model clients")
-replace_once("start.js", '      const remoteFallback = new Client(this.auth);', '''      const remoteFallback = new Client(this.auth);
-      remoteFallback.timeoutMs = 60000;
-      remoteFallback.maxRetries = 1;
-      remoteFallback.maxAskRetries = 1;''', "bound Favour backup model retries")
 replace_once("start.js", '''        client = new Client(this.auth);
         client.model = modelSwitch.current(this.auth.model);''', '''        client = new Client(this.auth);
         client.timeoutMs = 60000;
