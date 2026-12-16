@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "scripts/upgrade-runtime.py"
+      - ".github/workflows/mills-session.yml"
       - "mills-bot-upgrade.zip"
       - "runtime-overrides/**"
   workflow_dispatch:
