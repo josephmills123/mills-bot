@@ -45,6 +45,22 @@ function adbDevices(output) {
     .filter((parts) => parts.length >= 2).map((parts) => ({ id: parts[0], state: parts[1] }));
 }
 
+async function sendTelegramPhoto(file, args = {}) {
+  const chatId = String(args.chat_id || "").trim();
+  if (!chatId) return "Screenshot saved locally, but no Telegram chat was supplied for delivery.";
+  const botName = String(args.bot_name || "mills").toLowerCase();
+  const token = botName === "favour" ? process.env.FAVOUR_TELEGRAM_BOT_TOKEN : process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) return "error: Telegram delivery token is unavailable on the device worker";
+  const form = new FormData();
+  form.append("chat_id", chatId);
+  form.append("photo", new Blob([fs.readFileSync(file)], { type: "image/png" }), path.basename(file));
+  form.append("caption", "Screenshot from the " + (args.target || "device") + " worker");
+  const response = await fetch("https://api.telegram.org/bot" + token + "/sendPhoto", { method: "POST", body: form, signal: AbortSignal.timeout(30000) });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.ok) return "error: Telegram screenshot delivery failed: " + String(result.description || response.statusText || response.status);
+  return "Screenshot captured and delivered to Telegram chat " + chatId + ".";
+}
+
 async function android(userId, args = {}) {
   const action = String(args.action || "status").toLowerCase();
   const adb = process.env.ADB_PATH || "adb";
@@ -79,6 +95,7 @@ async function android(userId, args = {}) {
     if (typeof binary === "string") return binary;
     if (!binary || !binary.length) return "error: Android returned an empty screenshot";
     fs.writeFileSync(file, binary);
+    if (args.chat_id) return sendTelegramPhoto(file, args);
     return `Android screenshot saved: ${path.relative(config.userWorkspace(userId), file)}`;
   }
   if (action === "install") {
@@ -207,16 +224,68 @@ async function windows(userId, args = {}) {
     if (err) return resolve(`error: ${err.message}${out ? `\n${out}` : ""}`);
     resolve(out || "(command completed with no output)");
   }));
-  if (action === "screenshot" && fs.existsSync(file)) return `Windows desktop screenshot saved: ${path.relative(config.userWorkspace(userId), file)}`;
+  if (action === "screenshot" && fs.existsSync(file)) {
+    if (args.chat_id) return sendTelegramPhoto(file, args);
+    return `Windows desktop screenshot saved: ${path.relative(config.userWorkspace(userId), file)}`;
+  }
   return result;
 }
 
+async function remoteDeviceTask(userId, target, args = {}) {
+  const base = String(process.env.MCP_URL || "").replace(/\\/+$/, "");
+  const token = String(process.env.MCP_TOKEN || "");
+  if (!base || !token) return "error: the remote device worker queue is not configured";
+  const identity = String(userId || "");
+  const chatMatch = identity.match(/:chat:(.+)$/);
+  const botMatch = identity.match(/:tg:(mills|favour)(?::chat:|$)/i);
+  const chatId = chatMatch ? chatMatch[1] : "";
+  const botName = botMatch ? botMatch[1].toLowerCase() : "mills";
+  if (String(args.action || "").toLowerCase() === "screenshot" && !chatId) {
+    return "error: screenshot delivery needs an active Telegram chat";
+  }
+  const payload = { target, args: { ...args, target, bot_name: botName, ...(chatId ? { chat_id: chatId } : {}) } };
+  const taskText = "DEVICE_TASK_JSON:" + JSON.stringify(payload);
+  async function call(name, argumentsValue) {
+    const response = await fetch(base + "/mcp", {
+      method: "POST",
+      headers: { authorization: "Bearer " + token, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: require("crypto").randomUUID(), method: "tools/call", params: { name, arguments: argumentsValue } }),
+      signal: AbortSignal.timeout(20000)
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || body.error) throw new Error(body.error?.message || "MCP queue returned HTTP " + response.status);
+    const result = body.result || {};
+    if (result.isError) throw new Error(result.content?.[0]?.text || "MCP device task request failed");
+    const raw = result.content?.[0]?.text;
+    if (typeof raw !== "string") throw new Error("MCP queue returned an invalid task response");
+    return JSON.parse(raw);
+  }
+  try {
+    const submitted = await call("submit_task", { task: taskText, assigned_worker: target, agent: botName });
+    const taskId = submitted.id;
+    if (!taskId) return "error: remote device worker did not return a task ID";
+    const deadline = Date.now() + 240000;
+    while (Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      const state = await call("get_task", { id: taskId });
+      if (state.status === "completed") return String(state.result || "Device action completed.");
+      if (state.status === "failed") return "error: device worker failed: " + String(state.error || "unknown error");
+    }
+    return "Device worker is still processing task " + taskId + ". The task remains queued/running and can be checked without repeating it.";
+  } catch (error) {
+    return "error: remote " + target + " worker request failed: " + String(error.message || error);
+  }
+}
+
 async function device(userId, args = {}) {
-  const target = String(args.target || process.env.MILLS_DEVICE_TARGET || "auto").toLowerCase();
+  const requested = String(args.target || process.env.MILLS_DEVICE_TARGET || "auto").toLowerCase();
+  const target = requested === "pc" ? "windows" : requested === "auto" ? (process.platform === "win32" ? "windows" : "android") : requested;
+  if (!["android", "windows"].includes(target)) return "target must be android or windows";
+  if (String(process.env.MILLS_ROLE || "controller").toLowerCase() === "controller") {
+    return remoteDeviceTask(userId, target, args);
+  }
   if (target === "android") return android(userId, args);
-  if (target === "windows" || target === "pc") return windows(userId, args);
-  if (target === "auto") return process.platform === "win32" ? windows(userId, args) : android(userId, args);
-  return "target must be android or windows";
+  return windows(userId, args);
 }
 
 module.exports = { device, android, windows };
