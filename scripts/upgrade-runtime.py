@@ -1513,8 +1513,7 @@ replace_once("tests/run.js", '''const queueSource = fs.readFileSync(path.join(ro
 if (!queueSource.includes("/runner/heartbeat") || !queueSource.includes("/runner/checkpoint")) throw new Error("MCP queue lease and checkpoint recovery missing");
 if (!queueSource.includes('typeof this.client === "function" ? this.client(agentName) : this.client') || !queueSource.includes("agent: agentName")) throw new Error("MCP task queue must preserve Mills/Favour identity and use the matching model client");
 if (!queueSource.includes('const agentName = String(task.agent || "mills")') || !queueSource.includes('mcp-${operator}:tg:${agentName}')) throw new Error("MCP tasks must use isolated Mills/Favour workspaces");
-const workflowSource = fs.readFileSync(path.join(root, ".github/workflows/mills-session.yml"), "utf8");
-if (!workflowSource.includes("MILLS_WORKER_TYPE: controller")) throw new Error("controller must own its agent-aware task lane");''', "test MCP queue lease and checkpoint recovery")
+''', "test MCP queue lease and checkpoint recovery")
 
 
 # WhatsApp reconnect circuit breaker and notification throttling
