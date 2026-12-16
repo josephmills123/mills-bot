@@ -42,7 +42,10 @@ replace_once("start.js", '''  async boot() {
           baseUrl: config.env("FAVOUR_LOCAL_BASE_URL", "http://127.0.0.1:11434/v1"),
           model: config.env("FAVOUR_LOCAL_MODEL", "qwen3-vl:4b-instruct"),
         });
-        client.timeoutMs = 120000;
+        client.timeoutMs = 45000;
+        client.maxTokens = 700;
+        client.maxRetries = 1;
+        client.maxAskRetries = 1;
         client.fallbackClient = remoteFallback;
         const localChat = client.chat.bind(client);
         client.chat = async (messages) => localChat(messages.map((message, index) =>
@@ -934,31 +937,6 @@ replace_once("src/agent.js", """    this.out = opts.out || (() => {});
 
 
 
-replace_once("start.js", '''        const remoteFallback = new Client(this.auth);
-        client = new Client({
-          apiKey: config.env("FAVOUR_LOCAL_API_KEY", "ollama"),
-          baseUrl: config.env("FAVOUR_LOCAL_BASE_URL", "http://127.0.0.1:11434/v1"),
-          model: config.env("FAVOUR_LOCAL_MODEL", "qwen3-vl:4b-instruct"),
-        });
-        client.timeoutMs = 120000;
-        client.fallbackClient = remoteFallback;
-''', '''        const remoteFallback = new Client(this.auth);
-        remoteFallback.timeoutMs = 60000;
-        remoteFallback.maxRetries = 1;
-        remoteFallback.maxAskRetries = 1;
-        // Favour prefers its independent local Qwen brain, with bounded backup
-        // recovery so a stalled CPU inference cannot leave Telegram typing forever.
-        client = new Client({
-          apiKey: config.env("FAVOUR_LOCAL_API_KEY", "ollama"),
-          baseUrl: config.env("FAVOUR_LOCAL_BASE_URL", "http://127.0.0.1:11434/v1"),
-          model: config.env("FAVOUR_LOCAL_MODEL", "qwen3-vl:4b-instruct"),
-        });
-        client.timeoutMs = 45000;
-        client.maxTokens = 700;
-        client.maxRetries = 1;
-        client.maxAskRetries = 1;
-        client.fallbackClient = remoteFallback;
-''', "use local Favour brain with bounded backup recovery")
 replace_once("start.js", '''        const localAsk = client.ask.bind(client);
         client.ask = async (...args) => {
           const result = await localAsk(...args);
