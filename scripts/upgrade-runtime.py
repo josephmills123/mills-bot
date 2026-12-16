@@ -645,6 +645,24 @@ replace_once("start.js", """        const agent = new Agent(this.getAgentClient(
           out: async (chunk) => {
 """, "Telegram progress callback")
 
+replace_once("start.js", """        const agent = new Agent(this.getAgentClient(botName), userId, {
+""", """        // A common device request should not depend on the LLM inventing a tool call.
+        // Route Android screenshot requests straight to the assigned worker.
+        if (botName === "mills" &&
+            /\\b(?:screenshot|screen shot|screen capture)\\b/i.test(messageText) &&
+            /\\b(?:android|emulator|phone)\\b/i.test(messageText) &&
+            /\\b(?:send|take|get|show|capture|share)\\b/i.test(messageText)) {
+          const result = await require("./src/tools").run(userId, {
+            name: "device",
+            arguments: { target: "android", action: "screenshot" }
+          });
+          await telegram.sendText(chatId, String(result || "Screenshot task completed."));
+          return;
+        }
+        const agent = new Agent(this.getAgentClient(botName), userId, {
+""", "deterministic Android screenshot fast path")
+
+
 replace_once("src/toolcalls.js", """  let args = obj.arguments ?? obj.args ?? obj.parameters ?? obj.function?.arguments;
 """, """  let args = obj.arguments ?? obj.args ?? obj.parameters ?? obj.input ?? obj.function?.arguments ?? obj.function?.parameters;
 """, "tool parser argument aliases")
@@ -1144,6 +1162,7 @@ replace_once("src/agent.js", '''    if (this.state.active_task) { this.state.act
 
 replace_once("tests/run.js", '''if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");
 ''', '''if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient") || !startSource.includes("remoteFallback") || !startSource.includes("maxAskRetries = 1")) throw new Error("Favour needs its local brain plus bounded backup recovery");
+if (!startSource.includes("screen shot") || !startSource.includes('require("./src/tools").run(userId')) throw new Error("Android screenshot requests must have a deterministic controller fast path");
 if (startSource.includes('client.describeImage = (...args) => localVisionClient.describeImage(...args)')) throw new Error("Mills must not share Favour's local vision endpoint");
 ''', "assert separate brain endpoints")
 replace_once("tests/run.js", '''if (!patchedAgent.includes("Successfully ") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
