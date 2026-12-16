@@ -1,3 +1,4 @@
+# Source inspection and runtime tests now ship the independent heartbeat helper.
 # Bounded Qwen readiness checks keep controller startup independent of model download speed.
 # Runtime patching supports non-blocking Qwen startup with bounded local-to-remote fallback.
 from pathlib import Path
