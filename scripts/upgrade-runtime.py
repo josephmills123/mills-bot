@@ -248,30 +248,64 @@ const tools = require("./tools");''', "load direct tool runner for device jobs")
 replace_once("src/mcp_queue.js", 'get enabled() { return Boolean(config.env("MCP_URL") && config.env("MCP_TOKEN")); }', '''get enabled() { return config.env("MILLS_ROLE", "controller").toLowerCase() === "worker" && Boolean(config.env("MCP_URL") && config.env("MCP_TOKEN")); }''', "only device workers poll the shared queue")
 replace_once("src/mcp_queue.js", '''    let task = null;
     try {
-''', '''    let task = null;
+      const next = await this.request("/runner/next");
+      task = next.task;
+      if (!task) return;
+      const operator = config.env("ADMIN_ID") || "operator";
+      const userId = `mcp:${operator}`;
+      const agent = new Agent(this.client, userId);
+      const result = await agent.turn(task.task);
+      await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, result: result.text || "Task finished." }) });
+    } catch (error) {
+      if (task?.id) {
+        try { await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, error: error.message }) }); } catch {}
+      }
+      console.error("[mcp] queue error:", error.message);
+    } finally { this.busy = false; }''', '''    let task = null;
     const worker = config.env("MILLS_WORKER_TYPE", "general").toLowerCase();
     try {
-''', "keep worker identity available to the error handler")
-replace_once("src/mcp_queue.js", '      const next = await this.request("/runner/next");', '      const next = await this.request("/runner/next?worker=" + encodeURIComponent(worker));', "claim only tasks assigned to this worker")
-replace_once("src/mcp_queue.js", 'body: JSON.stringify({ id: task.id, agent: "mills" })', 'body: JSON.stringify({ id: task.id, agent: "mills", worker })', "heartbeat belongs to device worker")
-replace_once("src/mcp_queue.js", 'body: JSON.stringify({ id: task.id, agent: "mills", checkpoint })', 'body: JSON.stringify({ id: task.id, agent: "mills", worker, checkpoint })', "checkpoint belongs to device worker")
-replace_once("src/mcp_queue.js", '''        const resume = task.checkpoint
-          ? task.task + "\\n\\n[RECOVERY CHECKPOINT]\\n" + task.checkpoint + "\\nContinue from the last completed step. Do not repeat work already confirmed complete."
-          : task.task;
-        result = await agent.turn(resume);''', '''        const devicePrefix = "DEVICE_TASK_JSON:";
+      const next = await this.request("/runner/next?worker=" + encodeURIComponent(worker));
+      task = next.task;
+      if (!task) return;
+      const operator = config.env("ADMIN_ID") || "operator";
+      const userId = `mcp:${operator}`;
+      const heartbeat = setInterval(() => {
+        this.request("/runner/heartbeat", { method: "POST", body: JSON.stringify({ id: task.id, worker }) })
+          .catch((error) => console.error("[mcp] heartbeat failed:", error.message));
+      }, 30000);
+      if (heartbeat.unref) heartbeat.unref();
+      let result;
+      try {
+        const devicePrefix = "DEVICE_TASK_JSON:";
         if (String(task.task || "").startsWith(devicePrefix)) {
           const payload = JSON.parse(String(task.task).slice(devicePrefix.length));
           if (!payload || !["android", "windows"].includes(payload.target)) throw new Error("invalid deterministic device task");
           const output = await tools.run(userId, { name: "device", arguments: { ...(payload.args || {}), target: payload.target } });
           result = { text: String(output || "") };
         } else {
+          const agent = new Agent(this.client, userId, {
+            progress: async (checkpoint) => {
+              await this.request("/runner/checkpoint", { method: "POST", body: JSON.stringify({ id: task.id, worker, checkpoint: String(checkpoint || "").slice(0, 30000) }) })
+                .catch((error) => console.error("[mcp] checkpoint save failed:", error.message));
+            }
+          });
           const resume = task.checkpoint
             ? task.task + "\\n\\n[RECOVERY CHECKPOINT]\\n" + task.checkpoint + "\\nContinue from the last completed step. Do not repeat work already confirmed complete."
             : task.task;
           result = await agent.turn(resume);
-        }''', "execute device tasks deterministically without another model-planning round")
-replace_once("src/mcp_queue.js", 'body: JSON.stringify({ id: task.id, agent: "mills", result: failed ? "" : (finalText || "Task finished."), error: failed ? finalText : "" })', 'body: JSON.stringify({ id: task.id, agent: "mills", worker, result: failed ? "" : (finalText || "Task finished."), error: failed ? finalText : "" })', "completion belongs to device worker")
-replace_once("src/mcp_queue.js", 'body: JSON.stringify({ id: task.id, agent: "mills", error: error.message })', 'body: JSON.stringify({ id: task.id, agent: "mills", worker, error: error.message })', "failure completion belongs to device worker")
+        }
+      } finally {
+        clearInterval(heartbeat);
+      }
+      const finalText = String(result && result.text || "").trim();
+      const failed = /^(request failed|auth failed|error:)/i.test(finalText);
+      await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, agent: "mills", worker, result: failed ? "" : (finalText || "Task finished."), error: failed ? finalText : "" }) });
+    } catch (error) {
+      if (task?.id) {
+        try { await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, agent: "mills", worker, error: error.message }) }); } catch {}
+      }
+      console.error("[mcp] queue error:", error.message);
+    } finally { this.busy = false; }''', "route deterministic device tasks to the correct live runner and keep task leases alive")
 
 
 replace_once("start.js", """    this.mcpQueue.start(this.getClient());
