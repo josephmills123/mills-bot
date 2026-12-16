@@ -242,6 +242,33 @@ p.write_text(source.replace(anchor, replace, 1))
 replace_once("src/mcp_queue.js", """    if (this.timer.unref) this.timer.unref();
 """, "", "keep MCP workers alive")
 
+# Device work must be dispatched to the runner that actually owns the device.
+replace_once("src/mcp_queue.js", 'const { Agent } = require("./agent");', '''const { Agent } = require("./agent");
+const tools = require("./tools");''', "load direct tool runner for device jobs")
+replace_once("src/mcp_queue.js", 'get enabled() { return Boolean(config.env("MCP_URL") && config.env("MCP_TOKEN")); }', '''get enabled() { return config.env("MILLS_ROLE", "controller").toLowerCase() === "worker" && Boolean(config.env("MCP_URL") && config.env("MCP_TOKEN")); }''', "only device workers poll the shared queue")
+replace_once("src/mcp_queue.js", '      const next = await this.request("/runner/next");', '''      const worker = config.env("MILLS_WORKER_TYPE", "general").toLowerCase();
+      const next = await this.request("/runner/next?worker=" + encodeURIComponent(worker));''', "claim only tasks assigned to this worker")
+replace_once("src/mcp_queue.js", 'body: JSON.stringify({ id: task.id, agent: "mills" })', 'body: JSON.stringify({ id: task.id, agent: "mills", worker })', "heartbeat belongs to device worker")
+replace_once("src/mcp_queue.js", 'body: JSON.stringify({ id: task.id, agent: "mills", checkpoint })', 'body: JSON.stringify({ id: task.id, agent: "mills", worker, checkpoint })', "checkpoint belongs to device worker")
+replace_once("src/mcp_queue.js", '''        const resume = task.checkpoint
+          ? task.task + "\\n\\n[RECOVERY CHECKPOINT]\\n" + task.checkpoint + "\\nContinue from the last completed step. Do not repeat work already confirmed complete."
+          : task.task;
+        result = await agent.turn(resume);''', '''        const devicePrefix = "DEVICE_TASK_JSON:";
+        if (String(task.task || "").startsWith(devicePrefix)) {
+          const payload = JSON.parse(String(task.task).slice(devicePrefix.length));
+          if (!payload || !["android", "windows"].includes(payload.target)) throw new Error("invalid deterministic device task");
+          const output = await tools.run(userId, { name: "device", arguments: { ...(payload.args || {}), target: payload.target } });
+          result = { text: String(output || "") };
+        } else {
+          const resume = task.checkpoint
+            ? task.task + "\\n\\n[RECOVERY CHECKPOINT]\\n" + task.checkpoint + "\\nContinue from the last completed step. Do not repeat work already confirmed complete."
+            : task.task;
+          result = await agent.turn(resume);
+        }''', "execute device tasks deterministically without another model-planning round")
+replace_once("src/mcp_queue.js", 'body: JSON.stringify({ id: task.id, agent: "mills", result: failed ? "" : (finalText || "Task finished."), error: failed ? finalText : "" })', 'body: JSON.stringify({ id: task.id, agent: "mills", worker, result: failed ? "" : (finalText || "Task finished."), error: failed ? finalText : "" })', "completion belongs to device worker")
+replace_once("src/mcp_queue.js", 'body: JSON.stringify({ id: task.id, agent: "mills", error: error.message })', 'body: JSON.stringify({ id: task.id, agent: "mills", worker, error: error.message })', "failure completion belongs to device worker")
+
+
 replace_once("start.js", """    this.mcpQueue.start(this.getClient());
     log(BANNER);""", """    const queueStarted = this.mcpQueue.start(this.getClient());
     if (isWorker && !queueStarted) throw new Error("worker role requires MCP_URL and MCP_TOKEN");
