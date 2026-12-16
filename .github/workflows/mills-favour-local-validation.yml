@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: mills-favour-local-validation
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   favour-local:
