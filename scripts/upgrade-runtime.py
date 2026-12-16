@@ -432,7 +432,7 @@ replace_once("src/mcp_queue.js", '''    let task = null;
         if (heartbeatChild && !heartbeatChild.killed) heartbeatChild.kill();
       }
       const finalText = String(result && result.text || "").trim();
-      const failed = /^(request failed|auth failed|error:|no active task|no unfinished task to resume)/i.test(finalText);
+      const failed = /^(request failed|auth failed|error:|no active task|no unfinished task to resume|sudo:|permission denied|traceback|exception)/i.test(finalText) || /\\b(?:could not|couldn\\x27t|unable to|failed to|cannot install|not installed)\\b/i.test(finalText);
       await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, agent: agentName, worker, worker_id: workerId, result: failed ? "" : (finalText || "Task finished."), error: failed ? finalText : "" }) });
     } catch (error) {
       if (task?.id) {
@@ -1639,6 +1639,7 @@ if (queueSource.includes("heartbeat.unref") || !queueSource.includes("}, 15000)"
 if (!queueSource.includes('spawn(process.execPath') || !queueSource.includes("task-heartbeat.js")) throw new Error("long-task lease heartbeat must run independently of the agent event loop");
 if (!queueSource.includes("continuationCount < 8") || !queueSource.includes("task paused after")) throw new Error("long queue tasks must continue after a checkpoint pause");
 if (!queueSource.includes("history_tail") || !queueSource.includes("[RECOVERY NUDGE]") || !queueSource.includes("no unfinished task to resume")) throw new Error("queue must persist model output and restart tasks that pause without an active step");
+if (!queueSource.includes("permission denied") || !queueSource.includes("unable to") || !queueSource.includes("sudo:")) throw new Error("queue must not mark failed tool attempts as completed work");
 const mcpPromptSource = fs.readFileSync(path.join(root, "src/prompt.js"), "utf8");
 const compactManualSource = fs.readFileSync(path.join(root, "prompts/tool_manual_research.txt"), "utf8");
 if (!mcpPromptSource.includes("RESEARCH_TOOL_FILE") || !mcpPromptSource.includes("toolManual(userId)") || !compactManualSource.includes("### browser") || !compactManualSource.includes("### team") || !compactManualSource.includes("```tool_call") || !compactManualSource.includes('"name":"browser"')) throw new Error("MCP workers must use a compact research tool manual");
