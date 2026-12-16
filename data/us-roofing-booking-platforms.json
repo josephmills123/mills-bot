@@ -1,0 +1,218 @@
+{
+  "dataset": "US residential roofing booking and estimate-request research",
+  "checked_at": "2026-12-16",
+  "scope": "Verified public directories and official company pages. Coverage claims are kept separate from confirmed service in each state.",
+  "states_50": [
+    "Alabama",
+    "Alaska",
+    "Arizona",
+    "Arkansas",
+    "California",
+    "Colorado",
+    "Connecticut",
+    "Delaware",
+    "Florida",
+    "Georgia",
+    "Hawaii",
+    "Idaho",
+    "Illinois",
+    "Indiana",
+    "Iowa",
+    "Kansas",
+    "Kentucky",
+    "Louisiana",
+    "Maine",
+    "Maryland",
+    "Massachusetts",
+    "Michigan",
+    "Minnesota",
+    "Mississippi",
+    "Missouri",
+    "Montana",
+    "Nebraska",
+    "Nevada",
+    "New Hampshire",
+    "New Jersey",
+    "New Mexico",
+    "New York",
+    "North Carolina",
+    "North Dakota",
+    "Ohio",
+    "Oklahoma",
+    "Oregon",
+    "Pennsylvania",
+    "Rhode Island",
+    "South Carolina",
+    "South Dakota",
+    "Tennessee",
+    "Texas",
+    "Utah",
+    "Vermont",
+    "Virginia",
+    "Washington",
+    "West Virginia",
+    "Wisconsin",
+    "Wyoming"
+  ],
+  "directories": [
+    {
+      "name": "GAF Find a Roofer",
+      "url": "https://www.gaf.com/en-us/roofing-contractors",
+      "type": "manufacturer contractor locator",
+      "coverage": "United States; state pages available; homeowner can search by ZIP/address and request contractor matching",
+      "booking_type": "contractor discovery and quote matching, not a confirmed appointment",
+      "source": "https://www.gaf.com/en-us/roofing-contractors"
+    },
+    {
+      "name": "BookARoofer",
+      "url": "https://bookaroofer.com/",
+      "type": "roofing contractor directory",
+      "coverage": "Advertises 51 states and 489 cities",
+      "booking_type": "directory/search; verify individual contractor booking flow",
+      "source": "https://bookaroofer.com/"
+    },
+    {
+      "name": "RooferID",
+      "url": "https://rooferid.com/",
+      "type": "roofing and gutter directory",
+      "coverage": "Advertises 51,647 listings across 50 states; listings described as sourced from USDOT registry, Google Business Profiles, state license lists and Overture Maps",
+      "booking_type": "ZIP-based contractor search and free estimate matching; not a direct appointment confirmation",
+      "source": "https://rooferid.com/"
+    },
+    {
+      "name": "National Roofing Directory",
+      "url": "https://www.nationalroofingdirectory.com/roofing-contractors",
+      "type": "direct-contact directory",
+      "coverage": "Advertises 85,473 listings across all 50 states and Washington DC",
+      "booking_type": "directory with public company contact links; no mandatory quote form",
+      "source": "https://www.nationalroofingdirectory.com/roofing-contractors"
+    },
+    {
+      "name": "Vetted Roof",
+      "url": "https://vettedroof.com/states/",
+      "type": "contractor directory",
+      "coverage": "Lists state coverage; Alaska shown as coming soon at check time, so not a complete 50-state source",
+      "booking_type": "quote matching; confirm company availability",
+      "source": "https://vettedroof.com/states/"
+    },
+    {
+      "name": "Roofers Hotline",
+      "url": "https://roofershotline.com/get-quotes/",
+      "type": "quote lead-routing service",
+      "coverage": "Advertises service across 39 states",
+      "booking_type": "ZIP-based callback request; roofer contacts homeowner to schedule inspection; not instant booking",
+      "data_handling_note": "Page states submitted requests are sent to a contractor and partners that route the request.",
+      "source": "https://roofershotline.com/get-quotes/"
+    }
+  ],
+  "official_company_pages": [
+    {
+      "name": "AmeriPro Roofing",
+      "url": "https://www.ameriproroofing.com/schedule-appointment/",
+      "coverage_states": [
+        "Colorado",
+        "Illinois",
+        "Indiana",
+        "Iowa",
+        "Kansas",
+        "Maryland",
+        "Minnesota",
+        "Nebraska",
+        "North Carolina",
+        "Ohio",
+        "Tennessee",
+        "Virginia",
+        "Wisconsin"
+      ],
+      "booking_type": "multi-step residential inspection scheduler; choose date and time, then contact details; representative confirms within 24 hours",
+      "constraints": "Date must be at least 48 hours ahead and within 30 days; selected times are two-hour arrival windows; residential inspections only; listed locations may not be the full service map.",
+      "source": "https://www.ameriproroofing.com/schedule-appointment/"
+    },
+    {
+      "name": "Topline Roofing LLC",
+      "url": "https://toplineroofingllc.com/book-an-estimate/",
+      "coverage_states": [
+        "Ohio"
+      ],
+      "coverage_area": "Northeast Ohio; booking page lists Dalton, OH",
+      "booking_type": "online on-site estimate scheduler with selectable date and appointment windows",
+      "public_contact": "330-275-8804",
+      "published_business_address": "4557 Kidron Road, Dalton, OH 44618",
+      "source": "https://toplineroofingllc.com/book-an-estimate/"
+    },
+    {
+      "name": "Edge 2 Edge Roofing",
+      "url": "https://www.edge2edgeroofing.com/contact/",
+      "coverage_states": [
+        "Florida",
+        "Tennessee",
+        "North Carolina",
+        "South Carolina",
+        "Georgia",
+        "Alabama",
+        "Kentucky",
+        "Louisiana",
+        "Texas"
+      ],
+      "booking_type": "free inspection request form; company says it responds within one business day; not verified as instant slot booking",
+      "public_contact": "877-488-3343",
+      "source": "https://www.edge2edgeroofing.com/contact/"
+    },
+    {
+      "name": "Yellowhammer Roofing",
+      "url": "https://yellowhammerroofing.com/contact?service=inspection",
+      "coverage_states": [
+        "Alabama",
+        "Tennessee"
+      ],
+      "coverage_area": "Alabama and Southern Tennessee",
+      "booking_type": "free inspection request form; contact team follows up",
+      "public_contact": "256-232-1933; 205-988-3337; 615-893-5537",
+      "source": "https://yellowhammerroofing.com/contact?service=inspection"
+    },
+    {
+      "name": "RedZone Roofing",
+      "url": "https://redzoneroofing.com/contact/",
+      "coverage_states": [
+        "Oklahoma",
+        "Wisconsin",
+        "Iowa",
+        "Illinois"
+      ],
+      "booking_type": "quote/inspection request; page explicitly says submitting does not automatically schedule an appointment; team follows up",
+      "public_contact": "844-305-7663; Norman office 405-615-8004; Madison office 608-961-8486",
+      "source": "https://redzoneroofing.com/contact/"
+    },
+    {
+      "name": "Asscher Roofing Company",
+      "url": "https://asscherroofing.com/contact/",
+      "coverage_states": [
+        "Indiana"
+      ],
+      "coverage_area": "South Bend, Mishawaka, Elkhart and nearby northern Indiana communities",
+      "booking_type": "inspection request form; representative contacts homeowner to arrange inspection",
+      "public_contact": "574-234-9380",
+      "published_business_address": "1126 W Western Avenue, South Bend, IN 46601",
+      "source": "https://asscherroofing.com/contact/"
+    },
+    {
+      "name": "People Choice Roofing",
+      "url": "https://www.pcroofs.com/contact/",
+      "coverage": "Company claims nationwide coverage across all 50 states and DC",
+      "booking_type": "phone-led inspection scheduling and contact form; no verified self-service appointment calendar",
+      "public_contact": "833-819-1171",
+      "verification_note": "Nationwide service claim is company-published and should be independently verified by checking local crews, licenses and ZIP coverage before treating a state as served.",
+      "source": "https://www.pcroofs.com/contact/"
+    }
+  ],
+  "research_rules": [
+    "For each state, identify at least one locally operating residential roofing company and its own official website.",
+    "Capture exact booking/estimate URL and label the flow as instant appointment, callback request, quote request, or phone-only.",
+    "Verify the state and specific city/ZIP service area from the company's own page or a current official directory listing.",
+    "Do not infer service coverage from a national directory alone.",
+    "Do not submit any quote or booking form during research; do not invent customer names, phone numbers, emails or residential addresses.",
+    "Use only public company contact details and company office addresses. Mark unknown fields null.",
+    "Keep lead aggregators separate from roofing contractors and note when form data is routed to third parties.",
+    "Never mark a booking as confirmed unless the provider returns an explicit confirmation."
+  ]
+}
