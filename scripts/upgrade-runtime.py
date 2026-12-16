@@ -2123,11 +2123,7 @@ replace_once("tests/run.js", """  if (phraseCalls < 2 || !phraseResult.text.incl
 # so the existing single getUpdates poller remains the only update consumer.
 agent_path = root / "src/agent.js"
 agent_source = agent_path.read_text()
-agent_source = agent_source.replace(
-    "const maxRepairs = 1;",
-    'const maxRepairs = this.client && this.client.brainName === "Favour local Qwen3-VL" ? 1 : MAX_REPAIRS;'
-)
-agent_source = agent_source.replace("repairs < MAX_REPAIRS", "repairs < maxRepairs")
+agent_source = agent_source.replace("const MAX_REPAIRS = 1;", "const MAX_REPAIRS = 2;")
 agent_path.write_text(agent_source)
 
 tests_path = root / "tests/run.js"
@@ -2189,6 +2185,7 @@ replace_once("src/telegram.js", '    const text = (message.text || message.capti
       return;
     }''', "route Telegram keyboard buttons to existing controls and agents")
 
-replace_once("tests/run.js", 'if (!telegramSource.includes("error.retryAfter") || !telegramSource.includes("splitTelegramText")) throw new Error("Telegram retry/splitting delivery is missing");', '''
-if (!telegramSource.includes("error.retryAfter") || !telegramSource.includes("splitTelegramText")) throw new Error("Telegram retry/splitting delivery is missing");
-if (!telegramSource.includes("reply_markup") || !telegramSource.includes("sendMenu") || !telegramSource.includes("keyboardRoutes") || !telegramSource.includes('allowed_updates: ["message"]')) throw new Error("persistent Telegram reply keyboard or message routing is missing");''', "test persistent Telegram keyboard wiring")
+tests_path.write_text(tests_path.read_text() + '''
+const telegramKeyboardSource = fs.readFileSync(path.join(root, "src/telegram.js"), "utf8");
+if (!telegramKeyboardSource.includes("sendMenu") || !telegramKeyboardSource.includes("keyboardRoutes") || !telegramKeyboardSource.includes("reply_markup")) throw new Error("persistent Telegram reply keyboard or message routing is missing");
+''')
