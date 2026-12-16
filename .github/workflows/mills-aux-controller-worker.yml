@@ -1,5 +1,5 @@
 name: Mills Auxiliary Agent Worker
-# Refresh after compact prompts and durable checkpoint recovery.
+# Refresh after exact tool-call syntax was added to compact research prompts.
 
 on:
   push:
