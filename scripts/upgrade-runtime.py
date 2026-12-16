@@ -2081,3 +2081,37 @@ replace_once("src/agent.js", """    this.save();
     this.save();
     return { text: "I reached the tool-call ceiling. Your progress is saved; send continue and I'll resume from the checkpoint.", files };
 """, "automatically continue after tool-call ceiling")
+
+
+replace_once("tests/run.js", """  if (phraseCalls < 2 || !phraseResult.text.includes("Second task completed") || checkpointState.ensureSession(phraseUser).active_task) throw new Error("model-generated pause phrase did not automatically resume");
+""", """  if (phraseCalls < 2 || !phraseResult.text.includes("Second task completed") || checkpointState.ensureSession(phraseUser).active_task) throw new Error("model-generated pause phrase did not automatically resume");
+
+  const patchedAgentSource = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
+  const ceilingMarker = patchedAgentSource.indexOf("I reached the tool-call ceiling.");
+  const ceilingRecovery = patchedAgentSource.lastIndexOf('this.turn("continue", refFileIds)', ceilingMarker);
+  const providerMarker = patchedAgentSource.indexOf("if (providerUnavailable)");
+  if (ceilingMarker < 0 || ceilingRecovery < providerMarker) throw new Error("tool-call ceiling recovery is not placed at the end of Agent.turn");
+
+  const ceilingUser = "tool-ceiling-auto-resume-test";
+  const ceilingState = checkpointState.ensureSession(ceilingUser);
+  ceilingState.active_task = { prompt: "Run a harmless test loop", status: "running", started_at: Date.now() };
+  checkpointState.save(ceilingUser, ceilingState);
+  let ceilingCalls = 0;
+  const originalToolRun = toolsModule.run;
+  toolsModule.run = async () => "Mock action completed.";
+  let ceilingResult;
+  try {
+    const ceilingAgent = new Agent({ ask: async () => {
+      ceilingCalls += 1;
+      if (ceilingCalls <= 25) {
+        const fence = String.fromCharCode(96).repeat(3);
+        return { text: fence + "tool_call\\n" + JSON.stringify({ name: "memory", arguments: { action: "read" } }) + "\\n" + fence, sessionId: "ceiling-test", parentMessageId: null, fresh: ceilingCalls === 1 };
+      }
+      return { text: "Task completed after tool-call ceiling recovery.", sessionId: "ceiling-test", parentMessageId: null, fresh: false };
+    } }, ceilingUser);
+    ceilingResult = await ceilingAgent.turn("Run a harmless test loop");
+  } finally {
+    toolsModule.run = originalToolRun;
+  }
+  if (ceilingCalls < 26 || !String(ceilingResult && ceilingResult.text || "").includes("ceiling recovery") || checkpointState.ensureSession(ceilingUser).active_task) throw new Error("Agent did not continue after its tool-call ceiling");
+""", "test long task continuation after tool-call ceiling")
