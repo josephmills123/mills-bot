@@ -1,4 +1,4 @@
-name: Retire stale Mills runtime sessions
+name: Retire stale Mills v2 runtime
 
 on:
   push:
@@ -6,24 +6,13 @@ on:
     paths:
       - .github/workflows/retire-stale-mills.yml
 
-permissions:
-  contents: read
+concurrency:
+  group: mills-bot-controller-v2
+  cancel-in-progress: true
 
 jobs:
-  retire-v2:
+  retire:
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    concurrency:
-      group: mills-bot-controller-v2
-      cancel-in-progress: true
     steps:
-      - run: echo "Retired legacy Mills runtime group v2."
-
-  retire-v3:
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    concurrency:
-      group: mills-bot-controller-v3
-      cancel-in-progress: true
-    steps:
-      - run: echo "Retired legacy Mills runtime group v3."
+      - run: echo "Retired stale Mills v2 runtime."
