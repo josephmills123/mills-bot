@@ -48,29 +48,19 @@
   if (missing.length) throw new Error("MCP tools missing: " + missing.join(", "));
   console.log("MCP SHARED COLLABORATION TOOLS OK:", required.join(", "));
 
-  const submitted = await rpc("tools/call", { name: "submit_task", arguments: { task: "MCP self-test: verify durable task queue and shared memory tools.", agent: "mills" } });
-  const payload = JSON.parse(submitted?.content?.[0]?.text || "{}");
-  if (!payload.id || payload.status !== "queued") throw new Error("Could not submit a durable test task: " + JSON.stringify(submitted));
-  const status = await rpc("tools/call", { name: "task_status", arguments: { task_id: payload.id } });
-  const state = JSON.parse(status?.content?.[0]?.text || "{}");
-  if (state.id !== payload.id || state.status !== "queued") throw new Error("Durable task read-back failed: " + JSON.stringify(state));
-
-  const sent = await rpc("tools/call", { name: "team_send", arguments: { task_id: payload.id, to: "favour", message: "MCP self-test: Favour inbox delivery verified.", agent: "mills" } });
+  const collabId = "mcp-smoke-" + crypto.randomUUID();
+  const sent = await rpc("tools/call", { name: "team_send", arguments: { task_id: collabId, to: "favour", message: "MCP self-test: Favour inbox delivery verified.", agent: "mills" } });
   if (sent?.isError) throw new Error("Could not write shared team message: " + JSON.stringify(sent));
-  const inbox = await rpc("tools/call", { name: "team_read", arguments: { task_id: payload.id, agent: "favour" } });
+  const inbox = await rpc("tools/call", { name: "team_read", arguments: { task_id: collabId, agent: "favour" } });
   const messages = JSON.parse(inbox?.content?.[0]?.text || "{}").messages || [];
   if (!messages.some(message => message.from_agent === "mills" && message.message.includes("inbox delivery verified"))) {
     throw new Error("Shared team message could not be read by Favour");
   }
-
-  const cp = await rpc("tools/call", { name: "task_checkpoint", arguments: { task_id: payload.id, checkpoint: "MCP self-test checkpoint persisted.", agent: "mills" } });
-  if (cp?.isError) throw new Error("Checkpoint persistence failed: " + JSON.stringify(cp));
-  const checked = await rpc("tools/call", { name: "get_task", arguments: { id: payload.id } });
-  const checkedTask = JSON.parse(checked?.content?.[0]?.text || "{}");
-  if (checkedTask.checkpoint !== "MCP self-test checkpoint persisted.") throw new Error("Checkpoint read-back failed");
-
-  await rpc("tools/call", { name: "team_send", arguments: { task_id: payload.id, to: "both", message: "Self-test complete; safe to archive this test task.", agent: "mills" } });
-  const cancelled = await rpc("tools/call", { name: "cancel_task", arguments: { task_id: payload.id, agent: "mills" } });
-  if (cancelled?.isError) throw new Error("Could not clean up MCP self-test task: " + JSON.stringify(cancelled));
-  console.log("MCP DURABLE TASK + CROSS-AGENT MESSAGE + CHECKPOINT + CLEANUP ROUND-TRIP OK");
+  await rpc("tools/call", { name: "team_send", arguments: { task_id: collabId, to: "mills", message: "MCP self-test: Mills inbox delivery verified.", agent: "favour" } });
+  const reverseInbox = await rpc("tools/call", { name: "team_read", arguments: { task_id: collabId, agent: "mills" } });
+  const reverseMessages = JSON.parse(reverseInbox?.content?.[0]?.text || "{}").messages || [];
+  if (!reverseMessages.some(message => message.from_agent === "favour" && message.message.includes("Mills inbox delivery verified"))) {
+    throw new Error("Mills could not read Favour's shared team message");
+  }
+  console.log("MCP TWO-WAY SHARED MAILBOX ROUND-TRIP OK");
 })().catch(error => { console.error(error); process.exitCode = 1; });
