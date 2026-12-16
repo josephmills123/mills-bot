@@ -448,8 +448,6 @@ replace_once("src/agent.js", """    let repairs = 0;
     const maxRepairs = /:tg:favour(?::chat:|$)/i.test(String(this.userId)) ? 1 : MAX_REPAIRS;
     let usedRemoteFallback = false;
 """, "fall back quickly when Favour tool formatting fails")
-replace_once("src/agent.js", "repairs < MAX_REPAIRS", "repairs < maxRepairs", "use per-agent repair budget")
-replace_once("src/agent.js", "repairs < MAX_REPAIRS", "repairs < maxRepairs", "use per-agent repair budget for stalls")
 
 
 replace_once("src/agent.js", """        const gaveUp = toolcalls.looksLikeAttempt(reply) && repairs >= MAX_REPAIRS;
@@ -490,6 +488,8 @@ replace_once("src/agent.js", """      if (!calls.length && toolcalls.looksLikeAt
         this.state.history.push({ role: "assistant", content: "[Invalid tool-call formatting omitted. No tool was executed.]" });
         pending = toolcalls.REPAIR_PROMPT + "\\nUse the correct tool for the original task. Return one valid JSON tool call inside a tool_call fence. Do not repeat the malformed syntax.";
 """, "sanitize malformed tool-call retry history")
+replace_once("src/agent.js", "repairs < MAX_REPAIRS", "repairs < maxRepairs", "use per-agent repair budget")
+replace_once("src/agent.js", "repairs < MAX_REPAIRS", "repairs < maxRepairs", "use per-agent repair budget for stalls")
 
 replace_once("src/agent.js", """      const results = [];
       for (const call of calls) {
