@@ -43,7 +43,7 @@
 
   const listed = await rpc("tools/list");
   const names = new Set((listed?.tools || []).map(tool => tool.name));
-  const required = ["submit_task", "get_task", "task_status", "team_send", "team_read", "task_checkpoint", "task_events"];
+  const required = ["submit_task", "get_task", "task_status", "team_send", "team_read", "task_checkpoint", "task_events", "cancel_task"];
   const missing = required.filter(name => !names.has(name));
   if (missing.length) throw new Error("MCP tools missing: " + missing.join(", "));
   console.log("MCP SHARED COLLABORATION TOOLS OK:", required.join(", "));
@@ -70,5 +70,7 @@
   if (checkedTask.checkpoint !== "MCP self-test checkpoint persisted.") throw new Error("Checkpoint read-back failed");
 
   await rpc("tools/call", { name: "team_send", arguments: { task_id: payload.id, to: "both", message: "Self-test complete; safe to archive this test task.", agent: "mills" } });
-  console.log("MCP DURABLE TASK + CROSS-AGENT MESSAGE + CHECKPOINT ROUND-TRIP OK");
+  const cancelled = await rpc("tools/call", { name: "cancel_task", arguments: { task_id: payload.id, agent: "mills" } });
+  if (cancelled?.isError) throw new Error("Could not clean up MCP self-test task: " + JSON.stringify(cancelled));
+  console.log("MCP DURABLE TASK + CROSS-AGENT MESSAGE + CHECKPOINT + CLEANUP ROUND-TRIP OK");
 })().catch(error => { console.error(error); process.exitCode = 1; });
