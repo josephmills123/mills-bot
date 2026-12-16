@@ -1936,3 +1936,101 @@ replace_once("start.js", """        await telegram.sendText(chatId, "🔄 " + (b
 replace_once("tests/run.js", """if (!telegramSource.includes("error.retryAfter") || !telegramSource.includes("splitTelegramText")) throw new Error("Telegram retry/splitting delivery is missing");
 """, """if (!telegramSource.includes("error.retryAfter") || !telegramSource.includes("splitTelegramText") || !telegramSource.includes("sendChatAction")) throw new Error("Telegram retry/splitting/typing delivery is missing");
 """, "test Telegram typing action support")
+
+
+# Direct Telegram/WhatsApp turns must recover inside Agent.turn itself.
+# The queue worker has an outer resume loop, but the direct Telegram path does not.
+replace_once("src/agent.js", """  save() {
+    stateStore.save(this.userId, this.state);
+  }
+""", """  save() {
+    stateStore.save(this.userId, this.state);
+  }
+
+  async resumePausedTurn(refFileIds = null, reason = "") {
+    this.autoContinueDepth = Number(this.autoContinueDepth || 0);
+    const transportFailure = /request failed|auth failed|quota|rate.?limit|429/i.test(String(reason || ""));
+    const maxAttempts = transportFailure ? 3 : 8;
+    if (this.autoContinueDepth >= maxAttempts || !this.state.active_task) return null;
+    this.autoContinueDepth += 1;
+    this.state.active_task.status = "running";
+    this.state.active_task.updated_at = Date.now();
+    this.state.active_task.last_pause_reason = String(reason || "").slice(0, 500);
+    this.save();
+    if (this.autoContinueDepth === 1) {
+      try { await this.out("The connection interrupted a step. I have saved the checkpoint and am retrying with the available backup."); } catch {}
+    }
+    await new Promise((resolve) => setTimeout(resolve, Math.min(5000, this.autoContinueDepth * 1200)));
+    try {
+      return await this.turn("continue", refFileIds);
+    } finally {
+      if (!this.state.active_task) this.autoContinueDepth = 0;
+    }
+  }
+""", "automatically resume direct Telegram pauses")
+
+replace_once("src/agent.js", """        if (!usedRemoteFallback && this.client && this.client.fallbackClient) {
+          usedRemoteFallback = true;
+""", """        if (!usedRemoteFallback && !(this.state.active_task && this.state.active_task.fallback_used) && this.client && this.client.fallbackClient) {
+          usedRemoteFallback = true;
+          if (this.state.active_task) this.state.active_task.fallback_used = true;
+""", "prevent backup model fallback loops across resume attempts")
+
+replace_once("src/agent.js", """        const friendly = /^request failed/i.test(reply)
+          ? "The connection paused before the next step. Your completed work is saved. Send continue and I'll resume from the checkpoint."
+          : reply;
+        return { text: friendly, files };
+""", """        const recovered = await this.resumePausedTurn(refs, reply);
+        if (recovered) return recovered;
+        const friendly = /^request failed/i.test(reply)
+          ? "The connection paused before the next step. Your completed work is saved. Send continue and I'll resume from the checkpoint."
+          : reply;
+        return { text: friendly, files };
+""", "automatically recover model transport failures")
+
+replace_once("src/agent.js", """        this.state.history.push({ role: "assistant", content: gaveUp ? toolcalls.strip(reply) : answer });
+        if (gaveUp && this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
+        else this.state.active_task = null;
+        this.save();
+        return { text: answer, files };
+""", """        const modelPaused = /connection paused before the next step|send continue.*resume from the checkpoint|saved (?:the )?completed work and paused|paused before the next action/i.test(answer);
+        this.state.history.push({ role: "assistant", content: gaveUp ? toolcalls.strip(reply) : answer });
+        if ((gaveUp || modelPaused) && this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
+        else this.state.active_task = null;
+        this.save();
+        if (gaveUp || modelPaused) {
+          const recovered = await this.resumePausedTurn(refs, answer);
+          if (recovered) return recovered;
+        }
+        return { text: answer, files };
+""", "automatically recover model-generated pause replies")
+
+replace_once("tests/run.js", """  if (!resumed.text.includes("complete") || checkpointState.ensureSession(checkpointUser).active_task) throw new Error("resumed task did not clear its checkpoint after completion");
+""", """  if (!resumed.text.includes("complete") || checkpointState.ensureSession(checkpointUser).active_task) throw new Error("resumed task did not clear its checkpoint after completion");
+
+  const transportUser = "transport-auto-resume-test";
+  const transportState = checkpointState.ensureSession(transportUser);
+  transportState.active_task = { prompt: "Complete a harmless test task", status: "paused", started_at: Date.now() };
+  checkpointState.save(transportUser, transportState);
+  let transportCalls = 0;
+  const transportAgent = new Agent({ ask: async () => {
+    transportCalls += 1;
+    if (transportCalls === 1) return { text: "request failed: simulated temporary disconnect", sessionId: null, parentMessageId: null };
+    return { text: "Task completed after automatic recovery.", sessionId: "transport-recovered", parentMessageId: null, fresh: true };
+  } }, transportUser);
+  const transportResult = await transportAgent.turn("continue");
+  if (transportCalls < 2 || !transportResult.text.includes("automatic recovery") || checkpointState.ensureSession(transportUser).active_task) throw new Error("temporary transport pause did not automatically resume");
+
+  const phraseUser = "model-pause-auto-resume-test";
+  const phraseState = checkpointState.ensureSession(phraseUser);
+  phraseState.active_task = { prompt: "Complete a second harmless test task", status: "paused", started_at: Date.now() };
+  checkpointState.save(phraseUser, phraseState);
+  let phraseCalls = 0;
+  const phraseAgent = new Agent({ ask: async () => {
+    phraseCalls += 1;
+    if (phraseCalls === 1) return { text: "The connection paused before the next step. Your completed work is saved. Send continue and I'll resume from the checkpoint.", sessionId: null, parentMessageId: null };
+    return { text: "Second task completed after automatic recovery.", sessionId: "phrase-recovered", parentMessageId: null, fresh: true };
+  } }, phraseUser);
+  const phraseResult = await phraseAgent.turn("continue");
+  if (phraseCalls < 2 || !phraseResult.text.includes("Second task completed") || checkpointState.ensureSession(phraseUser).active_task) throw new Error("model-generated pause phrase did not automatically resume");
+""", "test direct Telegram auto-recovery for both transport and model pauses")
