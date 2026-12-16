@@ -44,6 +44,11 @@
   const listed = await rpc("tools/list");
   const names = new Set((listed?.tools || []).map(tool => tool.name));
   const required = ["submit_task", "get_task", "task_status", "team_send", "team_read", "task_checkpoint", "task_events", "cancel_task"];
+  const submitTool = (listed?.tools || []).find(tool => tool.name === "submit_task");
+  const assignedWorkers = submitTool?.inputSchema?.properties?.assigned_worker?.enum || [];
+  if (!["android", "windows", "both"].every(worker => assignedWorkers.includes(worker))) {
+    throw new Error("MCP task queue does not expose explicit Android/Windows worker assignment");
+  }
   const missing = required.filter(name => !names.has(name));
   if (missing.length) throw new Error("MCP tools missing: " + missing.join(", "));
   console.log("MCP SHARED COLLABORATION TOOLS OK:", required.join(", "));
