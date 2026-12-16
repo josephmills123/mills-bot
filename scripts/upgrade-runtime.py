@@ -1835,7 +1835,7 @@ replace_once("start.js", """      this.holdMidTurn(userId, chatId, messageText, 
         await telegram.sendText(chatId, "🟡 " + (runningTask.agent === "favour" ? "Favour" : "Mills") + " is still working on: " + runningTask.task + "\nRunning for about " + elapsed + " minute(s). Your current task is still active.");
         return;
       }
-      const heavyIntent = /(?:research|investigate|audit|analy[sz]e|compare|book|schedule|purchase|buy|sell|send|delete|update|edit|deploy|install|download|upload|scrape|crawl|monitor|build|create|generate|automate|all\\s+\\d+|\\b\\d+\\s+(?:companies|states|websites|contacts|files|locations)\\b)/i.test(incoming);
+      const heavyIntent = /(?:research|investigate|audit|analy[sz]e|compare|book|schedule|purchase|buy|sell|send|delete|update|edit|deploy|install|download|upload|scrape|crawl|monitor|build|create|generate|automate|all\s+\d+|\b\d+\s+(?:companies|states|websites|contacts|files|locations)\b)/i.test(incoming);
       const quickIntent = incoming.length <= 220 && !heavyIntent && !/^(?:continue|resume|keep going|retry)$/i.test(incoming);
       if (quickIntent) {
         const quickUserId = userId + ":quick";
