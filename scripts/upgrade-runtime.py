@@ -1478,42 +1478,7 @@ replace_once("tests/run.js", '''if (!config.isAdmin("mcp:12345")) throw new Erro
 const safeMcpPath = require("path").basename(config.userDir("mcp:12345"));
 if (safeMcpPath.includes(":") || safeMcpPath.includes("/")) throw new Error("MCP workspace path is not Windows-safe");''', "regress Windows-safe MCP workspace paths")
 
-replace_once("src/mcp_queue.js", '''      const agent = new Agent(this.client, userId);
-      const result = await agent.turn(task.task);
-      await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, result: result.text || "Task finished." }) });''', '''      const heartbeat = setInterval(() => {
-        this.request("/runner/heartbeat", {
-          method: "POST",
-          body: JSON.stringify({ id: task.id, agent: "mills" })
-        }).catch((error) => console.error("[mcp] heartbeat failed:", error.message));
-      }, 30000);
-      if (heartbeat.unref) heartbeat.unref();
-      const agent = new Agent(this.client, userId, {
-        progress: async (message) => {
-          const checkpoint = String(message || "").trim();
-          if (!checkpoint) return;
-          await this.request("/runner/checkpoint", {
-            method: "POST",
-            body: JSON.stringify({ id: task.id, agent: "mills", checkpoint })
-          }).catch((error) => console.error("[mcp] checkpoint save failed:", error.message));
-        }
-      });
-      let result;
-      try {
-        const resume = task.checkpoint
-          ? task.task + "\\n\\n[RECOVERY CHECKPOINT]\\n" + task.checkpoint + "\\nContinue from the last completed step. Do not repeat work already confirmed complete."
-          : task.task;
-        result = await agent.turn(resume);
-      } finally {
-        clearInterval(heartbeat);
-      }
-      const finalText = String(result && result.text || "").trim();
-      const failed = /^(request failed|auth failed|error:)/i.test(finalText);
-      await this.request("/runner/complete", {
-        method: "POST",
-        body: JSON.stringify({ id: task.id, agent: "mills", result: failed ? "" : (finalText || "Task finished."), error: failed ? finalText : "" })
-      });''', "MCP task heartbeat, checkpoints and model error propagation")
-
-replace_once("src/mcp_queue.js", '''        try { await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, error: error.message }) }); } catch {}''', '''        try { await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, agent: "mills", error: error.message }) }); } catch {}''', "preserve task lease owner on error completion")
+# Worker ownership and retry handling are implemented in the device-aware queue patch above.
 
 replace_once("tests/run.js", '''const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");''', '''const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");
 if (!queueSource.includes("/runner/heartbeat") || !queueSource.includes("/runner/checkpoint")) throw new Error("MCP queue lease and checkpoint recovery missing");''', "test MCP queue lease and checkpoint recovery")
