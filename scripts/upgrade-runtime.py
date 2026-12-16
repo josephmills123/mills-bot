@@ -321,7 +321,10 @@ replace_once("src/mcp_queue.js", '''    let task = null;
           result = await agent.turn(resume);
           let finalText = String(result && result.text || "").trim();
           let continuationCount = 0;
-          while (/connection paused before the next step|send continue.*resume from the checkpoint/i.test(finalText) && continuationCount < 8) {
+          // Agent checkpoint state is authoritative; models use several pause phrasings.
+          const isPaused = () => Boolean(agent.state && agent.state.active_task && agent.state.active_task.status === "paused") ||
+            /connection paused before the next step|send continue.*resume from the checkpoint|saved (?:the )?completed work and paused|paused before the next action|send continue and i'll inspect the checkpoint/i.test(finalText);
+          while (isPaused() && continuationCount < 8) {
             const activeTask = agent.state && agent.state.active_task;
             if (activeTask) {
               await this.request("/runner/checkpoint", { method: "POST", body: JSON.stringify({ id: task.id, worker, checkpoint: JSON.stringify(activeTask).slice(0, 30000) }) })
@@ -332,7 +335,7 @@ replace_once("src/mcp_queue.js", '''    let task = null;
             continuationCount += 1;
             if (/no active task|nothing to continue/i.test(finalText)) break;
           }
-          if (/connection paused before the next step|send continue.*resume from the checkpoint/i.test(finalText)) {
+          if (isPaused()) {
             result = { text: "error: task paused after " + continuationCount + " continuation batches; checkpoint retained. " + finalText };
           }
         }
@@ -1538,6 +1541,7 @@ if (!queueSource.includes("/runner/heartbeat") || !queueSource.includes("/runner
 if (queueSource.includes("heartbeat.unref") || !queueSource.includes("}, 15000)")) throw new Error("long-task heartbeats must remain active and renew every 15 seconds");
 if (!queueSource.includes('spawn(process.execPath') || !queueSource.includes("task-heartbeat.js")) throw new Error("long-task lease heartbeat must run independently of the agent event loop");
 if (!queueSource.includes("continuationCount < 8") || !queueSource.includes("task paused after")) throw new Error("long queue tasks must continue after a checkpoint pause");
+if (!queueSource.includes('agent.state.active_task.status === "paused"') || !queueSource.includes("saved (?:the )?completed work and paused")) throw new Error("queue must resume every saved Agent pause instead of marking it completed");
 if (!queueSource.includes('typeof this.client === "function" ? this.client(agentName) : this.client') || !queueSource.includes("agent: agentName")) throw new Error("MCP task queue must preserve Mills/Favour identity and use the matching model client");
 if (!queueSource.includes('const agentName = String(task.agent || "mills")') || !queueSource.includes('mcp-${operator}:tg:${agentName}')) throw new Error("MCP tasks must use isolated Mills/Favour workspaces");
 ''', "test MCP queue lease and checkpoint recovery")
