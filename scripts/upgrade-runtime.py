@@ -1496,8 +1496,8 @@ replace_once("src/prompt.js", '''  for (const turn of (state.history || []).slic
   for (const turn of (state.history || []).slice(-historyLimit)) {
 ''', "keep Favour context compact for CPU inference")
 
-replace_once("src/prompt.js", 'const TOOL_FILE = path.join(path.dirname(config.SYSTEM_FILE), "tool_manual.txt");', 'const TOOL_FILE = path.join(path.dirname(config.SYSTEM_FILE), "tool_manual.txt");\\nconst RESEARCH_TOOL_FILE = path.join(path.dirname(config.SYSTEM_FILE), "tool_manual_research.txt");', "add compact research tool manual");
-replace_once("src/prompt.js", 'function toolManual() {\\n  return read(TOOL_FILE);\\n}', 'function toolManual(userId = null) {\\n  if (String(userId || "").startsWith("mcp-")) {\\n    const compact = read(RESEARCH_TOOL_FILE);\\n    if (compact) return compact;\\n  }\\n  return read(TOOL_FILE);\\n}', "use compact manual for MCP workers");
+replace_once("src/prompt.js", 'const TOOL_FILE = path.join(path.dirname(config.SYSTEM_FILE), "tool_manual.txt");', 'const TOOL_FILE = path.join(path.dirname(config.SYSTEM_FILE), "tool_manual.txt");\nconst RESEARCH_TOOL_FILE = path.join(path.dirname(config.SYSTEM_FILE), "tool_manual_research.txt");', "add compact research tool manual");
+replace_once("src/prompt.js", 'function toolManual() {\n  return read(TOOL_FILE);\n}', 'function toolManual(userId = null) {\n  if (String(userId || "").startsWith("mcp-")) {\n    const compact = read(RESEARCH_TOOL_FILE);\n    if (compact) return compact;\n  }\n  return read(TOOL_FILE);\n}', "use compact manual for MCP workers");
 replace_once("src/prompt.js", 'const manual = toolManual();', 'const manual = toolManual(userId);', "select tool manual by session type");
 
 # Keep the base Telegram typing indicator alive while each model turn runs.
