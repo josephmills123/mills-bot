@@ -261,7 +261,9 @@ replace_once("src/mcp_queue.js", """    if (this.timer.unref) this.timer.unref()
 
 # Device work must be dispatched to the runner that actually owns the device.
 replace_once("src/mcp_queue.js", 'const { Agent } = require("./agent");', '''const { Agent } = require("./agent");
-const tools = require("./tools");''', "load direct tool runner for device jobs")
+const tools = require("./tools");
+const { spawn } = require("child_process");
+const path = require("path");''', "load independent task heartbeat process")
 replace_once("src/mcp_queue.js", 'get enabled() { return Boolean(config.env("MCP_URL") && config.env("MCP_TOKEN")); }', '''get enabled() { return ["worker", "controller"].includes(config.env("MILLS_ROLE", "controller").toLowerCase()) && Boolean(config.env("MCP_URL") && config.env("MCP_TOKEN")); }''', "only device workers poll the shared queue")
 replace_once("src/mcp_queue.js", '''    let task = null;
     try {
@@ -291,6 +293,7 @@ replace_once("src/mcp_queue.js", '''    let task = null;
         this.request("/runner/heartbeat", { method: "POST", body: JSON.stringify({ id: task.id, worker }) })
           .catch((error) => console.error("[mcp] heartbeat failed:", error.message));
       }, 15000);
+      const heartbeatChild = spawn(process.execPath, [path.join(__dirname, "..", "scripts", "task-heartbeat.js"), task.id, worker], { stdio: "ignore", windowsHide: true });
       await this.request("/runner/heartbeat", { method: "POST", body: JSON.stringify({ id: task.id, worker }) })
         .catch((error) => console.error("[mcp] initial heartbeat failed:", error.message));
       let result;
@@ -332,6 +335,7 @@ replace_once("src/mcp_queue.js", '''    let task = null;
         }
       } finally {
         clearInterval(heartbeat);
+        if (heartbeatChild && !heartbeatChild.killed) heartbeatChild.kill();
       }
       const finalText = String(result && result.text || "").trim();
       const failed = /^(request failed|auth failed|error:|no active task)/i.test(finalText);
@@ -1529,6 +1533,7 @@ if (safeMcpPath.includes(":") || safeMcpPath.includes("/")) throw new Error("MCP
 replace_once("tests/run.js", '''const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");''', '''const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");
 if (!queueSource.includes("/runner/heartbeat") || !queueSource.includes("/runner/checkpoint")) throw new Error("MCP queue lease and checkpoint recovery missing");
 if (queueSource.includes("heartbeat.unref") || !queueSource.includes("}, 15000)")) throw new Error("long-task heartbeats must remain active and renew every 15 seconds");
+if (!queueSource.includes('spawn(process.execPath') || !queueSource.includes("task-heartbeat.js")) throw new Error("long-task lease heartbeat must run independently of the agent event loop");
 if (!queueSource.includes("continuationCount < 8") || !queueSource.includes("task paused after")) throw new Error("long queue tasks must continue after a checkpoint pause");
 if (!queueSource.includes('typeof this.client === "function" ? this.client(agentName) : this.client') || !queueSource.includes("agent: agentName")) throw new Error("MCP task queue must preserve Mills/Favour identity and use the matching model client");
 if (!queueSource.includes('const agentName = String(task.agent || "mills")') || !queueSource.includes('mcp-${operator}:tg:${agentName}')) throw new Error("MCP tasks must use isolated Mills/Favour workspaces");
@@ -1695,4 +1700,6 @@ For US residential roofing research, consult the operator research/us-roofing-bo
 replace_once("tests/run.js", '''const startSource = fs.readFileSync(path.join(root, "start.js"), "utf8");
 ''', '''const startSource = fs.readFileSync(path.join(root, "start.js"), "utf8");
 if (!startSource.includes("us-roofing-booking-platforms.json")) throw new Error("roofing research seed must be available to both agents");
+const heartbeatSource = fs.readFileSync(path.join(root, "scripts/task-heartbeat.js"), "utf8");
+if (!heartbeatSource.includes("/runner/heartbeat") || !heartbeatSource.includes("MCP_TOKEN") || !heartbeatSource.includes("setTimeout(beat, 15000)")) throw new Error("independent task heartbeat script is incomplete");
 ''', "test roofing research seed injection")
