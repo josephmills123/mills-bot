@@ -1,3 +1,4 @@
+# Runtime patching supports non-blocking Qwen startup with bounded local-to-remote fallback.
 from pathlib import Path
 import sys
 root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path.cwd()
