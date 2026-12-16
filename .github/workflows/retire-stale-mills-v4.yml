@@ -1,0 +1,18 @@
+name: Retire stale Mills v4 runtime
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/retire-stale-mills-v4.yml
+
+concurrency:
+  group: mills-bot-controller-v4
+  cancel-in-progress: true
+
+jobs:
+  retire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "Retired the slow legacy v4 runtime."
