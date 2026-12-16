@@ -450,12 +450,12 @@ replace_once("src/agent.js", """    let repairs = 0;
 """, "fall back quickly when Favour tool formatting fails")
 replace_once("src/agent.js", "repairs < MAX_REPAIRS", "repairs < maxRepairs", "use per-agent repair budget")
 replace_once("src/agent.js", "repairs < MAX_REPAIRS", "repairs < maxRepairs", "use per-agent repair budget for stalls")
-replace_once("src/agent.js", "repairs >= MAX_REPAIRS", "repairs >= maxRepairs", "use per-agent repair budget for fallback");
 
 
 replace_once("src/agent.js", """        const gaveUp = toolcalls.looksLikeAttempt(reply) && repairs >= MAX_REPAIRS;
 """, """        const gaveUp = (toolcalls.looksLikeAttempt(reply) || toolcalls.stalling(reply)) && repairs >= MAX_REPAIRS;
 """, "recognise repeated model stalling for fallback")
+replace_once("src/agent.js", "repairs >= MAX_REPAIRS", "repairs >= maxRepairs", "use per-agent repair budget for fallback");
 
 replace_once("src/agent.js", """        const answer = gaveUp
           ? "Couldn't get a clean command out of that one — the model kept replying in a format I can't run. Try rephrasing, or ask again."
