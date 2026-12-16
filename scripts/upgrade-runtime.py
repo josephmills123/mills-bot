@@ -52,7 +52,7 @@ replace_once("start.js", '''  async boot() {
         const localChat = client.chat.bind(client);
         client.chat = async (messages) => localChat(messages.map((message, index) =>
           index === 0 && message.role === "system"
-            ? { ...message, content: message.content + "\\n\\nYou are Favour running on a local Qwen model. Be concise and practical. When a tool is needed, output exactly one valid fenced tool_call block with JSON containing name and arguments. Use only tool names and argument fields from the tool manual. Never emit XML, DSML, pseudo-XML, bare JSON, or invented commands. Do not expose hidden reasoning. /no_think" }
+            ? { ...message, content: message.content + "\\n\\nYou are running on a local Qwen model. Preserve the identity and instructions already present in this system message. Be concise and practical. When a tool is needed, output exactly one valid fenced tool_call block with JSON containing name and arguments. Use only tool names and argument fields from the tool manual. Never emit XML, DSML, pseudo-XML, bare JSON, or invented commands. Do not expose hidden reasoning. /no_think" }
             : message
         ));
         const localAsk = client.ask.bind(client);
@@ -92,6 +92,7 @@ replace_once("start.js", '''  async boot() {
         client.model = modelSwitch.current(this.auth.model);
         if (key === "mills" && config.env("FAVOUR_LOCAL_LLM", "true").toLowerCase() !== "false") {
           const localVisionClient = this.getAgentClient("favour");
+          client.fallbackClient = localVisionClient;
           if (typeof localVisionClient.describeImage === "function") {
             client.describeImage = (...args) => localVisionClient.describeImage(...args);
           }
@@ -106,7 +107,7 @@ replace_once("start.js", '''  async boot() {
 ''', "per-agent model clients")
 replace_once("start.js", '''        client = new Client(this.auth);
         client.model = modelSwitch.current(this.auth.model);''', '''        client = new Client(this.auth);
-        client.timeoutMs = 60000;
+        client.timeoutMs = 30000;
         client.maxRetries = 1;
         client.maxAskRetries = 1;
         client.model = modelSwitch.current(this.auth.model);''', "bound Mills model retries")
@@ -462,7 +463,7 @@ replace_once("src/agent.js", """    let repairs = 0;
 replace_once("src/agent.js", """    let repairs = 0;
     let usedRemoteFallback = false;
 """, """    let repairs = 0;
-    const maxRepairs = /:tg:favour(?::chat:|$)/i.test(String(this.userId)) ? 1 : 2;
+    const maxRepairs = /:tg:favour(?::chat:|$)/i.test(String(this.userId)) ? 0 : 1;
     let usedRemoteFallback = false;
 """, "fall back quickly when Favour tool formatting fails")
 
@@ -1168,6 +1169,7 @@ replace_once("src/agent.js", '''    if (this.state.active_task) { this.state.act
 replace_once("tests/run.js", '''if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");
 ''', '''if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient") || !startSource.includes("remoteFallback") || !startSource.includes("maxAskRetries = 1")) throw new Error("Favour needs its local brain plus bounded backup recovery");
 if (!startSource.includes("screen shot") || !startSource.includes('require("./src/tools").run(userId')) throw new Error("Android screenshot requests must have a deterministic controller fast path");
+if (!startSource.includes("client.fallbackClient = localVisionClient") || !startSource.includes("Preserve the identity and instructions already present")) throw new Error("Mills must have an independent local tool-call fallback");
 if (startSource.includes('client.describeImage = (...args) => localVisionClient.describeImage(...args)')) throw new Error("Mills must not share Favour's local vision endpoint");
 ''', "assert separate brain endpoints")
 replace_once("tests/run.js", '''if (!patchedAgent.includes("Successfully ") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
