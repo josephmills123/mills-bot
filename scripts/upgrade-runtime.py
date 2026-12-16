@@ -233,11 +233,10 @@ p.write_text(source)
 p = root / "tests/run.js"
 source = p.read_text()
 old = '''if (!config.isAdmin("mcp:12345")) throw new Error("MCP operator admin scope missing");
-if (!config.isAdmin("mcp-12345:tg:mills") || !config.isAdmin("mcp-12345:tg:favour")) throw new Error("agent-scoped MCP admin identities missing");
 if (!config.isAdmin("67890") || !config.isAdmin("45678")) throw new Error("comma-separated admin IDs missing");
 '''
 new = '''if (!config.isAdmin("mcp:12345")) throw new Error("MCP operator admin scope missing");
-if (!config.isAdmin("12345:tg:mills") || !config.isAdmin("12345:tg:favour")) throw new Error("isolated Telegram agent admin scope missing");
+if (!config.isAdmin("mcp-12345:tg:mills") || !config.isAdmin("mcp-12345:tg:favour")) throw new Error("agent-scoped MCP admin identities missing");
 if (!config.isAdmin("67890") || !config.isAdmin("45678")) throw new Error("comma-separated admin IDs missing");
 '''
 if old not in source:
