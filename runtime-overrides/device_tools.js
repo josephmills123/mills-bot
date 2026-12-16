@@ -232,7 +232,7 @@ async function windows(userId, args = {}) {
 }
 
 async function remoteDeviceTask(userId, target, args = {}) {
-  const base = String(process.env.MCP_URL || "").replace(/\\/+$/, "");
+  const base = String(process.env.MCP_URL || "").replace(/\/+$/, "");
   const token = String(process.env.MCP_TOKEN || "");
   if (!base || !token) return "error: the remote device worker queue is not configured";
   const identity = String(userId || "");
