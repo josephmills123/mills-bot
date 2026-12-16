@@ -1,6 +1,6 @@
 "use strict";
 (async () => {
-  const base = String(process.env.MCP_URL || "").replace(/\\/+$/, "");
+  const base = String(process.env.MCP_URL || "").replace(/\/+$/, "");
   const token = String(process.env.MCP_TOKEN || "");
   if (!base || !token) throw new Error("MCP_URL or MCP_TOKEN secret is missing");
   console.log("Testing MCP host:", new URL(base).host);
