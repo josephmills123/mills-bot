@@ -294,7 +294,9 @@ replace_once("src/mcp_queue.js", '''    let task = null;
         this.request("/runner/heartbeat", { method: "POST", body: JSON.stringify({ id: task.id, worker }) })
           .catch((error) => console.error("[mcp] heartbeat failed:", error.message));
       }, 15000);
-      const heartbeatChild = spawn(process.execPath, [path.join(__dirname, "..", "scripts", "task-heartbeat.js"), task.id, worker], { stdio: "ignore", windowsHide: true });
+      const heartbeatChild = spawn(process.execPath, [path.join(__dirname, "..", "scripts", "task-heartbeat.js"), task.id, worker], { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
+      heartbeatChild.on("error", (error) => console.error("[mcp] independent heartbeat spawn failed:", error.message));
+      if (heartbeatChild.stderr) heartbeatChild.stderr.on("data", (chunk) => console.error("[mcp] independent heartbeat:", String(chunk).trim()));
       await this.request("/runner/heartbeat", { method: "POST", body: JSON.stringify({ id: task.id, worker }) })
         .catch((error) => console.error("[mcp] initial heartbeat failed:", error.message));
       let result;
@@ -1703,4 +1705,5 @@ replace_once("tests/run.js", '''const startSource = fs.readFileSync(path.join(ro
 if (!startSource.includes("us-roofing-booking-platforms.json")) throw new Error("roofing research seed must be available to both agents");
 const heartbeatSource = fs.readFileSync(path.join(root, "scripts/task-heartbeat.js"), "utf8");
 if (!heartbeatSource.includes("/runner/heartbeat") || !heartbeatSource.includes("MCP_TOKEN") || !heartbeatSource.includes("setTimeout(beat, 15000)")) throw new Error("independent task heartbeat script is incomplete");
+new (require("vm").Script)(heartbeatSource);
 ''', "test roofing research seed injection")
