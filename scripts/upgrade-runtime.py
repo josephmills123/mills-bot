@@ -266,7 +266,7 @@ replace_once("src/mcp_queue.js", '''    let task = null;
       task = next.task;
       if (!task) return;
       const operator = config.env("ADMIN_ID") || "operator";
-      const userId = `mcp-${operator}`;
+      const userId = `mcp:${operator}`;
       const agent = new Agent(this.client, userId);
       const result = await agent.turn(task.task);
       await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, result: result.text || "Task finished." }) });
@@ -282,7 +282,7 @@ replace_once("src/mcp_queue.js", '''    let task = null;
       task = next.task;
       if (!task) return;
       const operator = config.env("ADMIN_ID") || "operator";
-      const userId = `mcp:${operator}`;
+      const userId = `mcp-${operator}`;
       const heartbeat = setInterval(() => {
         this.request("/runner/heartbeat", { method: "POST", body: JSON.stringify({ id: task.id, worker }) })
           .catch((error) => console.error("[mcp] heartbeat failed:", error.message));
