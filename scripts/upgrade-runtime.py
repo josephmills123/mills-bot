@@ -1547,7 +1547,8 @@ if (!queueSource.includes("continuationCount < 8") || !queueSource.includes("tas
 const repairSource = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
 if (!repairSource.includes("const maxRepairs = 1;")) throw new Error("each agent must get one tool-call repair before checkpointing");
 const temperatureSource = fs.readFileSync(path.join(root, "src/client.js"), "utf8");
-if (!temperatureSource.includes("temperature: this.temperature ?? 0.6") || !repairSource.includes("client.temperature = 0.1;") || !repairSource.includes("client.maxTokens = 400;")) throw new Error("local agent calls must use deterministic, bounded generation");
+const startConfigSource = fs.readFileSync(path.join(root, "start.js"), "utf8");
+if (!temperatureSource.includes("temperature: this.temperature ?? 0.6") || !startConfigSource.includes("client.temperature = 0.1;") || !startConfigSource.includes("client.maxTokens = 400;")) throw new Error("local agent calls must use deterministic, bounded generation");
 if (!queueSource.includes('agent.state.active_task.status === "paused"') || !queueSource.includes("saved (?:the )?completed work and paused")) throw new Error("queue must resume every saved Agent pause instead of marking it completed");
 if (!queueSource.includes('typeof this.client === "function" ? this.client(agentName) : this.client') || !queueSource.includes("agent: agentName")) throw new Error("MCP task queue must preserve Mills/Favour identity and use the matching model client");
 if (!queueSource.includes('const agentName = String(task.agent || "mills")') || !queueSource.includes('mcp-${operator}:tg:${agentName}')) throw new Error("MCP tasks must use isolated Mills/Favour workspaces");
