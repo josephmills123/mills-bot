@@ -116,6 +116,7 @@ jobs:
     timeout-minutes: 345
     env:
       MILLS_ROLE: worker
+      MILLS_WORKER_TYPE: android
       VEX_DATA_DIR: ${{ github.workspace }}/mills-worker-data
     steps:
       - uses: actions/checkout@v4
@@ -177,6 +178,7 @@ jobs:
     timeout-minutes: 345
     env:
       MILLS_ROLE: worker
+      MILLS_WORKER_TYPE: windows
       VEX_DATA_DIR: ${{ github.workspace }}/mills-worker-data
     steps:
       - uses: actions/checkout@v4
