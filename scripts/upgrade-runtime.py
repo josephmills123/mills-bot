@@ -408,6 +408,16 @@ replace_once("src/agent.js", """    let repairs = 0;
     this.progressSeen = new Set();
     const files = [];
 """, "per-turn progress and fallback state")
+replace_once("src/agent.js", """    let repairs = 0;
+    let usedRemoteFallback = false;
+""", """    let repairs = 0;
+    const maxRepairs = /:tg:favour(?::chat:|$)/i.test(String(this.userId)) ? 1 : MAX_REPAIRS;
+    let usedRemoteFallback = false;
+""", "fall back quickly when Favour tool formatting fails")
+replace_once("src/agent.js", "repairs < MAX_REPAIRS", "repairs < maxRepairs", "use per-agent repair budget")
+replace_once("src/agent.js", "repairs < MAX_REPAIRS", "repairs < maxRepairs", "use per-agent repair budget for stalls")
+replace_once("src/agent.js", "repairs >= MAX_REPAIRS", "repairs >= maxRepairs", "use per-agent repair budget for fallback");
+
 
 replace_once("src/agent.js", """        const gaveUp = toolcalls.looksLikeAttempt(reply) && repairs >= MAX_REPAIRS;
 """, """        const gaveUp = (toolcalls.looksLikeAttempt(reply) || toolcalls.stalling(reply)) && repairs >= MAX_REPAIRS;
@@ -896,7 +906,7 @@ replace_once("start.js", '''        const remoteFallback = new Client(this.auth)
           baseUrl: config.env("FAVOUR_LOCAL_BASE_URL", "http://127.0.0.1:11434/v1"),
           model: config.env("FAVOUR_LOCAL_MODEL", "qwen3-vl:4b-instruct"),
         });
-        client.timeoutMs = 60000;
+        client.timeoutMs = 45000;
         client.maxTokens = 700;
         client.maxRetries = 1;
         client.maxAskRetries = 1;
