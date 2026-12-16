@@ -881,15 +881,19 @@ replace_once("start.js", '''        const remoteFallback = new Client(this.auth)
         });
         client.timeoutMs = 120000;
         client.fallbackClient = remoteFallback;
-''', '''        // Favour has its own local Ollama endpoint. Never silently route its
-        // prompts, images or tool decisions through Mills' DeepSeek client.
+''', '''        // Favour prefers its independent local Qwen brain, with bounded backup
+        // recovery so a stalled CPU inference cannot leave Telegram typing forever.
         client = new Client({
           apiKey: config.env("FAVOUR_LOCAL_API_KEY", "ollama"),
           baseUrl: config.env("FAVOUR_LOCAL_BASE_URL", "http://127.0.0.1:11434/v1"),
           model: config.env("FAVOUR_LOCAL_MODEL", "qwen3-vl:4b-instruct"),
         });
-        client.timeoutMs = 180000;
-''', "remove shared remote fallback from Favour")
+        client.timeoutMs = 60000;
+        client.maxTokens = 700;
+        client.maxRetries = 1;
+        client.maxAskRetries = 1;
+        client.fallbackClient = remoteFallback;
+''', "use local Favour brain with bounded backup recovery")
 replace_once("start.js", '''        const localAsk = client.ask.bind(client);
         client.ask = async (...args) => {
           const result = await localAsk(...args);
@@ -993,6 +997,34 @@ replace_once("src/agent.js", '''      const result = await this.client.ask(
 
       const reply = result.text || "";
 ''', "retry temporary model transport failures")
+replace_once("src/agent.js", '''      if (reply.startsWith("auth failed") || reply.startsWith("request failed")) {
+        if (!this.state.session_id) {
+''', '''      if (reply.startsWith("auth failed") || reply.startsWith("request failed")) {
+        if (!usedRemoteFallback && this.client && this.client.fallbackClient) {
+          usedRemoteFallback = true;
+          this.state.history.push({ role: "assistant", content: "[Favour's local brain timed out or was unavailable. Retrying this turn with the backup model; no tool action was executed.]" });
+          this.client = this.client.fallbackClient;
+          replay = true;
+          sendSystem = true;
+          pending = "Continue the original request using the available tools. Preserve completed work and do not repeat side effects.";
+          this.save();
+          continue;
+        }
+        if (!this.state.session_id) {
+''', "fallback after local brain transport failure")
+
+replace_once("src/client.js", '''    for (let attempt = 1; attempt <= 3; attempt += 1) {
+''', '''    const retries = Number(this.maxRetries || 3);
+    for (let attempt = 1; attempt <= retries; attempt += 1) {
+''', "allow bounded model transport retries")
+
+
+replace_once("src/client.js", '''    for (let attempt = 1; attempt <= 3; attempt += 1) {
+''', '''    const retries = Number(this.maxRetries || 3);
+    for (let attempt = 1; attempt <= retries; attempt += 1) {
+''', "allow bounded model transport retries")
+
+
 replace_once("src/agent.js", '''        this.save();
         return { text: reply, files };
 ''', '''        if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
@@ -1071,7 +1103,7 @@ replace_once("src/agent.js", '''    if (this.state.active_task) { this.state.act
     if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }''', "automatically continue long tasks from durable checkpoints")
 
 replace_once("tests/run.js", '''if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");
-''', '''if (!startSource.includes("qwen3-vl:4b-instruct") || startSource.includes("fallbackClient") || startSource.includes("remoteFallback")) throw new Error("Favour must stay on its independent local brain without Mills fallback");
+''', '''if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient") || !startSource.includes("remoteFallback") || !startSource.includes("maxAskRetries = 1")) throw new Error("Favour needs its local brain plus bounded backup recovery");
 if (startSource.includes('client.describeImage = (...args) => localVisionClient.describeImage(...args)')) throw new Error("Mills must not share Favour's local vision endpoint");
 ''', "assert separate brain endpoints")
 replace_once("tests/run.js", '''if (!patchedAgent.includes("Successfully ") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
