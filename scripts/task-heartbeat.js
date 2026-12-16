@@ -4,11 +4,11 @@
 // event loop is busy inside a synchronous browser or computer-control call.
 const id = String(process.argv[2] || "");
 const worker = String(process.argv[3] || "");
-const base = String(process.env.MCP_URL || "").replace(/\\/+$/, "");
+const base = String(process.env.MCP_URL || "").replace(/\/+$/, "");
 const token = String(process.env.MCP_TOKEN || "");
 
 if (!id || !worker || !base || !token) {
-  process.stderr.write("[task-heartbeat] missing task, worker, MCP_URL or MCP_TOKEN\\n");
+  process.stderr.write("[task-heartbeat] missing task, worker, MCP_URL or MCP_TOKEN\n");
   process.exit(2);
 }
 
