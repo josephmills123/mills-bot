@@ -12,6 +12,58 @@ def replace_once(path, old, new, label):
         raise SystemExit(f"{label}: source anchor not found")
     p.write_text(source.replace(old, new, 1))
 
+
+
+# Queue workers use a focused tool manual to reduce local-model prefill time.
+research_manual = """## Research worker tools
+
+### browser
+Use the browser tool for real web navigation.
+- Search with action=goto and a Google or Bing search URL.
+- Open official company websites and inspect their service-area and estimate pages.
+- Use action=click for links, action=type for form fields, and action=screenshot for visual checks.
+- Do not claim a booking is confirmed unless the site displays a confirmed appointment.
+
+### scrape
+Use scrape with mode=text or mode=links and the exact page URL.
+Prefer official company pages over directory snippets. Extract service areas, residential roofing coverage, published business phone/address, and exact quote or booking links.
+
+### http
+Use http with method=GET and url for public pages or APIs. Use POST only when explicitly required and authorized. Do not submit live quote or booking forms.
+
+### wget
+Use wget with url and output path when a public file needs downloading.
+
+### list_files, read_file, write_file
+Use list_files to inspect the starter directory. Use read_file and write_file for research files. Save partial verified results in the research folder as JSON.
+
+### run_shell
+Use run_shell for safe local data processing, JSON validation, deduplication and spreadsheet preparation. Never run destructive commands.
+
+### memory
+Use memory action=read when prior project context is needed. Use memory action=write only for durable project facts.
+
+### team
+Both agents share the collaboration mailbox. Use the exact collaboration ID supplied in the task.
+- Read: action=read, collab_id.
+- Send: action=send, collab_id, to, message.
+- Status: action=status, collab_id.
+Recipients can be mills, favour or both. Share a concise plan first, then verified findings every five states. Read the other agent's findings before finalizing.
+
+## Research procedure
+1. Start with one browser search tool call. Do not narrate before the first tool call.
+2. Search each assigned state for residential roofing companies with online quote or appointment pages.
+3. Verify the company on its own domain and confirm the state is in its service area.
+4. Capture the exact quote URL and classify it as appointment calendar, instant estimate, or callback/quote request.
+5. Record published business contact details only. Never invent a company, phone number, address, booking URL or service area.
+6. A directory listing is a lead, not proof. Verify it on the company's own website.
+7. Save progress every five states, share it with the teammate, and continue from the latest saved file.
+8. Return valid JSON with state, company, official_site, quote_url, booking_type, business_phone, business_address, sources and verification_status.
+9. Do not submit live forms or use an unrelated person's residential address. Mark property-address fields as requiring an authorized property address.
+10. Do not call a quote request a confirmed booking. Be explicit when a state has no verified result.
+""";
+(root / "prompts").mkdir(parents=True, exist_ok=True);
+(root / "prompts" / "tool_manual_research.txt").write_text(research_manual.strip() + "\n", encoding="utf-8");
 replace_once("src/config.js", '''  const ids = raw.split(/[,\s]+/).filter(Boolean);
   if (ids.includes(String(userId))) return true;
   // MCP jobs use an isolated session namespace but inherit the authenticated operator's rights.
@@ -1430,6 +1482,10 @@ replace_once("src/prompt.js", '''  for (const turn of (state.history || []).slic
 ''', '''  const historyLimit = /:tg:favour(?::chat:|$)/i.test(String(userId || "")) ? 8 : 16;
   for (const turn of (state.history || []).slice(-historyLimit)) {
 ''', "keep Favour context compact for CPU inference")
+
+replace_once("src/prompt.js", 'const TOOL_FILE = path.join(path.dirname(config.SYSTEM_FILE), "tool_manual.txt");', 'const TOOL_FILE = path.join(path.dirname(config.SYSTEM_FILE), "tool_manual.txt");\\nconst RESEARCH_TOOL_FILE = path.join(path.dirname(config.SYSTEM_FILE), "tool_manual_research.txt");', "add compact research tool manual");
+replace_once("src/prompt.js", 'function toolManual() {\\n  return read(TOOL_FILE);\\n}', 'function toolManual(userId = null) {\\n  if (String(userId || "").startsWith("mcp-")) {\\n    const compact = read(RESEARCH_TOOL_FILE);\\n    if (compact) return compact;\\n  }\\n  return read(TOOL_FILE);\\n}', "use compact manual for MCP workers");
+replace_once("src/prompt.js", 'const manual = toolManual();', 'const manual = toolManual(userId);', "select tool manual by session type");
 
 # Keep the base Telegram typing indicator alive while each model turn runs.
 
