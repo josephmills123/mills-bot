@@ -2115,3 +2115,77 @@ replace_once("tests/run.js", """  if (phraseCalls < 2 || !phraseResult.text.incl
   }
   if (ceilingCalls < 26 || !String(ceilingResult && ceilingResult.text || "").includes("ceiling recovery") || checkpointState.ensureSession(ceilingUser).active_task) throw new Error("Agent did not continue after its tool-call ceiling");
 """, "test long task continuation after tool-call ceiling")
+
+
+# Final Telegram reliability corrections: preserve the original repair budget and
+# expose a real persistent reply keyboard. Reply-keyboard buttons arrive as ordinary
+# messages, so the existing single getUpdates poller remains the only update consumer.
+const agentPath = root / "src/agent.js";
+let agentSource = agentPath.read_text();
+agentSource = agentSource.replace(
+  "const maxRepairs = 1;",
+  'const maxRepairs = this.client && this.client.brainName === "Favour local Qwen3-VL" ? 1 : MAX_REPAIRS;'
+);
+agentSource = agentSource.replace(/repairs < MAX_REPAIRS/g, "repairs < maxRepairs");
+agentPath.write_text(agentSource);
+
+const testsPath = root / "tests/run.js";
+let testsSource = testsPath.read_text();
+testsSource = testsSource.replace(
+  'if (!patchedAgent.includes("this.autoContinueDepth < 8")) throw new Error("long-task continuation budget missing");',
+  'if (!patchedAgent.includes("Number(this.autoContinueDepth || 0) < 8")) throw new Error("long-task continuation budget missing");'
+);
+testsPath.write_text(testsSource);
+
+replace_once("src/telegram.js", '  async handle(update) {', `  async sendMenu(chatId) {
+    return this.sendText(chatId,
+      "Mills control panel\\nChoose an action below, or type a normal message to chat.",
+      {
+        reply_markup: {
+          keyboard: [
+            [{ text: "📊 Status" }, { text: "❓ Help" }],
+            [{ text: "🧠 Mills" }, { text: "✨ Favour" }],
+            [{ text: "🤝 Both" }, { text: "⏭ Continue" }],
+            [{ text: "🔗 Pair WhatsApp" }, { text: "📈 Stats" }],
+            [{ text: "👥 Users" }, { text: "🔄 Restart" }],
+            [{ text: "⌨️ Hide keyboard" }]
+          ],
+          resize_keyboard: true,
+          is_persistent: true,
+          input_field_placeholder: "Message Mills or choose a button"
+        }
+      }
+    );
+  }
+
+  async handle(update) {`, "add persistent Telegram control keyboard");
+
+replace_once("src/telegram.js", '    const text = (message.text || message.caption || "").trim();', `    const rawText = (message.text || message.caption || "").trim();
+    const keyboardRoutes = {
+      "📊 Status": "/status",
+      "❓ Help": "/help",
+      "🧠 Mills": "Mills:",
+      "✨ Favour": "Favour:",
+      "🤝 Both": "Both:",
+      "⏭ Continue": "continue",
+      "🔗 Pair WhatsApp": "/pair",
+      "📈 Stats": "/stats",
+      "👥 Users": "/users",
+      "🔄 Restart": "/restart",
+      "⌨️ Hide keyboard": "/hidekeyboard"
+    };
+    const text = keyboardRoutes[rawText] || rawText;
+    if (text === "/start" || text === "/menu") {
+      await this.sendMenu(chatId);
+      return;
+    }
+    if (text === "/hidekeyboard") {
+      await this.sendText(chatId, "Keyboard hidden. Send /menu to bring it back.", {
+        reply_markup: { remove_keyboard: true }
+      });
+      return;
+    }`, "route Telegram keyboard buttons to existing controls and agents");
+
+replace_once("tests/run.js", 'if (!telegramSource.includes("error.retryAfter") || !telegramSource.includes("splitTelegramText")) throw new Error("Telegram retry/splitting delivery is missing");', `if (!telegramSource.includes("error.retryAfter") || !telegramSource.includes("splitTelegramText")) throw new Error("Telegram retry/splitting delivery is missing");
+if (!telegramSource.includes("reply_markup") || !telegramSource.includes("sendMenu") || !telegramSource.includes("keyboardRoutes") || !telegramSource.includes('allowed_updates: ["message"]')) throw new Error("persistent Telegram reply keyboard or message routing is missing");`, "test persistent Telegram keyboard wiring");
+
