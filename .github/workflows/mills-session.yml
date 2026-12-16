@@ -16,7 +16,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: mills-bot-controller-v6
+  group: mills-bot-controller-v7
   # Replace the old runtime on deployment; task leases and D1 checkpoints let work resume safely.
   cancel-in-progress: false
 
