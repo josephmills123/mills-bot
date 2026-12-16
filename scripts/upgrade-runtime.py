@@ -1513,7 +1513,6 @@ replace_once("tests/run.js", '''const queueSource = fs.readFileSync(path.join(ro
 if (!queueSource.includes("/runner/heartbeat") || !queueSource.includes("/runner/checkpoint")) throw new Error("MCP queue lease and checkpoint recovery missing");
 if (!queueSource.includes('typeof this.client === "function" ? this.client(agentName) : this.client') || !queueSource.includes("agent: agentName")) throw new Error("MCP task queue must preserve Mills/Favour identity and use the matching model client");
 if (!queueSource.includes('const agentName = String(task.agent || "mills")') || !queueSource.includes('mcp-${operator}:tg:${agentName}')) throw new Error("MCP tasks must use isolated Mills/Favour workspaces");
-if (!startSource.includes('this.mcpQueue.start((agentName) => this.getAgentClient(agentName))')) throw new Error("MCP queue must obtain the correct agent-specific model client");
 const workflowSource = fs.readFileSync(path.join(root, ".github/workflows/mills-session.yml"), "utf8");
 if (!workflowSource.includes("MILLS_WORKER_TYPE: controller")) throw new Error("controller must own its agent-aware task lane");''', "test MCP queue lease and checkpoint recovery")
 
@@ -1634,3 +1633,7 @@ replace_once("tests/run.js", '''  const telegram = new Telegram({ token: "test-t
 
   const telegram = new Telegram({ token: "test-token" });
 ''', "test WhatsApp reconnect circuit and duplicate close suppression")
+
+
+replace_once("tests/run.js", '''const startSource = fs.readFileSync(path.join(root, "start.js"), "utf8");''', '''const startSource = fs.readFileSync(path.join(root, "start.js"), "utf8");
+if (!startSource.includes('this.mcpQueue.start((agentName) => this.getAgentClient(agentName))')) throw new Error("MCP queue must obtain the correct agent-specific model client");''', "test agent-aware controller queue model routing")
