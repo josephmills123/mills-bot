@@ -668,8 +668,10 @@ replace_once("start.js", """        const agent = new Agent(this.getAgentClient(
           const message = String(result || "Screenshot task submitted.");
           if (/^(error:|Device worker is still processing)/i.test(message)) {
             await telegram.sendText(chatId, message);
+          } else if (/delivered to Telegram/i.test(message)) {
+            await telegram.sendText(chatId, "Screenshot sent and Telegram confirmed delivery.");
           } else {
-            await telegram.sendText(chatId, "Screenshot sent.");
+            await telegram.sendText(chatId, "Screenshot was captured, but Telegram delivery was not confirmed: " + message);
           }
           return;
         }
@@ -1153,7 +1155,7 @@ replace_once("src/agent.js", '''      pending = prompt.toolResult(results) + ste
 ''', "instruct model to continue after individual tool failures")
 replace_once("src/agent.js", '''    if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }''', '''    // Automatically chain bounded tool-call batches from the durable checkpoint.
     this.autoContinueDepth = Number(this.autoContinueDepth || 0);
-    if (this.autoContinueDepth < 5 && this.state.active_task) {
+    if (this.autoContinueDepth < 8 && this.state.active_task) {
       this.autoContinueDepth += 1;
       this.state.active_task.status = "running";
       this.state.active_task.updated_at = Date.now();
@@ -1171,6 +1173,8 @@ replace_once("src/agent.js", '''    if (this.state.active_task) { this.state.act
 replace_once("tests/run.js", '''if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");
 ''', '''if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient") || !startSource.includes("remoteFallback") || !startSource.includes("maxAskRetries = 1")) throw new Error("Favour needs its local brain plus bounded backup recovery");
 if (!startSource.includes("screen shot") || !startSource.includes('require("./src/tools").run(userId')) throw new Error("Android screenshot requests must have a deterministic controller fast path");
+if (!startSource.includes("delivered to Telegram") || !startSource.includes("delivery was not confirmed")) throw new Error("Screenshot fast path must distinguish capture from verified Telegram delivery");
+if (!startSource.includes("You are the lead: break the request into distinct workstreams") || !startSource.includes("You are the independent reviewer and second researcher")) throw new Error("Both must split work and perform a real independent review");
 if (!startSource.includes("client.fallbackClient = localVisionClient") || !startSource.includes("Preserve the identity and instructions already present")) throw new Error("Mills must have an independent local tool-call fallback");
 if (!startSource.includes('client.describeImage = (...args) => localVisionClient.describeImage(...args)')) throw new Error("Mills local fallback must also retain image understanding");
 ''', "assert separate brain endpoints")
@@ -1178,6 +1182,7 @@ replace_once("tests/run.js", '''if (!patchedAgent.includes("Successfully ") || p
 ''', '''if (!patchedAgent.includes("Successfully ") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
 if (!patchedAgent.includes("pending_tool") || !patchedAgent.includes("last completed checkpoint") || !patchedAgent.includes("Recovery rule") || !patchedAgent.includes("retryableTools") || !patchedAgent.includes("MAX_REPAIRS = 4")) throw new Error("durable checkpoint and recovery policy missing");
 if (!patchedAgent.includes("autoContinueDepth") || !patchedAgent.includes('this.turn("continue", refFileIds)')) throw new Error("automatic checkpoint continuation missing");
+if (!patchedAgent.includes("this.autoContinueDepth < 8")) throw new Error("long-task continuation budget missing");
 if (!fs.readFileSync(path.join(root, "prompts/system_prompt.txt"), "utf8").includes("long-task execution and recovery")) throw new Error("long-task execution policy missing");
 if (!fs.readFileSync(path.join(root, "src/state.js"), "utf8").includes("active_task")) throw new Error("durable active task state missing");
 ''', "assert durable recovery checkpoints")
@@ -1373,8 +1378,11 @@ replace_once("start.js", '''      const prepared = await this.prepareTelegramPro
         messageText =
           "[SHARED TEAM TASK] Collaboration ID: " + message._millsCollabId +
           ". Your role: " + role + ". You are working with the other agent on the same task. " +
-          "Use the team tool with this exact collab_id to send useful findings/questions to the other agent and read their messages before finalizing. " +
-          "Do not duplicate their work unnecessarily; split independent parts, share evidence, and review each other's results.\\n\\n" +
+          "Use the team tool with this exact collab_id. " +
+          (botName === "mills"
+            ? "You are the lead: break the request into distinct workstreams, send Favour a concise assignment immediately, complete the primary work, then read Favour's findings and reconcile disagreements before finalizing. "
+            : "You are the independent reviewer and second researcher: read Mills' assignment, take a distinct workstream, independently verify important claims and sources, then send concise findings, gaps and corrections to Mills. Do not wait passively for Mills. ") +
+          "Share intermediate evidence, not just a final verdict. Never claim a teammate completed work unless their result is in the shared mailbox.\\n\\n" +
           messageText;
       }
       const prepared = await this.prepareTelegramPrompt({ ...message, text: messageText }, userId);
