@@ -1026,20 +1026,34 @@ replace_once("src/agent.js", '''      pending = prompt.toolResult(results) + ste
       pending = prompt.toolResult(results) + (hadToolFailure ? "\n\n[Recovery rule: a tool step failed. Preserve all successful work. Diagnose the failed step, choose a corrected or alternate method, and continue from the last completed checkpoint. Do not restart the task or repeat successful side effects. If a step may have completed before interruption, inspect its output before retrying.]" : "") + steer;
       this.save();
 ''', "instruct model to continue after individual tool failures")
-replace_once("src/agent.js", '''    this.save();
-    return {
-      text:
-        "hit the tool-call ceiling before I got to an answer. " +
-        "say continue and I'll pick it up from here.",
-      files,
-    };
-''', '''    if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
+replace_once("src/agent.js", '''    if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
     this.save();
     return {
       text: "I saved the completed steps and paused at the next checkpoint. Send continue and I'll resume without repeating completed work.",
       files,
     };
-''', "pause with a resumable checkpoint at turn ceiling")
+''', '''    // Automatically chain bounded tool-call batches from the durable checkpoint.
+    this.autoContinueDepth = Number(this.autoContinueDepth || 0);
+    if (this.autoContinueDepth < 5 && this.state.active_task) {
+      this.autoContinueDepth += 1;
+      this.state.active_task.status = "running";
+      this.state.active_task.updated_at = Date.now();
+      this.save();
+      try {
+        const continued = await this.turn("continue", refFileIds);
+        return { ...continued, text: continued.text || "I hit a snag, saved the checkpoint, and picked up from where I stopped." };
+      } finally {
+        if (!this.state.active_task) this.autoContinueDepth = 0;
+      }
+    }
+    this.autoContinueDepth = 0;
+    if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
+    this.save();
+    return {
+      text: "I hit a snag and saved the completed work. I can pick up from the last checkpoint when the runner is available again.",
+      files,
+    };
+''', "automatically continue long tasks from durable checkpoints")
 replace_once("tests/run.js", '''if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");
 ''', '''if (!startSource.includes("qwen3-vl:4b-instruct") || startSource.includes("fallbackClient") || startSource.includes("remoteFallback")) throw new Error("Favour must stay on its independent local brain without Mills fallback");
 if (startSource.includes('client.describeImage = (...args) => localVisionClient.describeImage(...args)')) throw new Error("Mills must not share Favour's local vision endpoint");
@@ -1047,6 +1061,7 @@ if (startSource.includes('client.describeImage = (...args) => localVisionClient.
 replace_once("tests/run.js", '''if (!patchedAgent.includes("Successfully ") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
 ''', '''if (!patchedAgent.includes("Successfully ") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
 if (!patchedAgent.includes("pending_tool") || !patchedAgent.includes("last completed checkpoint") || !patchedAgent.includes("Recovery rule") || !patchedAgent.includes("retryableTools") || !patchedAgent.includes("MAX_REPAIRS = 4")) throw new Error("durable checkpoint and recovery policy missing");
+if (!patchedAgent.includes("autoContinueDepth") || !patchedAgent.includes('this.turn("continue", refFileIds)')) throw new Error("automatic checkpoint continuation missing");
 if (!fs.readFileSync(path.join(root, "prompts/system_prompt.txt"), "utf8").includes("long-task execution and recovery")) throw new Error("long-task execution policy missing");
 if (!fs.readFileSync(path.join(root, "src/state.js"), "utf8").includes("active_task")) throw new Error("durable active task state missing");
 ''', "assert durable recovery checkpoints")
