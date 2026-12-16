@@ -4,6 +4,7 @@
 // event loop is busy inside a synchronous browser or computer-control call.
 const id = String(process.argv[2] || "");
 const worker = String(process.argv[3] || "");
+const workerId = String(process.argv[4] || ("legacy:" + worker));
 const base = String(process.env.MCP_URL || "").replace(/\/+$/, "");
 const token = String(process.env.MCP_TOKEN || "");
 
@@ -24,7 +25,7 @@ async function beat() {
         authorization: "Bearer " + token,
         "content-type": "application/json"
       },
-      body: JSON.stringify({ id, worker }),
+      body: JSON.stringify({ id, worker, worker_id: workerId }),
       signal: AbortSignal.timeout(10000)
     });
     if (!response.ok) {
