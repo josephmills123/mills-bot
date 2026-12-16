@@ -1,4 +1,5 @@
 name: Retire stale Mills v3 runtime
+# Re-triggered after the isolated worker-identity cutover.
 
 on:
   push:
