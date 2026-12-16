@@ -96,6 +96,19 @@ jobs:
           node --check src/telegram.js
           npm test
           tar -czf "$RUNNER_TEMP/mills-patched-source.tar.gz" .
+          echo "=== PATCHED TELEGRAM QUEUE HELPERS ==="
+          grep -n -E "holdMidTurn\\(|drain\\(|pushSteer\\(|takeSteer\\(|incomingTelegram\\(" start.js | head -100 || true
+          for pattern in "holdMidTurn(" "drain(" "pushSteer(" "takeSteer("; do
+            line=$(grep -n -F "$pattern" start.js | grep -v "incomingTelegram" | tail -1 | cut -d: -f1 || true)
+            if [ -n "$line" ]; then
+              from=$((line > 35 ? line - 35 : 1))
+              to=$((line + 95))
+              echo "=== PATCHED HELPER $pattern lines $from-$to ==="
+              sed -n "${from},${to}p" start.js
+            fi
+          done
+          echo "=== PATCHED TELEGRAM MODEL AND RESPONSE SETTINGS ==="
+          grep -n -E "getAgentClient|FAVOUR_LOCAL|timeoutMs|maxTokens|historyLimit|typingTicker|_millsCollabId|_millsFanoutChild" start.js src/prompt.js src/client.js | head -160 || true
       - name: Smoke-test Outlook MCP transport
         working-directory: extracted/mills-bot-upgrade/mills-work
         shell: bash
