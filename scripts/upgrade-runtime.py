@@ -298,7 +298,7 @@ replace_once("src/mcp_queue.js", '''    let task = null;
       const heartbeatChild = spawn(process.execPath, [path.join(__dirname, "..", "scripts", "task-heartbeat.js"), task.id, worker, workerId], { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
       heartbeatChild.on("error", (error) => console.error("[mcp] independent heartbeat spawn failed:", error.message));
       if (heartbeatChild.stderr) heartbeatChild.stderr.on("data", (chunk) => console.error("[mcp] independent heartbeat:", String(chunk).trim()));
-      await this.request("/runner/heartbeat", { method: "POST", body: JSON.stringify({ id: task.id, worker }) })
+      await this.request("/runner/heartbeat", { method: "POST", body: JSON.stringify({ id: task.id, worker, worker_id: workerId }) })
         .catch((error) => console.error("[mcp] initial heartbeat failed:", error.message));
       let result;
       try {
@@ -328,7 +328,7 @@ replace_once("src/mcp_queue.js", '''    let task = null;
           while (isPaused() && continuationCount < 8) {
             const activeTask = agent.state && agent.state.active_task;
             if (activeTask) {
-              await this.request("/runner/checkpoint", { method: "POST", body: JSON.stringify({ id: task.id, worker, checkpoint: JSON.stringify(activeTask).slice(0, 30000) }) })
+              await this.request("/runner/checkpoint", { method: "POST", body: JSON.stringify({ id: task.id, worker, worker_id: workerId, checkpoint: JSON.stringify(activeTask).slice(0, 30000) }) })
                 .catch((error) => console.error("[mcp] pause checkpoint failed:", error.message));
             }
             result = await agent.turn("continue");
