@@ -47,8 +47,9 @@ replace_once("start.js", '''  async boot() {
           baseUrl: config.env("FAVOUR_LOCAL_BASE_URL", "http://127.0.0.1:11434/v1"),
           model: config.env("FAVOUR_LOCAL_MODEL", "qwen3-vl:4b-instruct"),
         });
-        client.timeoutMs = 45000;
-        client.maxTokens = 700;
+        client.timeoutMs = 90000;
+        client.maxTokens = 400;
+        client.temperature = 0.1;
         client.maxRetries = 1;
         client.maxAskRetries = 1;
         client.fallbackClient = remoteFallback;
@@ -477,6 +478,8 @@ toolcalls_path.write_text(toolcalls_source[:repair_start] + repair_replacement +
 
 
 # Reliability, visible progress, and Telegram update de-duplication.
+replace_once("src/client.js", """temperature: 0.6,""", """temperature: this.temperature ?? 0.6,""", "allow deterministic per-agent model temperature");
+
 replace_once("src/agent.js", """              const text = await vision.describeViaSession(this.client, full);
 """, """              const text = typeof this.client.describeImage === "function"
                 ? await this.client.describeImage(full, "Describe this screenshot accurately. Read visible text and identify buttons, fields, menus and their approximate positions.")
@@ -1543,6 +1546,8 @@ if (!queueSource.includes('spawn(process.execPath') || !queueSource.includes("ta
 if (!queueSource.includes("continuationCount < 8") || !queueSource.includes("task paused after")) throw new Error("long queue tasks must continue after a checkpoint pause");
 const repairSource = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
 if (!repairSource.includes("const maxRepairs = 1;")) throw new Error("each agent must get one tool-call repair before checkpointing");
+const temperatureSource = fs.readFileSync(path.join(root, "src/client.js"), "utf8");
+if (!temperatureSource.includes("temperature: this.temperature ?? 0.6") || !repairSource.includes("client.temperature = 0.1;") || !repairSource.includes("client.maxTokens = 400;")) throw new Error("local agent calls must use deterministic, bounded generation");
 if (!queueSource.includes('agent.state.active_task.status === "paused"') || !queueSource.includes("saved (?:the )?completed work and paused")) throw new Error("queue must resume every saved Agent pause instead of marking it completed");
 if (!queueSource.includes('typeof this.client === "function" ? this.client(agentName) : this.client') || !queueSource.includes("agent: agentName")) throw new Error("MCP task queue must preserve Mills/Favour identity and use the matching model client");
 if (!queueSource.includes('const agentName = String(task.agent || "mills")') || !queueSource.includes('mcp-${operator}:tg:${agentName}')) throw new Error("MCP tasks must use isolated Mills/Favour workspaces");
