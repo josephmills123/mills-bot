@@ -300,6 +300,20 @@ chunk_replace('''    } else if (called) {
 
 chunk = chunk.replace("      this.getClient(),\n      this.allowed\n", "      this.getAgentClient(botName),\n      this.allowed\n")
 chunk = chunk.replace("new Agent(this.getClient(), userId, {", "new Agent(this.getAgentClient(botName), userId, {")
+# Clear active-task state and typing heartbeat using the handler's actual finally block.
+finally_pos = chunk.rfind("finally {")
+if finally_pos < 0:
+    raise SystemExit("Telegram handler has no finally block for task cleanup")
+finally_body = finally_pos + len("finally {")
+cleanup = """
+      const typingTicker = this.telegramTypingTimers && this.telegramTypingTimers.get(userId);
+      if (typingTicker) clearInterval(typingTicker);
+      if (this.telegramTypingTimers) this.telegramTypingTimers.delete(userId);
+      if (this.activeTelegramTasks) this.activeTelegramTasks.delete(userId);
+"""
+if "this.activeTelegramTasks.delete(userId)" not in chunk:
+    chunk = chunk[:finally_body] + cleanup + chunk[finally_body:]
+
 source = source[:start] + chunk + source[end:]
 p.write_text(source)
 
@@ -1869,18 +1883,8 @@ replace_once("start.js", """        const agent = new Agent(this.getAgentClient(
         const agent = new Agent(this.getAgentClient(botName), userId, {
 """, "announce and track long Telegram tasks")
 
-replace_once("start.js", """        await telegram.sendText(chatId, \`I hit an execution error: \${err.message}\`);
-      } catch (deliveryError) {
-        log("could not deliver Telegram error reply:", deliveryError.message);
-      }
-    } finally {
-""", """        await telegram.sendText(chatId, \`I hit an execution error: \${err.message}\`);
-      } catch (deliveryError) {
-        log("could not deliver Telegram error reply:", deliveryError.message);
-      }
-    } finally {
-      if (this.activeTelegramTasks) this.activeTelegramTasks.delete(userId);
-""", "clear active task status after Telegram turn finishes")
+# clear active task status after Telegram turn finishes: handled by robust Telegram handler cleanup injection.
+
 
 replace_once("tests/run.js", """if (!telegramHandler.includes("typingTicker")) throw new Error("Telegram typing indicator refresh missing");
 """, """if (!telegramHandler.includes("typingTicker")) throw new Error("Telegram typing indicator refresh missing");
@@ -1926,14 +1930,8 @@ replace_once("start.js", """        await telegram.sendText(chatId, "🔄 " + (b
         const agent = new Agent(this.getAgentClient(botName), userId, {
 """, "refresh typing indicator during active task")
 
-replace_once("start.js", """    } finally {
-      if (this.activeTelegramTasks) this.activeTelegramTasks.delete(userId);
-""", """    } finally {
-      const typingTicker = this.telegramTypingTimers && this.telegramTypingTimers.get(userId);
-      if (typingTicker) clearInterval(typingTicker);
-      if (this.telegramTypingTimers) this.telegramTypingTimers.delete(userId);
-      if (this.activeTelegramTasks) this.activeTelegramTasks.delete(userId);
-""", "stop typing indicator and clear task state after turn")
+# stop typing indicator and clear task state after turn: handled by robust Telegram handler cleanup injection.
+
 
 replace_once("tests/run.js", """if (!telegramSource.includes("error.retryAfter") || !telegramSource.includes("splitTelegramText")) throw new Error("Telegram retry/splitting delivery is missing");
 """, """if (!telegramSource.includes("error.retryAfter") || !telegramSource.includes("splitTelegramText") || !telegramSource.includes("sendChatAction")) throw new Error("Telegram retry/splitting/typing delivery is missing");
