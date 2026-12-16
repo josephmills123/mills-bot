@@ -1,5 +1,5 @@
 name: Mills Auxiliary Agent Worker
-# Refresh after exact tool-call syntax was added to compact research prompts.
+# Relaunch after stale worker sessions were retired.
 
 on:
   push:
