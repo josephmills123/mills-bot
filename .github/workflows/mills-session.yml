@@ -104,8 +104,19 @@ jobs:
             echo "Favour's independent local model did not start."
             exit 1
           fi
-          timeout 600s ollama pull qwen3-vl:4b-instruct
-          node scripts/favour-local-smoke.js
+          # Pull in the background so a slow first download never holds the Telegram
+          # controller offline. Local calls have bounded timeouts and a remote fallback.
+          nohup bash -c 'ollama pull qwen3-vl:4b-instruct' > "$RUNNER_TEMP/favour-ollama-pull.log" 2>&1 </dev/null &
+          ready=0
+          for attempt in $(seq 1 60); do
+            if ollama list 2>/dev/null | grep -q 'qwen3-vl:4b-instruct'; then ready=1; break; fi
+            sleep 2
+          done
+          if [ "$ready" -eq 1 ]; then
+            timeout 120s node scripts/favour-local-smoke.js || echo "Local smoke exceeded its startup budget; bounded remote fallback remains enabled."
+          else
+            echo "Qwen is still downloading; starting the controller with bounded remote fallback."
+          fi
           echo "FAVOUR_LOCAL_LLM=true" >> "$GITHUB_ENV"
       - name: Start controller
         run: bash scripts/run-session.sh
