@@ -6,6 +6,7 @@ on:
       - "scripts/upgrade-runtime.py"
       - "scripts/favour-local-smoke.js"
       - "scripts/mills-model-smoke.js"
+      - "scripts/telegram-bot-smoke.js"
       - "mills-bot-upgrade.zip"
       - ".github/workflows/mills-favour-local-validation.yml"
   workflow_dispatch:
@@ -26,6 +27,8 @@ jobs:
       DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
       DEEPSEEK_BASE_URL: https://api.sandbase.ai/v1
       DEEPSEEK_MODEL: deepseek/deepseek-v4.1-flash:free
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      FAVOUR_TELEGRAM_BOT_TOKEN: ${{ secrets.FAVOUR_TELEGRAM_BOT_TOKEN }}
       OLLAMA_HOST: 127.0.0.1:11434
       OLLAMA_CONTEXT_LENGTH: "16384"
       OLLAMA_NUM_PARALLEL: "1"
@@ -76,3 +79,5 @@ jobs:
           node scripts/favour-local-smoke.js
       - name: Verify Mills remote API key and live completion
         run: node scripts/mills-model-smoke.js
+      - name: Authenticate both Telegram agent identities
+        run: node scripts/telegram-bot-smoke.js
