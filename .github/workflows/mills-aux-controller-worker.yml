@@ -1,5 +1,5 @@
 name: Mills Auxiliary Agent Worker
-# Refresh after the deterministic local model patch.
+# Refresh after the deterministic local model patch and regression-test fix.
 
 on:
   push:
