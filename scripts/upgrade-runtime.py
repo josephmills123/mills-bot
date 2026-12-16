@@ -1818,3 +1818,72 @@ const heartbeatSource = fs.readFileSync(path.join(root, "scripts/task-heartbeat.
 if (!heartbeatSource.includes("/runner/heartbeat") || !heartbeatSource.includes("MCP_TOKEN") || !heartbeatSource.includes("setTimeout(beat, 15000)")) throw new Error("independent task heartbeat script is incomplete");
 new (require("vm").Script)(heartbeatSource);
 ''', "test roofing research seed injection")
+
+
+# Telegram priority lanes: keep long jobs running while answering genuinely small questions.
+replace_once("start.js", """    this.seenTelegramUpdates = new Set();
+""", """    this.seenTelegramUpdates = new Set();
+    this.activeTelegramTasks = new Map();
+""", "track active Telegram background tasks")
+
+replace_once("start.js", """      this.holdMidTurn(userId, chatId, messageText, () => this.incomingTelegram({ ...message, _millsInternalRetry: true }));
+""", r'''      const runningTask = this.activeTelegramTasks && this.activeTelegramTasks.get(userId);
+      const incoming = String(messageText || "").trim();
+      const statusRequest = /^(?:status|progress|what are you doing|what are you working on|are you busy|task status|any update)\??$/i.test(incoming);
+      if (runningTask && statusRequest) {
+        const elapsed = Math.max(1, Math.round((Date.now() - runningTask.started_at) / 60000));
+        await telegram.sendText(chatId, "🟡 " + (runningTask.agent === "favour" ? "Favour" : "Mills") + " is still working on: " + runningTask.task + "\nRunning for about " + elapsed + " minute(s). Your current task is still active.");
+        return;
+      }
+      const heavyIntent = /(?:research|investigate|audit|analy[sz]e|compare|book|schedule|purchase|buy|sell|send|delete|update|edit|deploy|install|download|upload|scrape|crawl|monitor|build|create|generate|automate|all\\s+\\d+|\\b\\d+\\s+(?:companies|states|websites|contacts|files|locations)\\b)/i.test(incoming);
+      const quickIntent = incoming.length <= 220 && !heavyIntent && !/^(?:continue|resume|keep going|retry)$/i.test(incoming);
+      if (quickIntent) {
+        const quickUserId = userId + ":quick";
+        await telegram.sendText(chatId, "⚡ Quick question detected. I'll answer this separately while " + (runningTask && runningTask.agent === "favour" ? "Favour" : "Mills") + " continues the longer task.");
+        try {
+          const quickAgent = new Agent(this.getAgentClient(botName), quickUserId);
+          const quickResult = await quickAgent.turn(
+            "[QUICK INTERRUPTION — SEPARATE TASK]\n" +
+            "Answer only the user's new short request below. Do not continue, cancel, alter, or repeat the existing background task. Keep the answer concise. Do not perform external side effects such as sending messages, booking, purchasing, deleting, editing, or deploying. If the request is not safely answerable as a short response, say it will be queued for the main agent.\n" +
+            (runningTask ? "The other task continues independently: " + runningTask.task + "\n" : "") +
+            "New user request: " + incoming
+          );
+          const quickText = String(quickResult && quickResult.text || "").trim();
+          await telegram.sendText(chatId, quickText || "I couldn't finish that quick reply. Your longer task is still running.");
+        } catch (quickError) {
+          await telegram.sendText(chatId, "The quick reply hit an error: " + quickError.message + ". Your longer task is still running.");
+        }
+        return;
+      }
+      this.holdMidTurn(userId, chatId, messageText, () => this.incomingTelegram({ ...message, _millsInternalRetry: true }));
+      await telegram.sendText(chatId, "⏳ I'm still working on the current task. I've queued this new request and will start it when the active task reaches a safe stopping point. Send 'status' to check progress.");
+''', "answer quick Telegram interruptions without blocking the active task")
+
+replace_once("start.js", """        const agent = new Agent(this.getAgentClient(botName), userId, {
+""", """        this.activeTelegramTasks.set(userId, {
+          agent: botName,
+          task: String(messageText || "ongoing task").slice(0, 220),
+          started_at: Date.now()
+        });
+        await telegram.sendText(chatId, "🔄 " + (botName === "favour" ? "Favour" : "Mills") + " started: " + String(messageText || "your task").slice(0, 180) + ". I'll send progress as work completes.");
+        const agent = new Agent(this.getAgentClient(botName), userId, {
+""", "announce and track long Telegram tasks")
+
+replace_once("start.js", """        await telegram.sendText(chatId, \`I hit an execution error: \${err.message}\`);
+      } catch (deliveryError) {
+        log("could not deliver Telegram error reply:", deliveryError.message);
+      }
+    } finally {
+""", """        await telegram.sendText(chatId, \`I hit an execution error: \${err.message}\`);
+      } catch (deliveryError) {
+        log("could not deliver Telegram error reply:", deliveryError.message);
+      }
+    } finally {
+      if (this.activeTelegramTasks) this.activeTelegramTasks.delete(userId);
+""", "clear active task status after Telegram turn finishes")
+
+replace_once("tests/run.js", """if (!telegramHandler.includes("typingTicker")) throw new Error("Telegram typing indicator refresh missing");
+""", """if (!telegramHandler.includes("typingTicker")) throw new Error("Telegram typing indicator refresh missing");
+if (!telegramHandler.includes("activeTelegramTasks") || !telegramHandler.includes("QUICK INTERRUPTION") || !telegramHandler.includes("statusRequest")) throw new Error("Telegram quick lane and background task status missing");
+if (!telegramHandler.includes("queued this new request")) throw new Error("heavy Telegram requests must be queued behind active work");
+""", "test Telegram priority lanes and task status")
