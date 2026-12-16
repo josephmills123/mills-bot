@@ -398,7 +398,7 @@ replace_once("src/mcp_queue.js", '''    let task = null;
                 .catch((error) => console.error("[mcp] pause checkpoint failed:", error.message));
               result = await agent.turn("continue");
             } else {
-              const recoveryPrompt = resume + "\n\n[RECOVERY NUDGE] The previous attempt paused without an active step. Start now with exactly one browser search tool call for the first assigned state. Do not narrate before using the tool.";
+              const recoveryPrompt = resume + "\\n\\n[RECOVERY NUDGE] The previous attempt paused without an active step. Start now with exactly one browser search tool call for the first assigned state. Do not narrate before using the tool.";
               result = await agent.turn(recoveryPrompt);
             }
             finalText = String(result && result.text || "").trim();
