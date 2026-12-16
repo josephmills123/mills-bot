@@ -1636,3 +1636,44 @@ replace_once("tests/run.js", '''  const telegram = new Telegram({ token: "test-t
 
 replace_once("tests/run.js", '''const startSource = fs.readFileSync(path.join(root, "start.js"), "utf8");''', '''const startSource = fs.readFileSync(path.join(root, "start.js"), "utf8");
 if (!startSource.includes('this.mcpQueue.start((agentName) => this.getAgentClient(agentName))')) throw new Error("MCP queue must obtain the correct agent-specific model client");''', "test agent-aware controller queue model routing")
+
+
+# Persist the researched US roofing directory for both Telegram agents and queued agent tasks.
+replace_once("start.js", '''  async boot() {
+    this.auth = authModule.load();
+''', '''  async boot() {
+    this.auth = authModule.load();
+    const adminId = config.env("ADMIN_ID");
+    const roofingDirectorySource = path.join(config.ROOT, "data", "us-roofing-booking-platforms.json");
+    if (adminId && fs.existsSync(roofingDirectorySource)) {
+      const operatorSessions = [adminId, adminId + ":tg:mills", adminId + ":tg:favour", "mcp-" + adminId + ":tg:mills", "mcp-" + adminId + ":tg:favour"];
+      for (const sessionId of operatorSessions) {
+        const researchDir = path.join(config.userWorkspace(sessionId), "research");
+        fs.mkdirSync(researchDir, { recursive: true });
+        fs.copyFileSync(roofingDirectorySource, path.join(researchDir, "us-roofing-booking-platforms.json"));
+      }
+    }
+''', "seed roofing directory into admin and queued-agent workspaces")
+
+replace_once("start.js", '''    users.touch(userId, null, message.firstName || message.username);
+''', '''    users.touch(userId, null, message.firstName || message.username);
+    const roofingDirectorySource = path.join(config.ROOT, "data", "us-roofing-booking-platforms.json");
+    if (fs.existsSync(roofingDirectorySource)) {
+      const researchDir = path.join(config.userWorkspace(userId), "research");
+      fs.mkdirSync(researchDir, { recursive: true });
+      fs.copyFileSync(roofingDirectorySource, path.join(researchDir, "us-roofing-booking-platforms.json"));
+    }
+''', "seed roofing directory into Telegram user workspaces")
+
+replace_once("prompts/system_prompt.txt", '''## long-task execution and recovery
+''', '''## roofing research and verification
+
+For US residential roofing research, consult the operator research/us-roofing-booking-platforms.json seed directory when present. Treat nationwide coverage claims and directory listings as leads, not proof that a local crew serves a particular ZIP code. Verify state and city coverage from the contractor's own current pages. Distinguish direct appointment calendars from estimate forms and callback requests. Do not submit forms or invent homeowner details; report only public company contacts and clearly sourced business information.
+
+## long-task execution and recovery
+''', "guide verified roofing research")
+
+replace_once("tests/run.js", '''const startSource = fs.readFileSync(path.join(root, "start.js"), "utf8");
+''', '''const startSource = fs.readFileSync(path.join(root, "start.js"), "utf8");
+if (!startSource.includes("us-roofing-booking-platforms.json")) throw new Error("roofing research seed must be available to both agents");
+''', "test roofing research seed injection")
