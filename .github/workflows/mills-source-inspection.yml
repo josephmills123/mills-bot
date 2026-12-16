@@ -44,6 +44,28 @@ jobs:
             echo "=== $file ==="
             sed -n '1,240p' "$file"
           done < <(grep -Rl -E "class Client|class Auth" "$ROOT" --include='*.js' | head -5)
+      - name: Inspect Telegram intake, chat routing and pending-message queue
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="extracted/mills-bot-upgrade"
+          for file in "$ROOT/mills-work/start.js" "$ROOT/mills-work/src/telegram.js" "$ROOT/mills-work/src/agent.js" "$ROOT/mills-work/src/prompt.js"; do
+            [ -f "$file" ] || continue
+            echo "=== TELEGRAM RUNTIME: $file ==="
+            grep -n -E "incomingTelegram|holdMidTurn|seenTelegramUpdates|pending|queue|poll|offset|getUpdates|sendChatAction|typing|chatId|userId|setInterval|setTimeout|Promise\\.all" "$file" | head -180 || true
+          done
+          START="$ROOT/mills-work/start.js"
+          if [ -f "$START" ]; then
+            for pattern in "async incomingTelegram" "holdMidTurn" "async start" "startPolling" "getUpdates"; do
+              line=$(grep -n -F "$pattern" "$START" | head -1 | cut -d: -f1 || true)
+              if [ -n "$line" ]; then
+                from=$((line > 45 ? line - 45 : 1))
+                to=$((line + 140))
+                echo "=== CONTEXT $pattern lines $from-$to ==="
+                sed -n "${from},${to}p" "$START"
+              fi
+            done
+          fi
       - name: Upload extracted source for review
         uses: actions/upload-artifact@v4
         with:
