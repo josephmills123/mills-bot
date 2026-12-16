@@ -96,6 +96,16 @@ replace_once("start.js", '''  async boot() {
 
   async boot() {
 ''', "per-agent model clients")
+replace_once("start.js", '      const remoteFallback = new Client(this.auth);', '''      const remoteFallback = new Client(this.auth);
+      remoteFallback.timeoutMs = 60000;
+      remoteFallback.maxRetries = 1;
+      remoteFallback.maxAskRetries = 1;''', "bound Favour backup model retries")
+replace_once("start.js", '''        client = new Client(this.auth);
+        client.model = modelSwitch.current(this.auth.model);''', '''        client = new Client(this.auth);
+        client.timeoutMs = 60000;
+        client.maxRetries = 1;
+        client.maxAskRetries = 1;
+        client.model = modelSwitch.current(this.auth.model);''', "bound Mills model retries")
 
 replace_once("start.js", """  async boot() {
     this.auth = authModule.load();
@@ -445,7 +455,7 @@ replace_once("src/agent.js", """    let repairs = 0;
 replace_once("src/agent.js", """    let repairs = 0;
     let usedRemoteFallback = false;
 """, """    let repairs = 0;
-    const maxRepairs = /:tg:favour(?::chat:|$)/i.test(String(this.userId)) ? 1 : MAX_REPAIRS;
+    const maxRepairs = /:tg:favour(?::chat:|$)/i.test(String(this.userId)) ? 1 : 2;
     let usedRemoteFallback = false;
 """, "fall back quickly when Favour tool formatting fails")
 
