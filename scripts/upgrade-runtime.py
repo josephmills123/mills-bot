@@ -942,7 +942,11 @@ replace_once("start.js", '''        const remoteFallback = new Client(this.auth)
         });
         client.timeoutMs = 120000;
         client.fallbackClient = remoteFallback;
-''', '''        // Favour prefers its independent local Qwen brain, with bounded backup
+''', '''        const remoteFallback = new Client(this.auth);
+        remoteFallback.timeoutMs = 60000;
+        remoteFallback.maxRetries = 1;
+        remoteFallback.maxAskRetries = 1;
+        // Favour prefers its independent local Qwen brain, with bounded backup
         // recovery so a stalled CPU inference cannot leave Telegram typing forever.
         client = new Client({
           apiKey: config.env("FAVOUR_LOCAL_API_KEY", "ollama"),
