@@ -19,6 +19,8 @@ replace_once("src/config.js", '''  const ids = raw.split(/[,\s]+/).filter(Boolea
   if (telegramScope && ids.includes(telegramScope[1])) return true;
   // MCP jobs use an isolated session namespace but inherit the authenticated operator's rights.
 ''', "Telegram admin scope")
+replace_once("src/config.js", 'if (String(userId).startsWith("mcp:") && ids.includes(String(userId).slice(4))) return true;', '''const mcpScope = String(userId).match(/^mcp[:-](.+)$/);
+  if (mcpScope && ids.includes(mcpScope[1])) return true;''', "Windows-safe MCP admin scope")
 
 replace_once("start.js", '''    this.client = null;
     this.wa = null;
@@ -264,7 +266,7 @@ replace_once("src/mcp_queue.js", '''    let task = null;
       task = next.task;
       if (!task) return;
       const operator = config.env("ADMIN_ID") || "operator";
-      const userId = `mcp:${operator}`;
+      const userId = `mcp-${operator}`;
       const agent = new Agent(this.client, userId);
       const result = await agent.turn(task.task);
       await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, result: result.text || "Task finished." }) });
