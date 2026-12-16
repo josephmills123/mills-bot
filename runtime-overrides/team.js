@@ -5,7 +5,7 @@ const path = require("path");
 const config = require("./config");
 
 function identity(userId) {
-  return String(userId || "").replace(/:tg:(?:mills|favour)$/i, "");
+  return String(userId || "").replace(/:tg:(?:mills|favour)(?::chat:.*)?$/i, "");
 }
 function safeId(value) {
   const id = String(value || "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 100);
@@ -20,7 +20,7 @@ function localLocation(userId, collabId) {
   return dir;
 }
 function self(userId) {
-  return /:tg:favour$/i.test(String(userId)) ? "favour" : "mills";
+  return /:tg:favour(?::chat:.*)?$/i.test(String(userId)) ? "favour" : "mills";
 }
 function setting(name) {
   return process.env[name] || (typeof config.env === "function" ? config.env(name, "") : "");

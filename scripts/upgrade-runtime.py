@@ -15,7 +15,7 @@ replace_once("src/config.js", '''  const ids = raw.split(/[,\s]+/).filter(Boolea
 ''', '''  const ids = raw.split(/[,\s]+/).filter(Boolean);
   if (ids.includes(String(userId))) return true;
   // Telegram agents have isolated state namespaces while retaining the same operator identity.
-  const telegramScope = String(userId).match(/^(.*):tg:(?:mills|favour)$/);
+  const telegramScope = String(userId).match(/^(.*):tg:(?:mills|favour)(?::chat:.*)?$/);
   if (telegramScope && ids.includes(telegramScope[1])) return true;
   // MCP jobs use an isolated session namespace but inherit the authenticated operator's rights.
 ''', "Telegram admin scope")
@@ -134,9 +134,10 @@ chunk_replace('''    const userId = String(message.userId);
     let messageText = String(message.text || "").trim();
 ''', '''    const botName = String(message.botName || "mills").toLowerCase();
     const telegramUserId = String(message.userId);
-    // Separate memory, transcript, workspace, lock and client per Telegram agent.
-    const userId = telegramUserId + ":tg:" + botName;
     const chatId = message.chatId;
+    // Isolate each chat's transcript, lock, steer queue and pending replies.
+    // A group turn must never consume a private DM and answer it in the group.
+    const userId = telegramUserId + ":tg:" + botName + ":chat:" + String(chatId);
     const telegram = message.telegramClient || this.telegram;
     let messageText = String(message.text || "").trim();
 ''', "Telegram state namespace")
@@ -1253,30 +1254,14 @@ replace_once("src/client.js", '''      max_tokens: 8000,
 ''', "allow per-model output token limits")
 replace_once("start.js", '''        client.timeoutMs = 180000;
 ''', '''        client.timeoutMs = 180000;
-        client.maxTokens = 1800;
+        client.maxTokens = 900;
 ''', "limit slow local model output length")
 replace_once("src/prompt.js", '''  for (const turn of (state.history || []).slice(-16)) {
-''', '''  const historyLimit = /:tg:favour$/i.test(String(userId || "")) ? 8 : 16;
+''', '''  const historyLimit = /:tg:favour(?::chat:|$)/i.test(String(userId || "")) ? 8 : 16;
   for (const turn of (state.history || []).slice(-historyLimit)) {
 ''', "keep Favour context compact for CPU inference")
 
-replace_once("start.js", '''      await telegram.typing(chatId);
-      const typingTicker = setInterval(() => {
-        telegram.typing(chatId).catch(() => {});
-      }, 4000);
-      if (typingTicker.unref) typingTicker.unref();
-
-      let result;
-      try {
-''', '''      let result;
-''', "remove misleading long-running typing indicator")
-replace_once("start.js", '''      } finally {
-        clearInterval(typingTicker);
-      }
-
-      const finalText = String(result && result.text || "").trim();
-''', '''      const finalText = String(result && result.text || "").trim();
-''', "remove typing timer cleanup")
+# Keep the base Telegram typing indicator alive while each model turn runs.
 
 replace_once("prompts/system_prompt.txt", '''## long-task execution and recovery
 ''', '''## team collaboration
@@ -1339,6 +1324,12 @@ replace_once("start.js", '''      const botMention = message.botUsername && mess
 replace_once("tests/run.js", '''if (!patchedStart.includes("_millsCollabId")) throw new Error("Both shared collaboration context missing");
 ''', '''if (!patchedStart.includes("_millsCollabId")) throw new Error("Both shared collaboration context missing");
 if (!patchedStart.includes("botWasMentioned")) throw new Error("group bot mention normalization missing");
+const telegramStart = patchedStart.indexOf("async incomingTelegram(message)");
+const telegramEnd = patchedStart.indexOf("\\n  // Download Telegram media", telegramStart);
+const telegramHandler = patchedStart.slice(telegramStart, telegramEnd > telegramStart ? telegramEnd : undefined);
+if (!telegramHandler.includes('telegramUserId + ":tg:" + botName + ":chat:" + String(chatId)')) throw new Error("Telegram chats must have independent session and queue keys");
+if (!telegramHandler.includes("typingTicker")) throw new Error("Telegram typing indicator refresh missing");
+if (!fs.readFileSync(path.join(root, "src/config.js"), "utf8").includes("(?::chat:.*)?$")) throw new Error("chat-scoped Telegram admin access missing");
 ''', "test addressed group Both routing")
 
 
