@@ -972,13 +972,7 @@ replace_once("start.js", '''        const localAsk = client.ask.bind(client);
         };
         client.powHeader = (...args) => remoteFallback.powHeader(...args);
 ''', "", "remove all remote fallback calls from Favour")
-replace_once("start.js", '''        if (key === "mills" && config.env("FAVOUR_LOCAL_LLM", "true").toLowerCase() !== "false") {
-          const localVisionClient = this.getAgentClient("favour");
-          if (typeof localVisionClient.describeImage === "function") {
-            client.describeImage = (...args) => localVisionClient.describeImage(...args);
-          }
-        }
-''', "", "isolate Mills vision from Favour local endpoint")
+# Mills shares the local Qwen client only as a bounded fallback; the system prompt identity is preserved.
 replace_once("start.js", '''    const adminId = config.env("ADMIN_ID");
     const bookingSource = path.join(config.ROOT, "data", "us-catering-booking-platforms.json");
     if (adminId && fs.existsSync(bookingSource)) {
@@ -1170,7 +1164,7 @@ replace_once("tests/run.js", '''if (!startSource.includes("qwen3-vl:4b-instruct"
 ''', '''if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient") || !startSource.includes("remoteFallback") || !startSource.includes("maxAskRetries = 1")) throw new Error("Favour needs its local brain plus bounded backup recovery");
 if (!startSource.includes("screen shot") || !startSource.includes('require("./src/tools").run(userId')) throw new Error("Android screenshot requests must have a deterministic controller fast path");
 if (!startSource.includes("client.fallbackClient = localVisionClient") || !startSource.includes("Preserve the identity and instructions already present")) throw new Error("Mills must have an independent local tool-call fallback");
-if (startSource.includes('client.describeImage = (...args) => localVisionClient.describeImage(...args)')) throw new Error("Mills must not share Favour's local vision endpoint");
+if (!startSource.includes('client.describeImage = (...args) => localVisionClient.describeImage(...args)')) throw new Error("Mills local fallback must also retain image understanding");
 ''', "assert separate brain endpoints")
 replace_once("tests/run.js", '''if (!patchedAgent.includes("Successfully ") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
 ''', '''if (!patchedAgent.includes("Successfully ") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
