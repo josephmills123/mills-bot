@@ -17,7 +17,9 @@ permissions:
 
 concurrency:
   group: mills-bot-controller
-  cancel-in-progress: true
+  # Keep the long-lived controller and device workers alive across ordinary pushes.
+  # New deployments wait their turn instead of killing an active 345-minute session.
+  cancel-in-progress: false
 
 env:
   DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
