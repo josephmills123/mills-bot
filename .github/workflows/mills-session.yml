@@ -7,7 +7,6 @@ on:
       - "scripts/upgrade-runtime.py"
       - "mills-bot-upgrade.zip"
       - "runtime-overrides/**"
-      - ".github/workflows/mills-session.yml"
   workflow_dispatch:
 
 permissions:
@@ -15,7 +14,7 @@ permissions:
 
 concurrency:
   group: mills-bot-controller
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
