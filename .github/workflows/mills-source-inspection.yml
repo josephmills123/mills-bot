@@ -83,6 +83,7 @@ jobs:
           cp patches/mills-runtime.patch.gz.b64 "$APP_DIR/patches/mills-runtime.patch.gz.b64"
           cp .github/workflows/mills-session.yml "$APP_DIR/.github/workflows/mills-session.yml"
           cp scripts/upgrade-runtime.py "$APP_DIR/scripts/upgrade-runtime.py"
+          cp scripts/task-heartbeat.js "$APP_DIR/scripts/task-heartbeat.js"
           cp runtime-overrides/ms365_mcp.js "$APP_DIR/src/ms365_mcp.js"
           cp runtime-overrides/device_tools.js "$APP_DIR/src/device_tools.js"
           cp runtime-overrides/team.js "$APP_DIR/src/team.js"
