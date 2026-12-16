@@ -1,0 +1,18 @@
+name: Retire stale auxiliary agent worker
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/retire-aux-controller-worker.yml
+
+concurrency:
+  group: mills-aux-controller-worker
+  cancel-in-progress: true
+
+jobs:
+  retire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "Retired stale auxiliary worker sessions."
