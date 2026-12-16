@@ -658,11 +658,17 @@ replace_once("start.js", """        const agent = new Agent(this.getAgentClient(
             /\\b(?:screenshot|screen shot|screen capture)\\b/i.test(messageText) &&
             /\\b(?:android|emulator|phone)\\b/i.test(messageText) &&
             /\\b(?:send|take|get|show|capture|share)\\b/i.test(messageText)) {
+          await telegram.sendText(chatId, "Got it — I'm capturing the Android emulator screen now.");
           const result = await require("./src/tools").run(userId, {
             name: "device",
             arguments: { target: "android", action: "screenshot" }
           });
-          await telegram.sendText(chatId, String(result || "Screenshot task completed."));
+          const message = String(result || "Screenshot task submitted.");
+          if (/^(error:|Device worker is still processing)/i.test(message)) {
+            await telegram.sendText(chatId, message);
+          } else {
+            await telegram.sendText(chatId, "Screenshot sent.");
+          }
           return;
         }
         const agent = new Agent(this.getAgentClient(botName), userId, {
