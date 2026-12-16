@@ -17,6 +17,25 @@ def replace_once(path, old, new, label):
 # Queue workers use a focused tool manual to reduce local-model prefill time.
 research_manual = """## Research worker tools
 
+## Calling tools
+To call a tool, output exactly one fenced block and nothing else. Use this exact syntax:
+
+```tool_call
+{"name":"TOOL_NAME","arguments":{...}}
+```
+
+Never use XML/DSML tags or bare JSON. Example browser search:
+
+```tool_call
+{"name":"browser","arguments":{"action":"goto","url":"https://www.google.com/search?q=residential+roofing+online+estimate+Connecticut"}}
+```
+
+Example team message:
+
+```tool_call
+{"name":"team","arguments":{"action":"send","collab_id":"COLLAB_ID","to":"mills","message":"I am researching my assigned states and will share verified results shortly."}}
+```
+
 ### browser
 Use the browser tool for real web navigation.
 - Search with action=goto and a Google or Bing search URL.
@@ -1618,7 +1637,7 @@ if (!queueSource.includes("continuationCount < 8") || !queueSource.includes("tas
 if (!queueSource.includes("history_tail") || !queueSource.includes("[RECOVERY NUDGE]") || !queueSource.includes("no unfinished task to resume")) throw new Error("queue must persist model output and restart tasks that pause without an active step");
 const mcpPromptSource = fs.readFileSync(path.join(root, "src/prompt.js"), "utf8");
 const compactManualSource = fs.readFileSync(path.join(root, "prompts/tool_manual_research.txt"), "utf8");
-if (!mcpPromptSource.includes("RESEARCH_TOOL_FILE") || !mcpPromptSource.includes("toolManual(userId)") || !compactManualSource.includes("### browser") || !compactManualSource.includes("### team")) throw new Error("MCP workers must use a compact research tool manual");
+if (!mcpPromptSource.includes("RESEARCH_TOOL_FILE") || !mcpPromptSource.includes("toolManual(userId)") || !compactManualSource.includes("### browser") || !compactManualSource.includes("### team") || !compactManualSource.includes("```tool_call") || !compactManualSource.includes('"name":"browser"')) throw new Error("MCP workers must use a compact research tool manual");
 const repairSource = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
 if (!repairSource.includes("const maxRepairs = 1;")) throw new Error("each agent must get one tool-call repair before checkpointing");
 const temperatureSource = fs.readFileSync(path.join(root, "src/client.js"), "utf8");
