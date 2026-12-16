@@ -283,18 +283,19 @@ replace_once("src/mcp_queue.js", '''    let task = null;
       console.error("[mcp] queue error:", error.message);
     } finally { this.busy = false; }''', '''    let task = null;
     const worker = config.env("MILLS_WORKER_TYPE", "general").toLowerCase();
+    const workerId = config.env("MILLS_WORKER_ID") || [worker, config.env("GITHUB_RUN_ID", "local"), config.env("GITHUB_RUN_ATTEMPT", "1"), config.env("GITHUB_JOB", "job"), process.pid].join(":");
     try {
-      const next = await this.request("/runner/next?worker=" + encodeURIComponent(worker));
+      const next = await this.request("/runner/next?worker=" + encodeURIComponent(worker) + "&worker_id=" + encodeURIComponent(workerId));
       task = next.task;
       if (!task) return;
       const operator = config.env("ADMIN_ID") || "operator";
       const agentName = String(task.agent || "mills").toLowerCase() === "favour" ? "favour" : "mills";
       const userId = `mcp-${operator}:tg:${agentName}`;
       const heartbeat = setInterval(() => {
-        this.request("/runner/heartbeat", { method: "POST", body: JSON.stringify({ id: task.id, worker }) })
+        this.request("/runner/heartbeat", { method: "POST", body: JSON.stringify({ id: task.id, worker, worker_id: workerId }) })
           .catch((error) => console.error("[mcp] heartbeat failed:", error.message));
       }, 15000);
-      const heartbeatChild = spawn(process.execPath, [path.join(__dirname, "..", "scripts", "task-heartbeat.js"), task.id, worker], { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
+      const heartbeatChild = spawn(process.execPath, [path.join(__dirname, "..", "scripts", "task-heartbeat.js"), task.id, worker, workerId], { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
       heartbeatChild.on("error", (error) => console.error("[mcp] independent heartbeat spawn failed:", error.message));
       if (heartbeatChild.stderr) heartbeatChild.stderr.on("data", (chunk) => console.error("[mcp] independent heartbeat:", String(chunk).trim()));
       await this.request("/runner/heartbeat", { method: "POST", body: JSON.stringify({ id: task.id, worker }) })
@@ -311,7 +312,7 @@ replace_once("src/mcp_queue.js", '''    let task = null;
           const agentClient = typeof this.client === "function" ? this.client(agentName) : this.client;
           const agent = new Agent(agentClient, userId, {
             progress: async (checkpoint) => {
-              await this.request("/runner/checkpoint", { method: "POST", body: JSON.stringify({ id: task.id, worker, checkpoint: String(checkpoint || "").slice(0, 30000) }) })
+              await this.request("/runner/checkpoint", { method: "POST", body: JSON.stringify({ id: task.id, worker, worker_id: workerId, checkpoint: String(checkpoint || "").slice(0, 30000) }) })
                 .catch((error) => console.error("[mcp] checkpoint save failed:", error.message));
             }
           });
@@ -345,10 +346,10 @@ replace_once("src/mcp_queue.js", '''    let task = null;
       }
       const finalText = String(result && result.text || "").trim();
       const failed = /^(request failed|auth failed|error:|no active task)/i.test(finalText);
-      await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, agent: agentName, worker, result: failed ? "" : (finalText || "Task finished."), error: failed ? finalText : "" }) });
+      await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, agent: agentName, worker, worker_id: workerId, result: failed ? "" : (finalText || "Task finished."), error: failed ? finalText : "" }) });
     } catch (error) {
       if (task?.id) {
-        try { await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, agent: agentName, worker, error: error.message }) }); } catch {}
+        try { await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, agent: agentName, worker, worker_id: workerId, error: error.message }) }); } catch {}
       }
       console.error("[mcp] queue error:", error.message);
     } finally { this.busy = false; }''', "route deterministic device tasks to the correct live runner and keep task leases alive")
@@ -446,7 +447,7 @@ const startSource = fs.readFileSync(path.join(root, "start.js"), "utf8");
 if (!toolsModule.HANDLERS.ms365) throw new Error("Outlook MCP handler missing");
 if (!parserSource.includes('"ms365"')) throw new Error("Outlook MCP tool parser missing");
 if (queueSource.includes("this.timer.unref")) throw new Error("MCP worker queue must keep the worker process alive");
-if (!queueSource.includes("DEVICE_TASK_JSON:") || !queueSource.includes("MILLS_WORKER_TYPE") || !queueSource.includes("/runner/next?worker=")) throw new Error("device jobs must be deterministic and assigned to the correct worker");
+if (!queueSource.includes("DEVICE_TASK_JSON:") || !queueSource.includes("MILLS_WORKER_TYPE") || !queueSource.includes("/runner/next?worker=") || !queueSource.includes("worker_id") || !queueSource.includes("workerId")) throw new Error("device jobs must be assigned to a unique runner instance");
 const deviceSource = fs.readFileSync(path.join(root, "src/device_tools.js"), "utf8");
 if (!deviceSource.includes("sendPhoto") || !deviceSource.includes("assigned_worker")) throw new Error("device screenshot delivery or worker routing is missing");
 if (!queueSource.includes("mcp-${operator}") || queueSource.includes("mcp:${operator}")) throw new Error("MCP worker identity must be safe for Windows paths");
