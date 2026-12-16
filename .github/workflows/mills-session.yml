@@ -39,6 +39,7 @@ jobs:
     timeout-minutes: 345
     env:
       MILLS_ROLE: controller
+      MILLS_WORKER_TYPE: controller
       FAVOUR_LOCAL_LLM: "true"
       FAVOUR_LOCAL_MODEL: qwen3-vl:4b-instruct
       FAVOUR_LOCAL_BASE_URL: http://127.0.0.1:11434/v1
@@ -67,7 +68,6 @@ jobs:
           mkdir -p src
           cp runtime-overrides/ms365_mcp.js src/ms365_mcp.js
           cp runtime-overrides/device_tools.js src/device_tools.js
-          cp runtime-overrides/team.js src/team.js
           cp runtime-overrides/team.js src/team.js
           cp scripts/upgrade-runtime.py "$GITHUB_WORKSPACE/upgrade-runtime.py"
           python upgrade-runtime.py "$GITHUB_WORKSPACE"
