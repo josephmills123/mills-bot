@@ -544,6 +544,8 @@ if (!startSource.includes("Promise.allSettled(targets.map")) throw new Error("Bo
 if (!startSource.includes('telegramUserId + ":tg:" + botName')) throw new Error("Telegram agent state is not isolated");
 if (!startSource.includes("getAgentClient(botName)")) throw new Error("Telegram model clients are not isolated");
 if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");
+const agentSource = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
+if (!agentSource.includes("daily limit|quota exceeded|insufficient quota|rate.?limit") || !agentSource.includes("providerUnavailable") || !agentSource.includes("Switching to ")) throw new Error("daily quota and HTTP 429 errors must trigger the backup model");
 if (!startSource.includes("describeImage") || !fs.readFileSync(path.join(root, "src/agent.js"), "utf8").includes("this.client.describeImage")) throw new Error("Local vision path for app screenshots is missing");
 
 if (!startSource.includes("us-catering-booking-platforms.json")) throw new Error("Catering research directory is not seeded into the operator workspace");
@@ -1186,12 +1188,14 @@ replace_once("src/agent.js", '''      const result = await this.client.ask(
 
       const reply = result.text || "";
 ''', "retry temporary model transport failures")
-replace_once("src/agent.js", '''      if (reply.startsWith("auth failed") || reply.startsWith("request failed")) {
-        if (!this.state.session_id) {
-''', '''      if (reply.startsWith("auth failed") || reply.startsWith("request failed")) {
+replace_once("src/agent.js", '''      const providerUnavailable = /^(?:auth failed|request failed)/i.test(reply) ||
+        /(?:daily limit|quota exceeded|insufficient quota|rate.?limit|too many requests|http\\s*429|billing hard limit)/i.test(reply);
+      if (providerUnavailable) {
         if (!usedRemoteFallback && this.client && this.client.fallbackClient) {
           usedRemoteFallback = true;
-          this.state.history.push({ role: "assistant", content: "[Favour's local brain timed out or was unavailable. Retrying this turn with the backup model; no tool action was executed.]" });
+          const failedBrain = this.client.brainName || this.client.model || "primary model";
+          const backupBrain = this.client.fallbackClient.brainName || this.client.fallbackClient.model || "backup model";
+          this.state.history.push({ role: "assistant", content: "[Provider " + failedBrain + " is unavailable or quota-limited. Switching to " + backupBrain + ". No tool action was executed in the failed model attempt.]" });
           this.client = this.client.fallbackClient;
           replay = true;
           sendSystem = true;
@@ -1200,7 +1204,7 @@ replace_once("src/agent.js", '''      if (reply.startsWith("auth failed") || rep
           continue;
         }
         if (!this.state.session_id) {
-''', "fallback after local brain transport failure")
+''', "fallback after provider quota, rate-limit or transport failure")
 
 replace_once("src/client.js", '''    for (let attempt = 1; attempt <= 3; attempt += 1) {
 ''', '''    const retries = Number(this.maxRetries || 3);
