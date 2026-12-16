@@ -32,7 +32,7 @@ jobs:
       MILLS_WORKER_TYPE: controller
       MILLS_WORKER_ID: aux-controller-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
       FAVOUR_LOCAL_LLM: "true"
-      FAVOUR_LOCAL_MODEL: qwen3-vl:4b-instruct
+      FAVOUR_LOCAL_MODEL: qwen3-vl:2b
       FAVOUR_LOCAL_BASE_URL: http://127.0.0.1:11434/v1
       FAVOUR_LOCAL_API_KEY: ollama
       OLLAMA_HOST: 127.0.0.1:11434
@@ -74,7 +74,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.ollama/models
-          key: ollama-qwen3-vl-4b-instruct-v1
+          key: ollama-qwen3-vl-2b-v1
       - name: Start local Qwen fallback
         shell: bash
         run: |
@@ -87,6 +87,8 @@ jobs:
             sleep 2
           done
           curl -fsS --max-time 2 http://127.0.0.1:11434/api/tags >/dev/null
-          ollama pull qwen3-vl:4b-instruct
+          ollama pull qwen3-vl:2b
+          node scripts/favour-local-smoke.js
+          node scripts/mills-model-smoke.js
       - name: Start queue-only agent worker
         run: bash scripts/run-session.sh
