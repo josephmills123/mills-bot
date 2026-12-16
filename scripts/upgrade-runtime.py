@@ -365,9 +365,20 @@ replace_once("src/mcp_queue.js", '''    let task = null;
           result = { text: String(output || "") };
         } else {
           const agentClient = typeof this.client === "function" ? this.client(agentName) : this.client;
-          const agent = new Agent(agentClient, userId, {
+          let agent;
+          agent = new Agent(agentClient, userId, {
             progress: async (checkpoint) => {
-              await this.request("/runner/checkpoint", { method: "POST", body: JSON.stringify({ id: task.id, worker, worker_id: workerId, checkpoint: String(checkpoint || "").slice(0, 30000) }) })
+              const historyTail = agent && agent.state && Array.isArray(agent.state.history)
+                ? agent.state.history.slice(-4).map((entry) => ({ role: entry.role, content: String(entry.content || "").slice(0, 1200) }))
+                : [];
+              const snapshot = {
+                prompt: task.task,
+                status: agent && agent.state && agent.state.active_task ? agent.state.active_task.status : "running",
+                updated_at: Date.now(),
+                checkpoint: String(checkpoint || "").slice(0, 6000),
+                history_tail: historyTail
+              };
+              await this.request("/runner/checkpoint", { method: "POST", body: JSON.stringify({ id: task.id, worker, worker_id: workerId, checkpoint: JSON.stringify(snapshot).slice(0, 30000) }) })
                 .catch((error) => console.error("[mcp] checkpoint save failed:", error.message));
             }
           });
@@ -379,17 +390,19 @@ replace_once("src/mcp_queue.js", '''    let task = null;
           let continuationCount = 0;
           // Agent checkpoint state is authoritative; models use several pause phrasings.
           const isPaused = () => Boolean(agent.state && agent.state.active_task && agent.state.active_task.status === "paused") ||
-            /connection paused before the next step|send continue.*resume from the checkpoint|saved (?:the )?completed work and paused|paused before the next action|send continue and i'll inspect the checkpoint/i.test(finalText);
+            /connection paused before the next step|send continue.*resume from the checkpoint|saved (?:the )?completed work and paused|paused before the next action|send continue and i'll inspect the checkpoint|no unfinished task to resume/i.test(finalText);
           while (isPaused() && continuationCount < 8) {
             const activeTask = agent.state && agent.state.active_task;
             if (activeTask) {
-              await this.request("/runner/checkpoint", { method: "POST", body: JSON.stringify({ id: task.id, worker, worker_id: workerId, checkpoint: JSON.stringify(activeTask).slice(0, 30000) }) })
+              await this.request("/runner/checkpoint", { method: "POST", body: JSON.stringify({ id: task.id, worker, worker_id: workerId, checkpoint: JSON.stringify({ prompt: task.task, status: activeTask.status, updated_at: Date.now(), active_task: activeTask, history_tail: (agent.state.history || []).slice(-4).map((entry) => ({ role: entry.role, content: String(entry.content || "").slice(0, 1200) })) }).slice(0, 30000) }) })
                 .catch((error) => console.error("[mcp] pause checkpoint failed:", error.message));
+              result = await agent.turn("continue");
+            } else {
+              const recoveryPrompt = resume + "\n\n[RECOVERY NUDGE] The previous attempt paused without an active step. Start now with exactly one browser search tool call for the first assigned state. Do not narrate before using the tool.";
+              result = await agent.turn(recoveryPrompt);
             }
-            result = await agent.turn("continue");
             finalText = String(result && result.text || "").trim();
             continuationCount += 1;
-            if (/no active task|nothing to continue/i.test(finalText)) break;
           }
           if (isPaused()) {
             result = { text: "error: task paused after " + continuationCount + " continuation batches; checkpoint retained. " + finalText };
@@ -400,7 +413,7 @@ replace_once("src/mcp_queue.js", '''    let task = null;
         if (heartbeatChild && !heartbeatChild.killed) heartbeatChild.kill();
       }
       const finalText = String(result && result.text || "").trim();
-      const failed = /^(request failed|auth failed|error:|no active task)/i.test(finalText);
+      const failed = /^(request failed|auth failed|error:|no active task|no unfinished task to resume)/i.test(finalText);
       await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, agent: agentName, worker, worker_id: workerId, result: failed ? "" : (finalText || "Task finished."), error: failed ? finalText : "" }) });
     } catch (error) {
       if (task?.id) {
@@ -1602,6 +1615,10 @@ if (!queueSource.includes("/runner/heartbeat") || !queueSource.includes("/runner
 if (queueSource.includes("heartbeat.unref") || !queueSource.includes("}, 15000)")) throw new Error("long-task heartbeats must remain active and renew every 15 seconds");
 if (!queueSource.includes('spawn(process.execPath') || !queueSource.includes("task-heartbeat.js")) throw new Error("long-task lease heartbeat must run independently of the agent event loop");
 if (!queueSource.includes("continuationCount < 8") || !queueSource.includes("task paused after")) throw new Error("long queue tasks must continue after a checkpoint pause");
+if (!queueSource.includes("history_tail") || !queueSource.includes("[RECOVERY NUDGE]") || !queueSource.includes("no unfinished task to resume")) throw new Error("queue must persist model output and restart tasks that pause without an active step");
+const mcpPromptSource = fs.readFileSync(path.join(root, "src/prompt.js"), "utf8");
+const compactManualSource = fs.readFileSync(path.join(root, "prompts/tool_manual_research.txt"), "utf8");
+if (!mcpPromptSource.includes("RESEARCH_TOOL_FILE") || !mcpPromptSource.includes("toolManual(userId)") || !compactManualSource.includes("### browser") || !compactManualSource.includes("### team")) throw new Error("MCP workers must use a compact research tool manual");
 const repairSource = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
 if (!repairSource.includes("const maxRepairs = 1;")) throw new Error("each agent must get one tool-call repair before checkpointing");
 const temperatureSource = fs.readFileSync(path.join(root, "src/client.js"), "utf8");
