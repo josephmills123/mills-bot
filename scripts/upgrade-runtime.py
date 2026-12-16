@@ -1071,10 +1071,7 @@ replace_once("src/client.js", '''    for (let attempt = 1; attempt <= 3; attempt
 ''', "allow bounded model transport retries")
 
 
-replace_once("src/client.js", '''    for (let attempt = 1; attempt <= 3; attempt += 1) {
-''', '''    const retries = Number(this.maxRetries || 3);
-    for (let attempt = 1; attempt <= retries; attempt += 1) {
-''', "allow bounded model transport retries")
+
 
 
 replace_once("src/agent.js", '''        this.save();
