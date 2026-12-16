@@ -1,10 +1,11 @@
-name: Mills Favour Local Brain Validation # recheck the refreshed archive
+name: Mills + Favour Model Validation
 
 on:
   push:
     paths:
       - "scripts/upgrade-runtime.py"
       - "scripts/favour-local-smoke.js"
+      - "scripts/mills-model-smoke.js"
       - "mills-bot-upgrade.zip"
       - ".github/workflows/mills-favour-local-validation.yml"
   workflow_dispatch:
@@ -22,6 +23,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      DEEPSEEK_BASE_URL: https://api.sandbase.ai/v1
+      DEEPSEEK_MODEL: deepseek/deepseek-v4.1-flash:free
       OLLAMA_HOST: 127.0.0.1:11434
       OLLAMA_CONTEXT_LENGTH: "16384"
       OLLAMA_NUM_PARALLEL: "1"
@@ -70,3 +74,5 @@ jobs:
           if [ "$ready" -ne 1 ]; then cat "$RUNNER_TEMP/favour-ollama.log" || true; exit 1; fi
           timeout 600s ollama pull qwen3-vl:4b-instruct
           node scripts/favour-local-smoke.js
+      - name: Verify Mills remote API key and live completion
+        run: node scripts/mills-model-smoke.js
