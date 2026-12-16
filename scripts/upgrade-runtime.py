@@ -246,8 +246,13 @@ replace_once("src/mcp_queue.js", """    if (this.timer.unref) this.timer.unref()
 replace_once("src/mcp_queue.js", 'const { Agent } = require("./agent");', '''const { Agent } = require("./agent");
 const tools = require("./tools");''', "load direct tool runner for device jobs")
 replace_once("src/mcp_queue.js", 'get enabled() { return Boolean(config.env("MCP_URL") && config.env("MCP_TOKEN")); }', '''get enabled() { return config.env("MILLS_ROLE", "controller").toLowerCase() === "worker" && Boolean(config.env("MCP_URL") && config.env("MCP_TOKEN")); }''', "only device workers poll the shared queue")
-replace_once("src/mcp_queue.js", '      const next = await this.request("/runner/next");', '''      const worker = config.env("MILLS_WORKER_TYPE", "general").toLowerCase();
-      const next = await this.request("/runner/next?worker=" + encodeURIComponent(worker));''', "claim only tasks assigned to this worker")
+replace_once("src/mcp_queue.js", '''    let task = null;
+    try {
+''', '''    let task = null;
+    const worker = config.env("MILLS_WORKER_TYPE", "general").toLowerCase();
+    try {
+''', "keep worker identity available to the error handler")
+replace_once("src/mcp_queue.js", '      const next = await this.request("/runner/next");', '      const next = await this.request("/runner/next?worker=" + encodeURIComponent(worker));', "claim only tasks assigned to this worker")
 replace_once("src/mcp_queue.js", 'body: JSON.stringify({ id: task.id, agent: "mills" })', 'body: JSON.stringify({ id: task.id, agent: "mills", worker })', "heartbeat belongs to device worker")
 replace_once("src/mcp_queue.js", 'body: JSON.stringify({ id: task.id, agent: "mills", checkpoint })', 'body: JSON.stringify({ id: task.id, agent: "mills", worker, checkpoint })', "checkpoint belongs to device worker")
 replace_once("src/mcp_queue.js", '''        const resume = task.checkpoint
