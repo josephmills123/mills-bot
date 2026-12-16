@@ -103,6 +103,14 @@
       "booking_type": "ZIP-based callback request; roofer contacts homeowner to schedule inspection; not instant booking",
       "data_handling_note": "Page states submitted requests are sent to a contractor and partners that route the request.",
       "source": "https://roofershotline.com/get-quotes/"
+    },
+    {
+      "name": "Find Trusted Roofers",
+      "url": "https://www.findtrustedroofers.com/",
+      "type": "state-by-state contractor directory",
+      "coverage": "Lists companies and cities in all 50 states; listing counts vary by state",
+      "booking_type": "directory and contractor discovery; verify each contractor's own website for appointment or quote flow",
+      "source": "https://www.findtrustedroofers.com/"
     }
   ],
   "official_company_pages": [
@@ -203,6 +211,87 @@
       "public_contact": "833-819-1171",
       "verification_note": "Nationwide service claim is company-published and should be independently verified by checking local crews, licenses and ZIP coverage before treating a state as served.",
       "source": "https://www.pcroofs.com/contact/"
+    },
+    {
+      "name": "Anew Roofing",
+      "url": "https://www.anewroofingak.com/",
+      "coverage_states": [
+        "Alaska"
+      ],
+      "coverage_area": "Anchorage and surrounding communities",
+      "booking_type": "online free-estimate request; follow-up scheduling not confirmed as self-service calendar",
+      "public_contact": "907-753-6415",
+      "source": "https://www.anewroofingak.com/"
+    },
+    {
+      "name": "US Roof & Restoration LLC",
+      "url": "https://usroof.net/booking.html",
+      "coverage_states": [
+        "Montana"
+      ],
+      "coverage_area": "Billings and approximately 150 miles around Billings",
+      "booking_type": "estimate request form; team reaches out to schedule visit, not instant calendar booking",
+      "public_contact": "406-601-1010",
+      "published_business_address": "2180 Overland Ave #104, Billings, MT 59102",
+      "source": "https://usroof.net/booking.html"
+    },
+    {
+      "name": "Pete's Builders",
+      "url": "https://petesbuilders.com/booking/",
+      "coverage_states": [
+        "Wyoming"
+      ],
+      "coverage_area": "Cheyenne and surrounding areas",
+      "booking_type": "online calendar to request a free roof inspection",
+      "public_contact": null,
+      "published_business_address": "1816 Central Ave, Cheyenne, WY 82001",
+      "source": "https://petesbuilders.com/booking/"
+    },
+    {
+      "name": "Forthright Construction",
+      "url": "https://forthrightvt.com/",
+      "coverage_states": [
+        "Vermont"
+      ],
+      "coverage_area": "South Burlington, Shelburne, Williston, Colchester, Stowe, Montpelier, Barre, Middlebury, St. Albans and Hinesburg",
+      "booking_type": "instant online ballpark estimate plus separate free-estimate contact form; not an appointment calendar",
+      "public_contact": "802-848-1848",
+      "source": "https://forthrightvt.com/"
+    },
+    {
+      "name": "Bedard's Roofing Company",
+      "url": "https://bedardsroofing.com/request-estimate",
+      "coverage_states": [
+        "Maine",
+        "New Hampshire"
+      ],
+      "booking_type": "online estimate request form; representative follows up, not instant booking",
+      "source": "https://bedardsroofing.com/request-estimate"
+    },
+    {
+      "name": "Summit Remodeling Group",
+      "url": "https://www.remodelwithsummit.com/",
+      "coverage_states": [
+        "New Hampshire",
+        "Maine",
+        "Massachusetts"
+      ],
+      "coverage_area": "New Hampshire, southern Maine and northern Massachusetts",
+      "booking_type": "estimate request form; company says it typically responds within one business day and schedules assessment afterward",
+      "public_contact": "603-506-4922",
+      "source": "https://www.remodelwithsummit.com/"
+    },
+    {
+      "name": "Murakami Roofing",
+      "url": "https://murakamiroofing.com/",
+      "coverage_states": [
+        "Hawaii"
+      ],
+      "coverage_area": "Kaneohe and Oahu service area",
+      "booking_type": "online estimate form; follow-up required, not an instant appointment calendar",
+      "public_contact": "808-348-8270",
+      "published_business_address": "45-558 Kamehameha Hwy., C18, Kaneohe, HI 96744",
+      "source": "https://murakamiroofing.com/"
     }
   ],
   "research_rules": [
