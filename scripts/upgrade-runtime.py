@@ -1417,3 +1417,121 @@ replace_once("src/mcp_queue.js", '''        try { await this.request("/runner/co
 
 replace_once("tests/run.js", '''const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");''', '''const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");
 if (!queueSource.includes("/runner/heartbeat") || !queueSource.includes("/runner/checkpoint")) throw new Error("MCP queue lease and checkpoint recovery missing");''', "test MCP queue lease and checkpoint recovery")
+
+
+# WhatsApp reconnect circuit breaker and notification throttling
+replace_once("src/whatsapp.js", """    this.connected = false;
+  }
+""", """    this.connected = false;
+    this.stopping = false;
+    this.reconnecting = false;
+    this.reconnectTimer = null;
+    this.reconnectAttempts = 0;
+    this._lastCloseNotice = 0;
+  }
+""", "WhatsApp reconnect state")
+
+replace_once("src/whatsapp.js", """  async start(opts = {}) {
+    fs.mkdirSync(this.authDir, { recursive: true });
+""", """  async start(opts = {}) {
+    this.stopping = false;
+    if (this.reconnectTimer && !this.reconnecting) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    fs.mkdirSync(this.authDir, { recursive: true });
+""", "cancel stale WhatsApp reconnect timer before manual start")
+
+replace_once("src/whatsapp.js", """      this.reconnectAttempts = 0;
+      this.onOpen({ id: this.me && this.me.id, name: this.me && this.me.name });
+""", """      this.reconnectAttempts = 0;
+      this.reconnecting = false;
+      if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+      this._lastCloseNotice = 0;
+      this.onOpen({ id: this.me && this.me.id, name: this.me && this.me.name });
+""", "reset WhatsApp reconnect circuit after successful connection")
+
+replace_once("src/whatsapp.js", """      this.onClose(`closed:${status || "unknown"}`);
+
+      // everything else is transient. reconnect with a little backoff so a
+
+      // dropped tunnel or a phone going offline does not end the session.
+
+      if (!this.stopping) {
+        this.reconnectAttempts = (this.reconnectAttempts || 0) + 1;
+        const wait = Math.min(30000, 2000 * this.reconnectAttempts);
+        console.log(`[wa] reconnecting in ${Math.round(wait / 1000)}s (attempt ${this.reconnectAttempts})`);
+        setTimeout(() => {
+          if (this.stopping) return;
+          this.start().catch((err) => {
+            console.error("[wa] reconnect failed:", err.message);
+          });
+        }, wait);
+      }
+""", """      const closeReason = `closed:${status || "unknown"}`;
+      const closedAt = Date.now();
+      if (!this._lastCloseNotice || closedAt - this._lastCloseNotice >= 60000) {
+        this._lastCloseNotice = closedAt;
+        this.onClose(closeReason);
+      }
+
+      // One reconnect timer per socket. Back off exponentially, then open a
+      // five-minute circuit-breaker cooldown after eight consecutive failures.
+      if (!this.stopping && !this.reconnectTimer) {
+        this.reconnectAttempts = (this.reconnectAttempts || 0) + 1;
+        const attempt = this.reconnectAttempts;
+        const circuitOpen = attempt >= 8;
+        const wait = circuitOpen ? 300000 : Math.min(60000, 2000 * Math.pow(2, attempt - 1));
+        console.log(circuitOpen
+          ? `[wa] reconnect circuit open after ${attempt} failures; retrying in 300s`
+          : `[wa] reconnecting in ${Math.round(wait / 1000)}s (attempt ${attempt})`);
+        this.reconnectTimer = setTimeout(async () => {
+          this.reconnectTimer = null;
+          if (this.stopping || this.connected || this.reconnecting) return;
+          this.reconnecting = true;
+          try {
+            await this.start();
+          } catch (err) {
+            console.error("[wa] reconnect failed:", err.message);
+          } finally {
+            this.reconnecting = false;
+          }
+        }, wait);
+      }
+""", "WhatsApp exponential reconnect circuit breaker")
+
+replace_once("src/whatsapp.js", """  async logout() {
+    this.stopping = true;
+""", """  async logout() {
+    this.stopping = true;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+""", "clear reconnect timer on WhatsApp logout")
+
+replace_once("src/whatsapp.js", """  async close() {
+    this.stopping = true;
+""", """  async close() {
+    this.stopping = true;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+""", "clear reconnect timer on WhatsApp shutdown")
+
+replace_once("tests/run.js", '''const { Agent } = require("../src/agent");
+''', '''const { Agent } = require("../src/agent");
+const { WhatsApp } = require("../src/whatsapp");
+''', "load WhatsApp reconnect regression test")
+replace_once("tests/run.js", '''  const telegram = new Telegram({ token: "test-token" });
+''', '''  const waNotices = [];
+  const wa = new WhatsApp({ authDir: path.join(deviceTestDir, "wa-auth"), onClose: (reason) => waNotices.push(reason) });
+  const closeEvent = { connection: "close", lastDisconnect: { error: { output: { statusCode: 408 } } } };
+  wa.handleConnection(closeEvent);
+  const reconnectTimer = wa.reconnectTimer;
+  wa.handleConnection(closeEvent);
+  if (!reconnectTimer || wa.reconnectTimer !== reconnectTimer || wa.reconnectAttempts !== 1) throw new Error("WhatsApp duplicate reconnect timer guard failed");
+  if (waNotices.length !== 1) throw new Error("WhatsApp repeated disconnect notification throttle failed");
+  await wa.close();
+  if (wa.reconnectTimer) throw new Error("WhatsApp shutdown did not clear reconnect timer");
+
+  const telegram = new Telegram({ token: "test-token" });
+''', "test WhatsApp reconnect circuit and duplicate close suppression")
