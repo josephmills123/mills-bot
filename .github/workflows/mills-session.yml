@@ -108,9 +108,9 @@ jobs:
           # controller offline. Local calls have bounded timeouts and a remote fallback.
           nohup bash -c 'ollama pull qwen3-vl:4b-instruct' > "$RUNNER_TEMP/favour-ollama-pull.log" 2>&1 </dev/null &
           ready=0
-          for attempt in $(seq 1 60); do
-            if ollama list 2>/dev/null | grep -q 'qwen3-vl:4b-instruct'; then ready=1; break; fi
-            sleep 2
+          for attempt in $(seq 1 20); do
+            if curl -fsS --max-time 3 http://127.0.0.1:11434/api/tags 2>/dev/null | grep -q 'qwen3-vl:4b-instruct'; then ready=1; break; fi
+            sleep 3
           done
           if [ "$ready" -eq 1 ]; then
             timeout 120s node scripts/favour-local-smoke.js || echo "Local smoke exceeded its startup budget; bounded remote fallback remains enabled."
