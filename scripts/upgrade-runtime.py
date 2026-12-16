@@ -2034,3 +2034,50 @@ replace_once("tests/run.js", """  if (!resumed.text.includes("complete") || chec
   const phraseResult = await phraseAgent.turn("continue");
   if (phraseCalls < 2 || !phraseResult.text.includes("Second task completed") || checkpointState.ensureSession(phraseUser).active_task) throw new Error("model-generated pause phrase did not automatically resume");
 """, "test direct Telegram auto-recovery for both transport and model pauses")
+
+# Correctly place automatic continuation at the tool-call ceiling.
+replace_once("src/agent.js", """        // Automatically chain bounded tool-call batches from the durable checkpoint.
+    this.autoContinueDepth = Number(this.autoContinueDepth || 0);
+    if (this.autoContinueDepth < 8 && this.state.active_task) {
+      this.autoContinueDepth += 1;
+      this.state.active_task.status = "running";
+      this.state.active_task.updated_at = Date.now();
+      this.save();
+      try {
+        const continued = await this.turn("continue", refFileIds);
+        return { ...continued, text: continued.text || "I hit a snag, saved the checkpoint, and picked up from where I stopped." };
+      } finally {
+        if (!this.state.active_task) this.autoContinueDepth = 0;
+      }
+    }
+    this.autoContinueDepth = 0;
+    if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
+""", """        if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
+""", "move auto-continue away from transport failure branch")
+
+replace_once("src/agent.js", """    this.save();
+    return {
+      text:
+        "hit the tool-call ceiling before I got to an answer. " +
+        "say continue and I'll pick it up from here.",
+      files,
+    };
+""", """    if (this.state.active_task && Number(this.autoContinueDepth || 0) < 8) {
+      this.autoContinueDepth = Number(this.autoContinueDepth || 0) + 1;
+      this.state.active_task.status = "running";
+      this.state.active_task.updated_at = Date.now();
+      this.save();
+      try {
+        const continued = await this.turn("continue", refFileIds);
+        return { ...continued, text: continued.text || "I hit the tool-call ceiling, saved the checkpoint, and continued automatically." };
+      } finally {
+        if (!this.state.active_task) this.autoContinueDepth = 0;
+      }
+    }
+    if (this.state.active_task) {
+      this.state.active_task.status = "paused";
+      this.state.active_task.updated_at = Date.now();
+    }
+    this.save();
+    return { text: "I reached the tool-call ceiling. Your progress is saved; send continue and I'll resume from the checkpoint.", files };
+""", "automatically continue after tool-call ceiling")
