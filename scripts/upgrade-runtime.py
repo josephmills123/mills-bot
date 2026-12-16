@@ -1188,7 +1188,7 @@ replace_once("src/agent.js", '''      const result = await this.client.ask(
 
       const reply = result.text || "";
 ''', "retry temporary model transport failures")
-replace_once("src/agent.js", '''      const providerUnavailable = /^(?:auth failed|request failed)/i.test(reply) ||
+replace_once("src/agent.js", '''      if (reply.startsWith("auth failed") || reply.startsWith("request failed")) {\n        if (!this.state.session_id) {\n''', '''      const providerUnavailable = /^(?:auth failed|request failed)/i.test(reply) ||
         /(?:daily limit|quota exceeded|insufficient quota|rate.?limit|too many requests|http\\s*429|billing hard limit)/i.test(reply);
       if (providerUnavailable) {
         if (!usedRemoteFallback && this.client && this.client.fallbackClient) {
