@@ -290,8 +290,9 @@ replace_once("src/mcp_queue.js", '''    let task = null;
       const heartbeat = setInterval(() => {
         this.request("/runner/heartbeat", { method: "POST", body: JSON.stringify({ id: task.id, worker }) })
           .catch((error) => console.error("[mcp] heartbeat failed:", error.message));
-      }, 30000);
-      if (heartbeat.unref) heartbeat.unref();
+      }, 15000);
+      await this.request("/runner/heartbeat", { method: "POST", body: JSON.stringify({ id: task.id, worker }) })
+        .catch((error) => console.error("[mcp] initial heartbeat failed:", error.message));
       let result;
       try {
         const devicePrefix = "DEVICE_TASK_JSON:";
@@ -312,12 +313,28 @@ replace_once("src/mcp_queue.js", '''    let task = null;
             ? task.task + "\\n\\n[RECOVERY CHECKPOINT]\\n" + task.checkpoint + "\\nContinue from the last completed step. Do not repeat work already confirmed complete."
             : task.task;
           result = await agent.turn(resume);
+          let finalText = String(result && result.text || "").trim();
+          let continuationCount = 0;
+          while (/connection paused before the next step|send continue.*resume from the checkpoint/i.test(finalText) && continuationCount < 8) {
+            const activeTask = agent.state && agent.state.active_task;
+            if (activeTask) {
+              await this.request("/runner/checkpoint", { method: "POST", body: JSON.stringify({ id: task.id, worker, checkpoint: JSON.stringify(activeTask).slice(0, 30000) }) })
+                .catch((error) => console.error("[mcp] pause checkpoint failed:", error.message));
+            }
+            result = await agent.turn("continue");
+            finalText = String(result && result.text || "").trim();
+            continuationCount += 1;
+            if (/no active task|nothing to continue/i.test(finalText)) break;
+          }
+          if (/connection paused before the next step|send continue.*resume from the checkpoint/i.test(finalText)) {
+            result = { text: "error: task paused after " + continuationCount + " continuation batches; checkpoint retained. " + finalText };
+          }
         }
       } finally {
         clearInterval(heartbeat);
       }
       const finalText = String(result && result.text || "").trim();
-      const failed = /^(request failed|auth failed|error:)/i.test(finalText);
+      const failed = /^(request failed|auth failed|error:|no active task)/i.test(finalText);
       await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, agent: agentName, worker, result: failed ? "" : (finalText || "Task finished."), error: failed ? finalText : "" }) });
     } catch (error) {
       if (task?.id) {
@@ -1511,6 +1528,8 @@ if (safeMcpPath.includes(":") || safeMcpPath.includes("/")) throw new Error("MCP
 
 replace_once("tests/run.js", '''const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");''', '''const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");
 if (!queueSource.includes("/runner/heartbeat") || !queueSource.includes("/runner/checkpoint")) throw new Error("MCP queue lease and checkpoint recovery missing");
+if (queueSource.includes("heartbeat.unref") || !queueSource.includes("}, 15000)")) throw new Error("long-task heartbeats must remain active and renew every 15 seconds");
+if (!queueSource.includes("continuationCount < 8") || !queueSource.includes("task paused after")) throw new Error("long queue tasks must continue after a checkpoint pause");
 if (!queueSource.includes('typeof this.client === "function" ? this.client(agentName) : this.client') || !queueSource.includes("agent: agentName")) throw new Error("MCP task queue must preserve Mills/Favour identity and use the matching model client");
 if (!queueSource.includes('const agentName = String(task.agent || "mills")') || !queueSource.includes('mcp-${operator}:tg:${agentName}')) throw new Error("MCP tasks must use isolated Mills/Favour workspaces");
 ''', "test MCP queue lease and checkpoint recovery")
