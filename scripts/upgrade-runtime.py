@@ -21,7 +21,7 @@ replace_once("src/config.js", '''  const ids = raw.split(/[,\s]+/).filter(Boolea
   if (telegramScope && ids.includes(telegramScope[1])) return true;
   // MCP jobs use an isolated session namespace but inherit the authenticated operator's rights.
 ''', "Telegram admin scope")
-replace_once("src/config.js", 'if (String(userId).startsWith("mcp:") && ids.includes(String(userId).slice(4))) return true;', '''const mcpScope = String(userId).match(/^mcp[:-](.+)$/);
+replace_once("src/config.js", 'if (String(userId).startsWith("mcp:") && ids.includes(String(userId).slice(4))) return true;', '''const mcpScope = String(userId).match(/^mcp[:-]([^:]+)(?::tg:(?:mills|favour))?$/);
   if (mcpScope && ids.includes(mcpScope[1])) return true;''', "Windows-safe MCP admin scope")
 
 replace_once("start.js", '''    this.client = null;
@@ -233,6 +233,7 @@ p.write_text(source)
 p = root / "tests/run.js"
 source = p.read_text()
 old = '''if (!config.isAdmin("mcp:12345")) throw new Error("MCP operator admin scope missing");
+if (!config.isAdmin("mcp-12345:tg:mills") || !config.isAdmin("mcp-12345:tg:favour")) throw new Error("agent-scoped MCP admin identities missing");
 if (!config.isAdmin("67890") || !config.isAdmin("45678")) throw new Error("comma-separated admin IDs missing");
 '''
 new = '''if (!config.isAdmin("mcp:12345")) throw new Error("MCP operator admin scope missing");
@@ -262,7 +263,7 @@ replace_once("src/mcp_queue.js", """    if (this.timer.unref) this.timer.unref()
 # Device work must be dispatched to the runner that actually owns the device.
 replace_once("src/mcp_queue.js", 'const { Agent } = require("./agent");', '''const { Agent } = require("./agent");
 const tools = require("./tools");''', "load direct tool runner for device jobs")
-replace_once("src/mcp_queue.js", 'get enabled() { return Boolean(config.env("MCP_URL") && config.env("MCP_TOKEN")); }', '''get enabled() { return config.env("MILLS_ROLE", "controller").toLowerCase() === "worker" && Boolean(config.env("MCP_URL") && config.env("MCP_TOKEN")); }''', "only device workers poll the shared queue")
+replace_once("src/mcp_queue.js", 'get enabled() { return Boolean(config.env("MCP_URL") && config.env("MCP_TOKEN")); }', '''get enabled() { return ["worker", "controller"].includes(config.env("MILLS_ROLE", "controller").toLowerCase()) && Boolean(config.env("MCP_URL") && config.env("MCP_TOKEN")); }''', "only device workers poll the shared queue")
 replace_once("src/mcp_queue.js", '''    let task = null;
     try {
       const next = await this.request("/runner/next");
@@ -285,7 +286,8 @@ replace_once("src/mcp_queue.js", '''    let task = null;
       task = next.task;
       if (!task) return;
       const operator = config.env("ADMIN_ID") || "operator";
-      const userId = `mcp-${operator}`;
+      const agentName = String(task.agent || "mills").toLowerCase() === "favour" ? "favour" : "mills";
+      const userId = `mcp-${operator}:tg:${agentName}`;
       const heartbeat = setInterval(() => {
         this.request("/runner/heartbeat", { method: "POST", body: JSON.stringify({ id: task.id, worker }) })
           .catch((error) => console.error("[mcp] heartbeat failed:", error.message));
@@ -300,7 +302,8 @@ replace_once("src/mcp_queue.js", '''    let task = null;
           const output = await tools.run(userId, { name: "device", arguments: { ...(payload.args || {}), target: payload.target } });
           result = { text: String(output || "") };
         } else {
-          const agent = new Agent(this.client, userId, {
+          const agentClient = typeof this.client === "function" ? this.client(agentName) : this.client;
+          const agent = new Agent(agentClient, userId, {
             progress: async (checkpoint) => {
               await this.request("/runner/checkpoint", { method: "POST", body: JSON.stringify({ id: task.id, worker, checkpoint: String(checkpoint || "").slice(0, 30000) }) })
                 .catch((error) => console.error("[mcp] checkpoint save failed:", error.message));
@@ -316,19 +319,19 @@ replace_once("src/mcp_queue.js", '''    let task = null;
       }
       const finalText = String(result && result.text || "").trim();
       const failed = /^(request failed|auth failed|error:)/i.test(finalText);
-      await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, agent: "mills", worker, result: failed ? "" : (finalText || "Task finished."), error: failed ? finalText : "" }) });
+      await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, agent: agentName, worker, result: failed ? "" : (finalText || "Task finished."), error: failed ? finalText : "" }) });
     } catch (error) {
       if (task?.id) {
-        try { await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, agent: "mills", worker, error: error.message }) }); } catch {}
+        try { await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, agent: agentName, worker, error: error.message }) }); } catch {}
       }
       console.error("[mcp] queue error:", error.message);
     } finally { this.busy = false; }''', "route deterministic device tasks to the correct live runner and keep task leases alive")
 
 
 replace_once("start.js", """    this.mcpQueue.start(this.getClient());
-    log(BANNER);""", """    const queueStarted = this.mcpQueue.start(this.getClient());
-    if (isWorker && !queueStarted) throw new Error("worker role requires MCP_URL and MCP_TOKEN");
-    log(BANNER);""", "require active MCP queue for workers")
+    log(BANNER);""", """    const queueStarted = this.mcpQueue.start((agentName) => this.getAgentClient(agentName));
+    if ((isWorker || config.env("MILLS_WORKER_TYPE", "general").toLowerCase() === "controller") && !queueStarted) throw new Error("MCP task runner requires MCP_URL and MCP_TOKEN");
+    log(BANNER);""", "start agent-aware controller and worker queues")
 
 replace_once("src/tools.js", 'const deviceTools = require("./device_tools");', """const deviceTools = require("./device_tools");
 const ms365Mcp = require("./ms365_mcp");""", "Outlook MCP import")
@@ -1508,7 +1511,8 @@ if (safeMcpPath.includes(":") || safeMcpPath.includes("/")) throw new Error("MCP
 # Worker ownership and retry handling are implemented in the device-aware queue patch above.
 
 replace_once("tests/run.js", '''const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");''', '''const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");
-if (!queueSource.includes("/runner/heartbeat") || !queueSource.includes("/runner/checkpoint")) throw new Error("MCP queue lease and checkpoint recovery missing");''', "test MCP queue lease and checkpoint recovery")
+if (!queueSource.includes("/runner/heartbeat") || !queueSource.includes("/runner/checkpoint")) throw new Error("MCP queue lease and checkpoint recovery missing");
+if (!queueSource.includes('typeof this.client === "function" ? this.client(agentName) : this.client') || !queueSource.includes("agent: agentName")) throw new Error("MCP task queue must preserve Mills/Favour identity and use the matching model client");''', "test MCP queue lease and checkpoint recovery")
 
 
 # WhatsApp reconnect circuit breaker and notification throttling
