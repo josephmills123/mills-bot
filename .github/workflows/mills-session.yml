@@ -1,4 +1,5 @@
 name: Mills Bot - All Device Environments
+# Telegram priority-lane patch: deployed after the current controller releases its lease.
 
 on:
   push:
