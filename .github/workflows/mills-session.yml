@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "scripts/upgrade-runtime.py"
+      - "scripts/task-heartbeat.js"
       - ".github/workflows/mills-session.yml"
       - "data/us-roofing-booking-platforms.json"
       - "mills-bot-upgrade.zip"
