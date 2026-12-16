@@ -1364,10 +1364,7 @@ replace_once("start.js", '''      const prepared = await this.prepareTelegramPro
 replace_once("src/client.js", '''      max_tokens: 8000,
 ''', '''      max_tokens: this.maxTokens || 8000,
 ''', "allow per-model output token limits")
-replace_once("start.js", '''        client.timeoutMs = 180000;
-''', '''        client.timeoutMs = 180000;
-        client.maxTokens = 900;
-''', "limit slow local model output length")
+# Favour timeout and maxTokens are set together in getAgentClient above.
 replace_once("src/prompt.js", '''  for (const turn of (state.history || []).slice(-16)) {
 ''', '''  const historyLimit = /:tg:favour(?::chat:|$)/i.test(String(userId || "")) ? 8 : 16;
   for (const turn of (state.history || []).slice(-historyLimit)) {
