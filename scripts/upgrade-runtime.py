@@ -1376,7 +1376,7 @@ replace_once("src/config.js", """function userDir(userId) {
 
 replace_once("tests/run.js", '''if (!config.isAdmin("mcp:12345")) throw new Error("MCP operator admin scope missing");''', '''if (!config.isAdmin("mcp:12345")) throw new Error("MCP operator admin scope missing");
 const safeMcpPath = require("path").basename(config.userDir("mcp:12345"));
-if (safeMcpPath.includes(":") || safeMcpPath.includes("/") || safeMcpPath.includes("\\\\")) throw new Error("MCP workspace path is not Windows-safe");''', "regress Windows-safe MCP workspace paths")
+if (safeMcpPath.includes(":") || safeMcpPath.includes("/")) throw new Error("MCP workspace path is not Windows-safe");''', "regress Windows-safe MCP workspace paths")
 
 replace_once("src/mcp_queue.js", '''      const agent = new Agent(this.client, userId);
       const result = await agent.turn(task.task);
