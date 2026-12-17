@@ -609,7 +609,7 @@ if (!startSource.includes("getAgentClient(botName)")) throw new Error("Telegram 
 if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");
 const agentSource = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
 if (!agentSource.includes("providerFallbacks < maxProviderFallbacks") || !agentSource.includes("next configured provider automatically")) throw new Error("provider 402/429 errors must traverse the configured fallback chain");
-if (!agentSource.includes("daily limit|quota exceeded|insufficient quota|rate.?limit") || !agentSource.includes("providerUnavailable") || !agentSource.includes("Switching to ")) throw new Error("daily quota and HTTP 429 errors must trigger the backup model");
+if (!agentSource.includes("daily limit|quota exceeded|insufficient quota|payment or quota status") || !agentSource.includes("402") || !agentSource.includes("providerUnavailable") || !agentSource.includes("Switching to ")) throw new Error("HTTP 402 payment/quota, daily quota and HTTP 429 errors must trigger the next provider");
 if (!startSource.includes("describeImage") || !fs.readFileSync(path.join(root, "src/agent.js"), "utf8").includes("this.client.describeImage")) throw new Error("Local vision path for app screenshots is missing");
 
 if (!startSource.includes("us-catering-booking-platforms.json")) throw new Error("Catering research directory is not seeded into the operator workspace");
@@ -1253,7 +1253,7 @@ replace_once("src/agent.js", '''      const result = await this.client.ask(
       const reply = result.text || "";
 ''', "retry temporary model transport failures")
 replace_once("src/agent.js", '''      if (reply.startsWith("auth failed") || reply.startsWith("request failed")) {\n        if (!this.state.session_id) {\n''', '''      const providerUnavailable = /^(?:auth failed|request failed)/i.test(reply) ||
-        /(?:daily limit|quota exceeded|insufficient quota|rate.?limit|too many requests|http\\s*429|billing hard limit)/i.test(reply);
+        /(?:daily limit|quota exceeded|insufficient quota|payment or quota status|\\b402\\b|rate.?limit|too many requests|http\\s*429|billing hard limit)/i.test(reply);
       if (providerUnavailable) {
         const maxProviderFallbacks = Math.max(0, Number(config.env("AI_MAX_PROVIDER_FALLBACKS", "5")) || 5);
         if (providerFallbacks < maxProviderFallbacks && this.client && this.client.fallbackClient) {
@@ -2415,7 +2415,7 @@ After completing a substantial task, extract only reusable operational lessons (
 auth_path = root / "src/auth.js"
 auth_path.write_text('''"use strict";
 
-const DEFAULT_ORDER = "deepseek,openrouter,gemini,groq,nvidia,mistral,cloudflare";
+const DEFAULT_ORDER = "gemini,deepseek,openrouter,groq,nvidia,mistral,cloudflare";
 const REQUIRED_KEYS = ["DEEPSEEK_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "NVIDIA_API_KEY", "MISTRAL_API_KEY", "CLOUDFLARE_API_TOKEN"];
 function clean(value) { return String(value || "").trim(); }
 function chain(items, index = 0) {
