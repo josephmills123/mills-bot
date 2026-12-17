@@ -302,6 +302,8 @@ chunk_replace('''    } else if (called) {
     }
 
     users.touch(userId, null, message.firstName || message.username);
+    // Select the persona per isolated Telegram session before any prompt is built.
+    require("./src/prompt").setActiveAgent(userId, botName);
     const bookingSource = path.join(config.ROOT, "data", "us-catering-booking-platforms.json");
     if (fs.existsSync(bookingSource)) {
       const researchDir = path.join(config.userWorkspace(userId), "research");
@@ -1653,6 +1655,8 @@ const telegramEnd = patchedStart.indexOf("\\n  // Download Telegram media", tele
 const telegramHandler = patchedStart.slice(telegramStart, telegramEnd > telegramStart ? telegramEnd : undefined);
 if (!telegramHandler.includes('telegramUserId + ":tg:" + botName + ":chat:" + String(chatId)')) throw new Error("Telegram chats must have independent session and queue keys");
 if (!telegramHandler.includes("typingTicker")) throw new Error("Telegram typing indicator refresh missing");
+if (!telegramHandler.includes("setActiveAgent(userId, botName)")) throw new Error("Telegram agent persona is not explicitly selected");
+if (!telegramHandler.includes("setActiveAgent(quickUserId, botName)")) throw new Error("Quick Telegram replies must retain the correct agent persona");
 if (!fs.readFileSync(path.join(root, "src/config.js"), "utf8").includes("(?::chat:.*)?$")) throw new Error("chat-scoped Telegram admin access missing");
 ''', "test addressed group Both routing")
 
@@ -1902,6 +1906,7 @@ replace_once("start.js", """      this.holdMidTurn(userId, chatId, messageText, 
       const quickIntent = incoming.length <= 220 && !heavyIntent && !/^(?:continue|resume|keep going|retry)$/i.test(incoming);
       if (quickIntent) {
         const quickUserId = userId + ":quick";
+        require("./src/prompt").setActiveAgent(quickUserId, botName);
         await telegram.sendText(chatId, "⚡ Quick question detected. I'll answer this separately while " + (runningTask && runningTask.agent === "favour" ? "Favour" : "Mills") + " continues the longer task.");
         try {
           const quickAgent = new Agent(this.getAgentClient(botName), quickUserId);
