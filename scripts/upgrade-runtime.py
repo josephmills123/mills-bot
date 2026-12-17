@@ -1979,7 +1979,7 @@ replace_once("tests/run.js", """if (!telegramSource.includes("error.retryAfter")
 """, "test Telegram typing action support")
 
 
-# Direct Telegram/WhatsApp turns must recover inside Agent.turn itself.
+replace_once("src/agent.js", """    const rounds = config.maxRounds(this.userId);\n""", """    const rounds = config.maxRounds(this.userId);\n    if (!this.state.active_task) {\n      this.state.active_task = { prompt: String(message || "").slice(0, 1200), status: "running", started_at: Date.now(), updated_at: Date.now(), fallback_used: false };\n    } else {\n      this.state.active_task.status = "running";\n      this.state.active_task.updated_at = Date.now();\n    }\n    this.save();\n""", "persist active task state before model rounds")\n\n# Direct Telegram/WhatsApp turns must recover inside Agent.turn itself.
 # The queue worker has an outer resume loop, but the direct Telegram path does not.
 replace_once("src/agent.js", """  save() {
     stateStore.save(this.userId, this.state);
@@ -2017,34 +2017,9 @@ replace_once("src/agent.js", """        if (!usedRemoteFallback && this.client &
           if (this.state.active_task) this.state.active_task.fallback_used = true;
 """, "prevent backup model fallback loops across resume attempts")
 
-replace_once("src/agent.js", """        const friendly = /^request failed/i.test(reply)
-          ? "The connection paused before the next step. Your completed work is saved. Send continue and I'll resume from the checkpoint."
-          : reply;
-        return { text: friendly, files };
-""", """        const recovered = await this.resumePausedTurn(refs, reply);
-        if (recovered) return recovered;
-        const friendly = /^request failed/i.test(reply)
-          ? "The connection paused before the next step. Your completed work is saved. Send continue and I'll resume from the checkpoint."
-          : reply;
-        return { text: friendly, files };
-""", "automatically recover model transport failures")
+replace_once("src/agent.js", """        return { text: reply, files };\n""", """        const recovered = await this.resumePausedTurn(refs, reply);\n        if (recovered) return recovered;\n        const friendly = /^request failed/i.test(reply)\n          ? "The connection paused before the next step. Your completed work is saved. Send continue and I'll resume from the checkpoint."\n          : reply;\n        return { text: friendly, files };\n""", "automatically recover model transport failures")
 
-replace_once("src/agent.js", """        this.state.history.push({ role: "assistant", content: gaveUp ? toolcalls.strip(reply) : answer });
-        if (gaveUp && this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
-        else this.state.active_task = null;
-        this.save();
-        return { text: answer, files };
-""", """        const modelPaused = /connection paused before the next step|send continue.*resume from the checkpoint|saved (?:the )?completed work and paused|paused before the next action/i.test(answer);
-        this.state.history.push({ role: "assistant", content: gaveUp ? toolcalls.strip(reply) : answer });
-        if ((gaveUp || modelPaused) && this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
-        else this.state.active_task = null;
-        this.save();
-        if (gaveUp || modelPaused) {
-          const recovered = await this.resumePausedTurn(refs, answer);
-          if (recovered) return recovered;
-        }
-        return { text: answer, files };
-""", "automatically recover model-generated pause replies")
+replace_once("src/agent.js", """        this.state.history.push({ role: "assistant", content: gaveUp ? toolcalls.strip(reply) : answer });\n        this.save();\n        return { text: answer, files };\n""", """        const modelPaused = /connection paused before the next step|send continue.*resume from the checkpoint|saved (?:the )?completed work and paused|paused before the next action/i.test(answer);\n        this.state.history.push({ role: "assistant", content: gaveUp ? toolcalls.strip(reply) : answer });\n        if ((gaveUp || modelPaused) && this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }\n        else this.state.active_task = null;\n        this.save();\n        if (gaveUp || modelPaused) {\n          const recovered = await this.resumePausedTurn(refs, answer);\n          if (recovered) return recovered;\n        }\n        return { text: answer, files };\n""", "automatically recover model-generated pause replies")
 
 replace_once("tests/run.js", """  if (!resumed.text.includes("complete") || checkpointState.ensureSession(checkpointUser).active_task) throw new Error("resumed task did not clear its checkpoint after completion");
 """, """  if (!resumed.text.includes("complete") || checkpointState.ensureSession(checkpointUser).active_task) throw new Error("resumed task did not clear its checkpoint after completion");
