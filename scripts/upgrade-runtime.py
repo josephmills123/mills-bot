@@ -455,7 +455,9 @@ replace_once("src/mcp_queue.js", '''    let task = null;
           // Agent checkpoint state is authoritative; models use several pause phrasings.
           const isPaused = () => Boolean(agent.state && agent.state.active_task && agent.state.active_task.status === "paused") ||
             /connection paused before the next step|send continue.*resume from the checkpoint|saved (?:the )?completed work and paused|paused before the next action|send continue and i'll inspect the checkpoint|no unfinished task to resume/i.test(finalText);
-          while (isPaused() && continuationCount < 8) {
+          // Never burn eight continuation batches when the provider failed before any tool ran.
+          const hasToolExecution = () => (agent.state.history || []).some((entry) => entry && entry.role === "tool");
+          while (isPaused() && continuationCount < 8 && hasToolExecution()) {
             const activeTask = agent.state && agent.state.active_task;
             if (activeTask) {
               await this.request("/runner/checkpoint", { method: "POST", body: JSON.stringify({ id: task.id, worker, worker_id: workerId, checkpoint: JSON.stringify({ prompt: task.task, status: activeTask.status, updated_at: Date.now(), active_task: activeTask, history_tail: (agent.state.history || []).slice(-4).map((entry) => ({ role: entry.role, content: String(entry.content || "").slice(0, 1200) })) }).slice(0, 30000) }) })
@@ -469,7 +471,9 @@ replace_once("src/mcp_queue.js", '''    let task = null;
             continuationCount += 1;
           }
           if (isPaused()) {
-            result = { text: "error: task paused after " + continuationCount + " continuation batches; checkpoint retained. " + finalText };
+            const providerError = agent.state && agent.state.active_task && agent.state.active_task.last_error;
+            result = { text: "error: task paused after " + continuationCount + " continuation batches; checkpoint retained. " +
+              (providerError ? "Provider error: " + providerError : finalText) };
           }
         }
       } finally {
@@ -1264,8 +1268,13 @@ replace_once("src/agent.js", '''        this.save();
         return { text: reply, files };
 ''', '''        if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
         this.save();
+        if (this.state.active_task) {
+          this.state.active_task.last_error = String(reply).slice(0, 2000);
+          this.state.active_task.status = "paused";
+          this.state.active_task.updated_at = Date.now();
+        }
         const friendly = /^request failed/i.test(reply)
-          ? "The connection paused before the next step. Your completed work is saved. Send continue and I'll resume from the checkpoint."
+          ? "The model provider request failed. The exact provider error is saved in the task checkpoint; no tool action ran."
           : reply;
         return { text: friendly, files };
 ''', "pause cleanly when model transport remains unavailable")
