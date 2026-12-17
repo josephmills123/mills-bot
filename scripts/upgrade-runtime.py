@@ -194,11 +194,15 @@ replace_once("start.js", '''  async boot() {
 # If the local Qwen service is disabled, use the configured remote model directly.
 replace_once("start.js", 'if (key === "favour") {', 'if (key === "favour" && config.env("FAVOUR_LOCAL_LLM", "true").toLowerCase() !== "false") {', "bypass unavailable Favour local model")
 replace_once("start.js", '''        client = new Client(this.auth);
-        client.model = modelSwitch.current(this.auth.model);''', '''        client = new Client(this.auth);
-        client.timeoutMs = 30000;
+        client.model = modelSwitch.current(this.auth.model);''', '''        const favourAuth = key === "favour"
+          ? new authModule.Auth({ ...process.env, AI_PROVIDER_ORDER: config.env("FAVOUR_AI_PROVIDER_ORDER", "gemini,openrouter,groq,deepseek,nvidia,mistral,cloudflare") })
+          : this.auth;
+        client = new Client(favourAuth);
+        client.timeoutMs = key === "favour" ? 25000 : 30000;
         client.maxRetries = 1;
         client.maxAskRetries = 1;
-        client.model = modelSwitch.current(this.auth.model);''', "bound Mills model retries")
+        client.maxTokens = key === "favour" ? 1400 : undefined;
+        client.model = key === "favour" ? favourAuth.model : modelSwitch.current(this.auth.model);''', "route Favour through independent fast-provider chain")
 
 replace_once("start.js", """  async boot() {
     this.auth = authModule.load();
@@ -1715,6 +1719,8 @@ if (!repairSource.includes("const maxRepairs = 1;")) throw new Error("each agent
 const temperatureSource = fs.readFileSync(path.join(root, "src/client.js"), "utf8");
 const startConfigSource = fs.readFileSync(path.join(root, "start.js"), "utf8");
 if (!temperatureSource.includes("temperature: this.temperature ?? 0.6") || !startConfigSource.includes("client.temperature = 0.1;") || !startConfigSource.includes("client.maxTokens = 400;")) throw new Error("local agent calls must use deterministic, bounded generation");
+if (!startConfigSource.includes("FAVOUR_AI_PROVIDER_ORDER") || !startConfigSource.includes("quickClient.maxTokens = 500") || !startConfigSource.includes("quickMessage.refFileIds || []")) throw new Error("Favour fast-provider routing or independent quick-image lane is missing");
+if (!startConfigSource.includes("const quickIntent = !heavyIntent")) throw new Error("quick Telegram interruption lane is disabled");
 if (!queueSource.includes('agent.state.active_task.status === "paused"') || !queueSource.includes("saved (?:the )?completed work and paused")) throw new Error("queue must resume every saved Agent pause instead of marking it completed");
 if (!queueSource.includes('typeof this.client === "function" ? this.client(agentName) : this.client') || !queueSource.includes("agent: agentName")) throw new Error("MCP task queue must preserve Mills/Favour identity and use the matching model client");
 if (!queueSource.includes('const agentName = String(task.agent || "mills")') || !queueSource.includes('mcp-${operator}:tg:${agentName}')) throw new Error("MCP tasks must use isolated Mills/Favour workspaces");
@@ -1909,12 +1915,20 @@ replace_once("start.js", """      this.holdMidTurn(userId, chatId, messageText, 
         require("./src/prompt").setActiveAgent(quickUserId, botName);
         await telegram.sendText(chatId, "⚡ Quick question detected. I'll answer this separately while " + (runningTask && runningTask.agent === "favour" ? "Favour" : "Mills") + " continues the longer task.");
         try {
-          const quickAgent = new Agent(this.getAgentClient(botName), quickUserId);
+          const quickMessage = { ...message, text: incoming || "Please inspect the attached image and explain what is visible." };
+          const quickPrompt = await this.prepareTelegramPrompt(quickMessage, quickUserId);
+          const baseQuickClient = this.getAgentClient(botName);
+          const quickClient = Object.assign(Object.create(Object.getPrototypeOf(baseQuickClient)), baseQuickClient);
+          quickClient.maxTokens = 500;
+          quickClient.timeoutMs = Math.min(Number(baseQuickClient.timeoutMs || 25000), 20000);
+          quickClient.maxRetries = 1;
+          const quickAgent = new Agent(quickClient, quickUserId);
           const quickResult = await quickAgent.turn(
             "[QUICK INTERRUPTION — SEPARATE TASK]\n" +
-            "Answer only the user's new short request below. Do not continue, cancel, alter, or repeat the existing background task. Keep the answer concise. Do not perform external side effects such as sending messages, booking, purchasing, deleting, editing, or deploying. If the request is not safely answerable as a short response, say it will be queued for the main agent.\n" +
+            "Answer only the user's new short request or inspect the attached image below. Do not continue, cancel, alter, or repeat the existing background task. Keep the answer concise. Do not perform external side effects such as sending messages, booking, purchasing, deleting, editing, or deploying. If the request is not safely answerable as a short response, say it will be queued for the main agent.\n" +
             (runningTask ? "The other task continues independently: " + runningTask.task + "\n" : "") +
-            "New user request: " + incoming
+            "New user request: " + quickPrompt,
+            quickMessage.refFileIds || []
           );
           const quickText = String(quickResult && quickResult.text || "").trim();
           await telegram.sendText(chatId, quickText || "I couldn't finish that quick reply. Your longer task is still running.");
@@ -2618,8 +2632,8 @@ if "## mandatory response-only and format-validation contract" not in system_pro
     system_prompt_path.write_text(system_prompt.rstrip() + "\n\n" + response_contract.strip() + "\n", encoding="utf-8")
 
 
-# Do not run a second model turn while the current Telegram task is active.
-# Short interruptions are queued too; only explicit status/stop commands bypass the queue.
-replace_once("start.js", """      const quickIntent = incoming.length <= 220 && !heavyIntent && !/^(?:continue|resume|keep going|retry)$/i.test(incoming);""", """      const quickIntent = false; // serialize turns: never reply concurrently with an active task.""", "prevent overlapping Telegram replies")
+# Keep short text and screenshot/image requests responsive while a heavy task runs.
+# Quick turns use a capped model request and isolated transcript; side effects stay disabled.
+replace_once("start.js", """      const quickIntent = incoming.length <= 220 && !heavyIntent && !/^(?:continue|resume|keep going|retry)$/i.test(incoming);""", """      const quickIntent = !heavyIntent && (Boolean(message.media && message.media.kind === "image") || incoming.length <= 220) && !/^(?:continue|resume|keep going|retry)$/i.test(incoming);""", "enable safe quick text and image interruptions")
 replace_once("tests/run.js", """if (!telegramHandler.includes("queued this new request")) throw new Error("heavy Telegram requests must be queued behind active work");""", """if (!telegramHandler.includes("queued this new request")) throw new Error("new Telegram requests must be queued behind active work");
-if (!startSource.includes("const quickIntent = false")) throw new Error("Telegram must not start parallel quick replies during an active task");""", "test Telegram turn serialization")
+if (!startSource.includes("const quickIntent = !heavyIntent") || !startSource.includes("quickMessage.refFileIds || []")) throw new Error("Telegram quick text and image interruption lane is disabled");""", "test Telegram quick interruption lane")
