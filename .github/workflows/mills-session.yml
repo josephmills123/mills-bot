@@ -18,9 +18,9 @@ permissions:
 
 concurrency:
   group: mills-bot-controller-v9
-  # Replace the stale controller so the validated runtime can actually deploy.
-  # The current roofing task records are terminal; new work will use D1 checkpoints.
-  cancel-in-progress: true
+  # Keep the long-running Telegram/MCP controller alive while new commits arrive.
+  # Cancelling this job interrupts active agent turns and strands queued tasks.
+  cancel-in-progress: false
 
 env:
   DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
