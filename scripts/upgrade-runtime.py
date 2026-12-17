@@ -2054,9 +2054,9 @@ replace_once("src/agent.js", """  save() {
   }
 """, "automatically resume direct Telegram pauses")
 
-replace_once("src/agent.js", """        if (!usedRemoteFallback && this.client && this.client.fallbackClient) {
+replace_once("src/agent.js", """        if (gaveUp && !usedRemoteFallback && this.client && this.client.fallbackClient) {
           usedRemoteFallback = true;
-""", """        if (!usedRemoteFallback && !(this.state.active_task && this.state.active_task.fallback_used) && this.client && this.client.fallbackClient) {
+""", """        if (gaveUp && !usedRemoteFallback && !(this.state.active_task && this.state.active_task.fallback_used) && this.client && this.client.fallbackClient) {
           usedRemoteFallback = true;
           if (this.state.active_task) this.state.active_task.fallback_used = true;
 """, "prevent backup model fallback loops across resume attempts")
