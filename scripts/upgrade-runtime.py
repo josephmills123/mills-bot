@@ -9,6 +9,13 @@ def replace_once(path, old, new, label):
     p = root / path
     source = p.read_text()
     if old not in source:
+        if path == "src/agent.js":
+            relevant = "\\n".join(
+                f"{index + 1}: {line}"
+                for index, line in enumerate(source.splitlines())
+                if any(token in line for token in ("reply", "request failed", "auth failed", "fallback", "active_task", "return { text"))
+            )
+            raise SystemExit(f"{label}: source anchor not found. Agent source matches:\\n{relevant[:7000]}")
         raise SystemExit(f"{label}: source anchor not found")
     p.write_text(source.replace(old, new, 1))
 
@@ -1990,8 +1997,11 @@ replace_once("src/agent.js", """  save() {
 
   async resumePausedTurn(refFileIds = null, reason = "") {
     this.autoContinueDepth = Number(this.autoContinueDepth || 0);
-    const transportFailure = /request failed|auth failed|quota|rate.?limit|429/i.test(String(reason || ""));
-    const maxAttempts = transportFailure ? 3 : 8;
+    const failureReason = String(reason || "");
+    const transportFailure = /request failed|quota|rate.?limit|429|timed out|HTTP 5\\d\\d/i.test(failureReason);
+    const modelPause = /connection paused before the next step|send continue.*resume from the checkpoint|saved (?:the )?completed work and paused|paused before the next action/i.test(failureReason);
+    if (!transportFailure && !modelPause) return null;
+    const maxAttempts = transportFailure ? 3 : 2;
     if (this.autoContinueDepth >= maxAttempts || !this.state.active_task) return null;
     this.autoContinueDepth += 1;
     this.state.active_task.status = "running";
@@ -2017,14 +2027,24 @@ replace_once("src/agent.js", """        if (!usedRemoteFallback && this.client &
           if (this.state.active_task) this.state.active_task.fallback_used = true;
 """, "prevent backup model fallback loops across resume attempts")
 
-replace_once("src/agent.js", """        const friendly = /^request failed/i.test(reply)
-          ? "The connection paused before the next step. Your completed work is saved. Send continue and I'll resume from the checkpoint."
+replace_once("src/agent.js", """        if (this.state.active_task) {
+          this.state.active_task.last_error = String(reply).slice(0, 2000);
+          this.state.active_task.status = "paused";
+          this.state.active_task.updated_at = Date.now();
+        }
+        const friendly = /^request failed/i.test(reply)
+          ? "The model provider request failed. The exact provider error is saved in the task checkpoint; no tool action ran."
           : reply;
         return { text: friendly, files };
-""", """        const recovered = await this.resumePausedTurn(refs, reply);
+""", """        if (this.state.active_task) {
+          this.state.active_task.last_error = String(reply).slice(0, 2000);
+          this.state.active_task.status = "paused";
+          this.state.active_task.updated_at = Date.now();
+        }
+        const recovered = await this.resumePausedTurn(refs, reply);
         if (recovered) return recovered;
         const friendly = /^request failed/i.test(reply)
-          ? "The connection paused before the next step. Your completed work is saved. Send continue and I'll resume from the checkpoint."
+          ? "The model provider request failed. The exact provider error is saved in the task checkpoint; no tool action ran."
           : reply;
         return { text: friendly, files };
 """, "automatically recover model transport failures")
@@ -2346,3 +2366,219 @@ For Both tasks, Mills is the coordinator: divide the work into independent assig
 
 After completing a substantial task, extract only reusable operational lessons (successful tool choice, verified workflow, recurring failure and fix) and save them through the memory tool. Never store credentials, private messages, or one-off sensitive data as learned memory. Reuse verified lessons on future tasks and revise them when new evidence contradicts them.
 """, encoding="utf-8")
+
+# Multi-provider API router: OpenAI-compatible providers share the same Client contract.
+auth_path = root / "src/auth.js"
+auth_path.write_text('''"use strict";
+
+const DEFAULT_ORDER = "deepseek,openrouter,gemini,groq,nvidia,mistral,cloudflare";
+const REQUIRED_KEYS = ["DEEPSEEK_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "NVIDIA_API_KEY", "MISTRAL_API_KEY", "CLOUDFLARE_API_TOKEN"];
+function clean(value) { return String(value || "").trim(); }
+function chain(items, index = 0) {
+  if (index >= items.length) return null;
+  return { ...items[index], fallback: chain(items, index + 1) };
+}
+function mask(key) {
+  const value = clean(key);
+  return value.length > 10 ? value.slice(0, 4) + "..." + value.slice(-2) : value ? "(set)" : "(empty)";
+}
+
+class Auth {
+  constructor(source = process.env) {
+    const definitions = {
+      deepseek: {
+        providerName: "DeepSeek", apiKey: clean(source.DEEPSEEK_API_KEY),
+        baseUrl: clean(source.DEEPSEEK_BASE_URL || "https://api.deepseek.com").replace(/\\/+$/, ""),
+        model: clean(source.DEEPSEEK_MODEL || "deepseek-chat"), headers: {}
+      },
+      openrouter: {
+        providerName: "OpenRouter", apiKey: clean(source.OPENROUTER_API_KEY),
+        baseUrl: clean(source.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1").replace(/\\/+$/, ""),
+        model: clean(source.OPENROUTER_MODEL || "openrouter/free"),
+        headers: { "HTTP-Referer": clean(source.OPENROUTER_HTTP_REFERER || "https://eunknowntech.com"), "X-Title": "Unknown Tech Mills and Favour" }
+      },
+      gemini: {
+        providerName: "Gemini", apiKey: clean(source.GEMINI_API_KEY),
+        baseUrl: clean(source.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta/openai").replace(/\\/+$/, ""),
+        model: clean(source.GEMINI_MODEL || "gemini-3.8-flash"), headers: {}
+      },
+      groq: {
+        providerName: "Groq", apiKey: clean(source.GROQ_API_KEY),
+        baseUrl: clean(source.GROQ_BASE_URL || "https://api.groq.com/openai/v1").replace(/\\/+$/, ""),
+        model: clean(source.GROQ_MODEL || "llama-3.3-70b-versatile"), headers: {}
+      },
+      nvidia: {
+        providerName: "NVIDIA NIM", apiKey: clean(source.NVIDIA_API_KEY),
+        baseUrl: clean(source.NVIDIA_BASE_URL || "https://integrate.api.nvidia.com/v1").replace(/\\/+$/, ""),
+        model: clean(source.NVIDIA_MODEL || "deepseek-ai/deepseek-v4-flash"), headers: {}
+      },
+      mistral: {
+        providerName: "Mistral", apiKey: clean(source.MISTRAL_API_KEY),
+        baseUrl: clean(source.MISTRAL_BASE_URL || "https://api.mistral.ai/v1").replace(/\\/+$/, ""),
+        model: clean(source.MISTRAL_MODEL || "mistral-small-latest"), headers: {}
+      },
+      cloudflare: {
+        providerName: "Cloudflare Workers AI", apiKey: clean(source.CLOUDFLARE_API_TOKEN),
+        baseUrl: clean(source.CLOUDFLARE_BASE_URL || (source.CLOUDFLARE_ACCOUNT_ID ? "https://api.cloudflare.com/client/v4/accounts/" + source.CLOUDFLARE_ACCOUNT_ID + "/ai/v1" : "")).replace(/\\/+$/, ""),
+        model: clean(source.CLOUDFLARE_MODEL || "@cf/meta/llama-3.1-8b-instruct"), headers: {}
+      }
+    };
+    const order = clean(source.AI_PROVIDER_ORDER || DEFAULT_ORDER).split(/[ ,\\t\\n]+/).map(x => x.toLowerCase()).filter(Boolean);
+    const seen = new Set();
+    this.providers = [];
+    for (const name of order) {
+      const provider = definitions[name];
+      if (!provider || !provider.apiKey || seen.has(name)) continue;
+      seen.add(name);
+      this.providers.push(provider);
+    }
+    if (this.providers.length) Object.assign(this, this.providers[0]);
+    else { this.apiKey = ""; this.baseUrl = ""; this.model = ""; this.providerName = ""; this.headers = {}; }
+    this.fallback = chain(this.providers, 1);
+  }
+  missing() { return this.providers.length ? [] : REQUIRED_KEYS; }
+  get complete() { return this.providers.length > 0; }
+  summary() {
+    if (!this.providers.length) return "No AI provider API keys configured.";
+    return this.providers.map((p, i) => (i === 0 ? "primary " : "fallback ") + p.providerName + " | " + p.model + " | " + mask(p.apiKey) + " | " + p.baseUrl).join(String.fromCharCode(10));
+  }
+}
+function load() {
+  const auth = new Auth();
+  if (!auth.complete) {
+    const error = new Error("missing credentials: configure at least one of " + auth.missing().join(", "));
+    error.code = "NO_CREDENTIALS";
+    throw error;
+  }
+  return auth;
+}
+module.exports = { Auth, load };
+''', encoding="utf-8")
+
+replace_once("src/client.js", """    this.headers = {};
+  }
+""", """    this.headers = auth.headers || {};
+    this.providerName = auth.providerName || "OpenAI-compatible provider";
+    this.fallbackClient = auth.fallback ? new Client(auth.fallback) : null;
+  }
+""", "attach ordered provider fallback chain to API clients")
+
+replace_once("src/client.js", """            authorization: `Bearer ${this.apiKey}`,
+""", """            authorization: `Bearer ${this.apiKey}`,
+            ...this.headers,
+""", "send provider-specific API headers")
+
+replace_once("src/client.js", """        if (res.status === 401) throw new ApiError("AUTH", "auth failed: DeepSeek rejected the API key (401). Check DEEPSEEK_API_KEY.");
+""", """        if (res.status === 401) throw new ApiError("AUTH", "auth failed: " + this.providerName + " rejected the API key (401). Check that provider's API-key secret.");
+""", "report provider-specific authentication errors")
+
+replace_once("src/client.js", """        if (res.status === 402) throw new ApiError("AUTH", "auth failed: DeepSeek balance is empty (402). Top up the account.");
+""", """        if (res.status === 402) throw new ApiError("AUTH", this.providerName + " returned payment or quota status (402).");
+""", "report provider-specific payment and quota errors")
+
+replace_once("src/agent.js", """    let usedRemoteFallback = false;
+""", """    let usedRemoteFallback = false;
+    let providerFallbacks = 0;
+""", "count bounded provider failovers per task")
+
+replace_once("src/agent.js", """        if (!usedRemoteFallback && !(this.state.active_task && this.state.active_task.fallback_used) && this.client && this.client.fallbackClient) {
+          usedRemoteFallback = true;
+""", """        const maxProviderFallbacks = Math.max(0, Number(config.env("AI_MAX_PROVIDER_FALLBACKS", "5")) || 5);
+        if (providerFallbacks < maxProviderFallbacks && this.client && this.client.fallbackClient) {
+          providerFallbacks += 1;
+""", "allow bounded failover across multiple API providers")
+
+replace_once("start.js", """          const localVisionClient = this.getAgentClient("favour");
+          client.fallbackClient = localVisionClient;
+""", """          const localVisionClient = this.getAgentClient("favour");
+          const millsLocalFallback = Object.assign(Object.create(Object.getPrototypeOf(localVisionClient)), localVisionClient);
+          if (client.fallbackClient) millsLocalFallback.fallbackClient = client.fallbackClient;
+          client.fallbackClient = millsLocalFallback;
+""", "preserve remote provider chain behind Mills local fallback")
+
+model_switch_path = root / "src/model_switch.js"
+model_switch_path.write_text('''"use strict";
+const fs = require("fs");
+const path = require("path");
+const config = require("./config");
+const { Auth } = require("./auth");
+const DEFAULTS = ["deepseek-chat", "deepseek-reasoner"];
+function available() {
+  const auth = new Auth();
+  const primary = auth.providers[0];
+  const raw = config.env("AI_ALLOWED_MODELS") || (primary && primary.providerName === "DeepSeek" ? config.env("DEEPSEEK_ALLOWED_MODELS") : "");
+  if (raw) return [...new Set(raw.split(",").map(x => x.trim()).filter(Boolean))];
+  return primary ? [primary.model] : DEFAULTS;
+}
+function file() { return path.join(config.DATA_DIR, "active-model.json"); }
+function current(fallback = "deepseek-chat") {
+  try {
+    const saved = JSON.parse(fs.readFileSync(file(), "utf8"));
+    if (available().includes(saved.model)) return saved.model;
+  } catch {}
+  return available().includes(fallback) ? fallback : available()[0] || fallback || "deepseek-chat";
+}
+function set(model) {
+  const value = String(model || "").trim();
+  if (!available().includes(value)) throw new Error("Unsupported model for the primary provider: " + (value || "(empty)"));
+  fs.mkdirSync(config.DATA_DIR, { recursive: true });
+  fs.writeFileSync(file(), JSON.stringify({ model: value, updated_at: new Date().toISOString() }, null, 2) + "\\n");
+  return value;
+}
+module.exports = { available, current, set };
+''', encoding="utf-8")
+
+tests_path = root / "tests/run.js"
+tests_source = tests_path.read_text()
+if "MULTI_PROVIDER_ROUTER_TEST" not in tests_source:
+    tests_source += '''
+// MULTI_PROVIDER_ROUTER_TEST
+const { Auth: MultiProviderAuth } = require("../src/auth");
+const { Client: MultiProviderClient } = require("../src/client");
+const routedAuth = new MultiProviderAuth({
+  AI_PROVIDER_ORDER: "openrouter,gemini,nvidia,cloudflare,deepseek",
+  OPENROUTER_API_KEY: "openrouter-test-key",
+  OPENROUTER_MODEL: "openrouter/free",
+  GEMINI_API_KEY: "gemini-test-key",
+  GEMINI_MODEL: "gemini-3.8-flash",
+  NVIDIA_API_KEY: "nvidia-test-key",
+  NVIDIA_MODEL: "deepseek-ai/deepseek-v4-flash",
+  CLOUDFLARE_API_TOKEN: "cloudflare-test-token",
+  CLOUDFLARE_ACCOUNT_ID: "test-account",
+  DEEPSEEK_API_KEY: "deepseek-test-key"
+});
+if (!routedAuth.complete || routedAuth.providerName !== "OpenRouter") throw new Error("AI provider order did not select OpenRouter as primary");
+const routedClient = new MultiProviderClient(routedAuth);
+if (!routedClient.fallbackClient || routedClient.fallbackClient.providerName !== "Gemini") throw new Error("Gemini was not attached as the second provider");
+if (!routedClient.fallbackClient.fallbackClient || routedClient.fallbackClient.fallbackClient.providerName !== "NVIDIA NIM") throw new Error("NVIDIA was not attached as the third provider");
+if (!routedClient.fallbackClient.fallbackClient.fallbackClient || routedClient.fallbackClient.fallbackClient.fallbackClient.providerName !== "Cloudflare Workers AI") throw new Error("Cloudflare was not attached as the fourth provider");
+if (!routedClient.fallbackClient.fallbackClient.fallbackClient.fallbackClient || routedClient.fallbackClient.fallbackClient.fallbackClient.fallbackClient.providerName !== "DeepSeek") throw new Error("DeepSeek was not attached as the fifth provider");
+if (new MultiProviderAuth({}).complete) throw new Error("empty provider configuration must not report ready");
+const savedEnv = {
+  AI_PROVIDER_ORDER: process.env.AI_PROVIDER_ORDER,
+  OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+  NVIDIA_API_KEY: process.env.NVIDIA_API_KEY,
+  GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+  CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
+  CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
+  DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY,
+  DEEPSEEK_ALLOWED_MODELS: process.env.DEEPSEEK_ALLOWED_MODELS
+};
+process.env.AI_PROVIDER_ORDER = "openrouter,nvidia";
+process.env.OPENROUTER_API_KEY = "openrouter-test-key";
+process.env.NVIDIA_API_KEY = "nvidia-test-key";
+delete process.env.DEEPSEEK_API_KEY;
+process.env.DEEPSEEK_ALLOWED_MODELS = "deepseek-chat,deepseek-reasoner";
+const primaryModelSwitch = require("../src/model_switch");
+if (primaryModelSwitch.available()[0] !== "openrouter/free") throw new Error("primary-provider model switch must not inherit DeepSeek-only models");
+for (const [key, value] of Object.entries(savedEnv)) {
+  if (value === undefined) delete process.env[key];
+  else process.env[key] = value;
+}
+
+'''
+    tests_path.write_text(tests_source, encoding="utf-8")
+
+replace_once("tests/run.js", """if (!startSource.includes("client.fallbackClient = localVisionClient") || !startSource.includes("Preserve the identity and instructions already present")) throw new Error("Mills must have an independent local tool-call fallback");
+""", """if (!startSource.includes("client.fallbackClient = millsLocalFallback") || !startSource.includes("Preserve the identity and instructions already present")) throw new Error("Mills must have an independent local tool-call fallback");
+""", "assert the local fallback is appended behind the provider chain")
