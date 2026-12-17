@@ -2582,3 +2582,7 @@ for (const [key, value] of Object.entries(savedEnv)) {
 replace_once("tests/run.js", """if (!startSource.includes("client.fallbackClient = localVisionClient") || !startSource.includes("Preserve the identity and instructions already present")) throw new Error("Mills must have an independent local tool-call fallback");
 """, """if (!startSource.includes("client.fallbackClient = millsLocalFallback") || !startSource.includes("Preserve the identity and instructions already present")) throw new Error("Mills must have an independent local tool-call fallback");
 """, "assert the local fallback is appended behind the provider chain")
+
+
+# Apply the provider-neutral response adapter after the original Mills runtime patches.
+subprocess.run([sys.executable, str(root / "scripts" / "upgrade-response-adapter.py"), str(root)], check=True)
