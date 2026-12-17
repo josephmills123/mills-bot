@@ -18,13 +18,14 @@ jobs:
     steps:
       - name: Cancel older active Mills controller runs
         env:
-          GH_TOKEN: \${{ github.token }}
-          GH_REPO: \${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t run_ids < <(gh run list --repo "$GH_REPO" --workflow mills-session.yml --branch main --status in_progress --json databaseId --jq '.[].databaseId')
-          for run_id in "\${run_ids[@]}"; do
+          gh run list --repo "$GH_REPO" --workflow mills-session.yml --branch main --status in_progress --json databaseId --jq '.[].databaseId' |
+          while IFS= read -r run_id; do
+            [ -z "$run_id" ] && continue
             if [ "$run_id" != "$GITHUB_RUN_ID" ]; then
               echo "Cancelling previous Mills controller run: $run_id"
               gh run cancel "$run_id" --repo "$GH_REPO"
