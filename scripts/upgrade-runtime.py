@@ -2525,12 +2525,8 @@ replace_once("src/agent.js", """    let usedRemoteFallback = false;
     let providerFallbacks = 0;
 """, "count bounded provider failovers per task")
 
-replace_once("src/agent.js", """        if (!usedRemoteFallback && !(this.state.active_task && this.state.active_task.fallback_used) && this.client && this.client.fallbackClient) {
-          usedRemoteFallback = true;
-""", """        const maxProviderFallbacks = Math.max(0, Number(config.env("AI_MAX_PROVIDER_FALLBACKS", "5")) || 5);
-        if (providerFallbacks < maxProviderFallbacks && this.client && this.client.fallbackClient) {
-          providerFallbacks += 1;
-""", "allow bounded failover across multiple API providers")
+# Multi-provider failover is implemented in the providerUnavailable branch above.
+
 
 replace_once("start.js", """          const localVisionClient = this.getAgentClient("favour");
           client.fallbackClient = localVisionClient;
