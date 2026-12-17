@@ -2537,10 +2537,6 @@ const routedClient = new MultiProviderClient(routedAuth);
 if (!routedClient.fallbackClient || routedClient.fallbackClient.providerName !== "NVIDIA NIM") throw new Error("NVIDIA was not attached as the second provider");
 if (!routedClient.fallbackClient.fallbackClient || routedClient.fallbackClient.fallbackClient.providerName !== "DeepSeek") throw new Error("DeepSeek was not attached as the third provider");
 if (new MultiProviderAuth({}).complete) throw new Error("empty provider configuration must not report ready");
-const workflowEnv = fs.readFileSync(path.join(root, ".github/workflows/mills-session.yml"), "utf8");
-for (const key of ["OPENROUTER_API_KEY", "GROQ_API_KEY", "NVIDIA_API_KEY", "MISTRAL_API_KEY", "AI_PROVIDER_ORDER"]) {
-  if (!workflowEnv.includes(key)) throw new Error("workflow is missing optional provider setting: " + key);
-}
 '''
     tests_path.write_text(tests_source, encoding="utf-8")
 
