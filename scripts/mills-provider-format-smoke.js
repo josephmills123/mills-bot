@@ -1,8 +1,8 @@
 "use strict";
 
-const { Auth } = require("./src/auth");
-const { Client } = require("./src/client");
-const toolcalls = require("./src/toolcalls");
+const { Auth } = require("../src/auth");
+const { Client } = require("../src/client");
+const toolcalls = require("../src/toolcalls");
 
 const system = [
   "You are Mills, an AI agent that controls tools through a text protocol.",
