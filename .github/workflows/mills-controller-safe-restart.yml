@@ -1,0 +1,33 @@
+name: Mills Controller Safe Restart
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mills-controller-safe-restart.yml"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  cancel-previous-controller:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Cancel older active Mills controller runs
+        env:
+          GH_TOKEN: \${{ github.token }}
+          GH_REPO: \${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t run_ids < <(gh run list --repo "$GH_REPO" --workflow mills-session.yml --branch main --status in_progress --json databaseId --jq '.[].databaseId')
+          for run_id in "\${run_ids[@]}"; do
+            if [ "$run_id" != "$GITHUB_RUN_ID" ]; then
+              echo "Cancelling previous Mills controller run: $run_id"
+              gh run cancel "$run_id" --repo "$GH_REPO"
+            fi
+          done
+          echo "Previous active controller cancellation requests submitted."
