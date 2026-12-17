@@ -83,6 +83,8 @@ Recipients can be mills, favour or both. Share a concise plan first, then verifi
 """;
 (root / "prompts").mkdir(parents=True, exist_ok=True);
 (root / "prompts" / "tool_manual_research.txt").write_text(research_manual.strip() + "\n", encoding="utf-8");
+if "Do not submit live quote or booking forms" in research_manual or "26-property roofing task" not in research_manual:
+    raise SystemExit("Roofing submission authorization manual is missing or contradictory")
 replace_once("src/config.js", '''  const ids = raw.split(/[,\s]+/).filter(Boolean);
   if (ids.includes(String(userId))) return true;
   // MCP jobs use an isolated session namespace but inherit the authenticated operator's rights.
