@@ -1,6 +1,20 @@
 name: Mills Source Inspection
 on:
   push:
+    paths:
+      - "mills-bot-upgrade.zip"
+      - "mills-bot.tar.gz"
+      - "mills-bot1.tar.gz"
+      - "*.zip"
+      - "*.tar.gz"
+      - "*.tgz"
+      - "*.tar"
+      - "patches/**"
+      - "scripts/patch-upgrade.js"
+      - "scripts/upgrade-runtime.py"
+      - "scripts/upgrade-response-adapter.py"
+      - "scripts/task-heartbeat.js"
+      - "runtime-overrides/**"
   workflow_dispatch:
 permissions:
   contents: read
