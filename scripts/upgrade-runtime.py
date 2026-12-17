@@ -2027,16 +2027,31 @@ replace_once("src/agent.js", """        if (!usedRemoteFallback && this.client &
           if (this.state.active_task) this.state.active_task.fallback_used = true;
 """, "prevent backup model fallback loops across resume attempts")
 
-replace_once("src/agent.js", """        return { text: reply, files };
-""", """        const recovered = await this.resumePausedTurn(refs, reply);
+replace_once("src/agent.js", """        if (this.state.active_task) {
+          this.state.active_task.last_error = String(reply).slice(0, 2000);
+          this.state.active_task.status = "paused";
+          this.state.active_task.updated_at = Date.now();
+        }
+        const friendly = /^request failed/i.test(reply)
+          ? "The model provider request failed. The exact provider error is saved in the task checkpoint; no tool action ran."
+          : reply;
+        return { text: friendly, files };
+""", """        if (this.state.active_task) {
+          this.state.active_task.last_error = String(reply).slice(0, 2000);
+          this.state.active_task.status = "paused";
+          this.state.active_task.updated_at = Date.now();
+        }
+        const recovered = await this.resumePausedTurn(refs, reply);
         if (recovered) return recovered;
         const friendly = /^request failed/i.test(reply)
-          ? "The connection paused before the next step. Your completed work is saved. Send continue and I'll resume from the checkpoint."
+          ? "The model provider request failed. The exact provider error is saved in the task checkpoint; no tool action ran."
           : reply;
         return { text: friendly, files };
 """, "automatically recover model transport failures")
 
 replace_once("src/agent.js", """        this.state.history.push({ role: "assistant", content: gaveUp ? toolcalls.strip(reply) : answer });
+        if (gaveUp && this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
+        else this.state.active_task = null;
         this.save();
         return { text: answer, files };
 """, """        const modelPaused = /connection paused before the next step|send continue.*resume from the checkpoint|saved (?:the )?completed work and paused|paused before the next action/i.test(answer);
@@ -2351,21 +2366,3 @@ For Both tasks, Mills is the coordinator: divide the work into independent assig
 
 After completing a substantial task, extract only reusable operational lessons (successful tool choice, verified workflow, recurring failure and fix) and save them through the memory tool. Never store credentials, private messages, or one-off sensitive data as learned memory. Reuse verified lessons on future tasks and revise them when new evidence contradicts them.
 """, encoding="utf-8")
-# Persist active task state on every real Agent turn so recovery has a checkpoint.
-agent_path = root / "src/agent.js"
-agent_source = agent_path.read_text()
-active_marker = "    const rounds = config.maxRounds(this.userId);"
-active_guard = "this.state.active_task = { prompt:"
-if active_guard not in agent_source:
-    if active_marker not in agent_source:
-        raise SystemExit("persist active task state: source anchor not found")
-    active_insert = '''    const rounds = config.maxRounds(this.userId);
-    if (!this.state.active_task) {
-      this.state.active_task = { prompt: String(message || "").slice(0, 1200), status: "running", started_at: Date.now(), updated_at: Date.now(), fallback_used: false };
-    } else {
-      this.state.active_task.status = "running";
-      this.state.active_task.updated_at = Date.now();
-    }
-    this.save();'''
-    agent_source = agent_source.replace(active_marker, active_insert, 1)
-    agent_path.write_text(agent_source)
