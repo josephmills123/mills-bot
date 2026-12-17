@@ -1,3 +1,4 @@
+# Dedicated real-device verification; does not depend on the long-running Mills controller.
 name: TikTok Android emulator install proof
 
 on:
