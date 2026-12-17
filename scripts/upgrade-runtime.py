@@ -2494,10 +2494,11 @@ const config = require("./config");
 const { Auth } = require("./auth");
 const DEFAULTS = ["deepseek-chat", "deepseek-reasoner"];
 function available() {
-  const raw = config.env("AI_ALLOWED_MODELS") || config.env("DEEPSEEK_ALLOWED_MODELS");
-  if (raw) return [...new Set(raw.split(",").map(x => x.trim()).filter(Boolean))];
   const auth = new Auth();
-  return auth.providers.length ? [auth.providers[0].model] : DEFAULTS;
+  const primary = auth.providers[0];
+  const raw = config.env("AI_ALLOWED_MODELS") || (primary && primary.providerName === "DeepSeek" ? config.env("DEEPSEEK_ALLOWED_MODELS") : "");
+  if (raw) return [...new Set(raw.split(",").map(x => x.trim()).filter(Boolean))];
+  return primary ? [primary.model] : DEFAULTS;
 }
 function file() { return path.join(config.DATA_DIR, "active-model.json"); }
 function current(fallback = "deepseek-chat") {
@@ -2537,6 +2538,25 @@ const routedClient = new MultiProviderClient(routedAuth);
 if (!routedClient.fallbackClient || routedClient.fallbackClient.providerName !== "NVIDIA NIM") throw new Error("NVIDIA was not attached as the second provider");
 if (!routedClient.fallbackClient.fallbackClient || routedClient.fallbackClient.fallbackClient.providerName !== "DeepSeek") throw new Error("DeepSeek was not attached as the third provider");
 if (new MultiProviderAuth({}).complete) throw new Error("empty provider configuration must not report ready");
+const savedEnv = {
+  AI_PROVIDER_ORDER: process.env.AI_PROVIDER_ORDER,
+  OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+  NVIDIA_API_KEY: process.env.NVIDIA_API_KEY,
+  DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY,
+  DEEPSEEK_ALLOWED_MODELS: process.env.DEEPSEEK_ALLOWED_MODELS
+};
+process.env.AI_PROVIDER_ORDER = "openrouter,nvidia";
+process.env.OPENROUTER_API_KEY = "openrouter-test-key";
+process.env.NVIDIA_API_KEY = "nvidia-test-key";
+delete process.env.DEEPSEEK_API_KEY;
+process.env.DEEPSEEK_ALLOWED_MODELS = "deepseek-chat,deepseek-reasoner";
+const primaryModelSwitch = require("../src/model_switch");
+if (primaryModelSwitch.available()[0] !== "openrouter/free") throw new Error("primary-provider model switch must not inherit DeepSeek-only models");
+for (const [key, value] of Object.entries(savedEnv)) {
+  if (value === undefined) delete process.env[key];
+  else process.env[key] = value;
+}
+
 '''
     tests_path.write_text(tests_source, encoding="utf-8")
 
