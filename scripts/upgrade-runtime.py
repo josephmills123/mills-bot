@@ -1720,6 +1720,7 @@ const temperatureSource = fs.readFileSync(path.join(root, "src/client.js"), "utf
 const startConfigSource = fs.readFileSync(path.join(root, "start.js"), "utf8");
 if (!temperatureSource.includes("temperature: this.temperature ?? 0.6") || !startConfigSource.includes("client.temperature = 0.1;") || !startConfigSource.includes("client.maxTokens = 400;")) throw new Error("local agent calls must use deterministic, bounded generation");
 if (!startConfigSource.includes("FAVOUR_AI_PROVIDER_ORDER") || !startConfigSource.includes("quickClient.maxTokens = 500") || !startConfigSource.includes("quickMessage.refFileIds || []")) throw new Error("Favour fast-provider routing or independent quick-image lane is missing");
+if (!startConfigSource.includes('vision.uploadForClient(imageClient, target)') || !startConfigSource.includes(':tg:favour(?:$|:)')) throw new Error("Favour image references must use the same provider as the receiving agent");
 if (!startConfigSource.includes("const quickIntent = !heavyIntent")) throw new Error("quick Telegram interruption lane is disabled");
 if (!queueSource.includes('agent.state.active_task.status === "paused"') || !queueSource.includes("saved (?:the )?completed work and paused")) throw new Error("queue must resume every saved Agent pause instead of marking it completed");
 if (!queueSource.includes('typeof this.client === "function" ? this.client(agentName) : this.client') || !queueSource.includes("agent: agentName")) throw new Error("MCP task queue must preserve Mills/Favour identity and use the matching model client");
@@ -2635,5 +2636,11 @@ if "## mandatory response-only and format-validation contract" not in system_pro
 # Keep short text and screenshot/image requests responsive while a heavy task runs.
 # Quick turns use a capped model request and isolated transcript; side effects stay disabled.
 replace_once("start.js", """      const quickIntent = incoming.length <= 220 && !heavyIntent && !/^(?:continue|resume|keep going|retry)$/i.test(incoming);""", """      const quickIntent = !heavyIntent && (Boolean(message.media && message.media.kind === "image") || incoming.length <= 220) && !/^(?:continue|resume|keep going|retry)$/i.test(incoming);""", "enable safe quick text and image interruptions")
+
+# Favour quick-image sessions must upload image references through the same provider
+# that will consume them. Chat-scoped IDs include suffixes after the agent name.
+replace_once("start.js", 'const agentName = /:tg:favour$/.test(userId) ? "favour" : "mills";', 'const agentName = /:tg:favour(?:$|:)/.test(userId) ? "favour" : "mills";', "recognise Favour chat-scoped image sessions")
+replace_once("start.js", 'const refs = await vision.uploadForClient(this.getClient(), target);', 'const refs = await vision.uploadForClient(imageClient, target);', "upload Telegram images with the owning agent provider")
+
 replace_once("tests/run.js", """if (!telegramHandler.includes("queued this new request")) throw new Error("heavy Telegram requests must be queued behind active work");""", """if (!telegramHandler.includes("queued this new request")) throw new Error("new Telegram requests must be queued behind active work");
 if (!startSource.includes("const quickIntent = !heavyIntent") || !startSource.includes("quickMessage.refFileIds || []")) throw new Error("Telegram quick text and image interruption lane is disabled");""", "test Telegram quick interruption lane")
