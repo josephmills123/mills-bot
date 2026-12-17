@@ -2616,3 +2616,10 @@ This contract controls response shape; it does NOT mean skipping tools, research
 """
 if "## mandatory response-only and format-validation contract" not in system_prompt:
     system_prompt_path.write_text(system_prompt.rstrip() + "\n\n" + response_contract.strip() + "\n", encoding="utf-8")
+
+
+# Do not run a second model turn while the current Telegram task is active.
+# Short interruptions are queued too; only explicit status/stop commands bypass the queue.
+replace_once("start.js", """      const quickIntent = incoming.length <= 220 && !heavyIntent && !/^(?:continue|resume|keep going|retry)$/i.test(incoming);""", """      const quickIntent = false; // serialize turns: never reply concurrently with an active task.""", "prevent overlapping Telegram replies")
+replace_once("tests/run.js", """if (!telegramHandler.includes("queued this new request")) throw new Error("heavy Telegram requests must be queued behind active work");""", """if (!telegramHandler.includes("queued this new request")) throw new Error("new Telegram requests must be queued behind active work");
+if (!startSource.includes("const quickIntent = false")) throw new Error("Telegram must not start parallel quick replies during an active task");""", "test Telegram turn serialization")
