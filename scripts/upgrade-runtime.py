@@ -417,8 +417,34 @@ replace_once("src/mcp_queue.js", '''    let task = null;
                 .catch((error) => console.error("[mcp] checkpoint save failed:", error.message));
             }
           });
-          const resume = task.checkpoint
-            ? task.task + "\\n\\n[RECOVERY CHECKPOINT]\\n" + task.checkpoint + "\\nContinue from the last completed step. Do not repeat work already confirmed complete."
+          // A queue task must not inherit a previous task's enormous chat transcript.
+          // Keep the workspace and memory files shared, but start this model session clean.
+          let recoveryContext = "";
+          if (task.checkpoint) {
+            try {
+              const savedCheckpoint = JSON.parse(task.checkpoint);
+              const checkpointHistory = (Array.isArray(savedCheckpoint.history_tail) ? savedCheckpoint.history_tail : [])
+                .filter((entry) => entry && entry.role !== "user")
+                .slice(-2)
+                .map((entry) => ({ role: entry.role, content: String(entry.content || "").slice(0, 700) }));
+              recoveryContext = JSON.stringify({
+                status: savedCheckpoint.status || "paused",
+                progress: String(savedCheckpoint.checkpoint || "").slice(-3000),
+                history_tail: checkpointHistory
+              });
+            } catch {
+              recoveryContext = String(task.checkpoint).slice(0, 4000);
+            }
+          }
+          agent.state.history = [];
+          agent.state.session_id = null;
+          agent.state.parent_message_id = null;
+          agent.state.active_task = null;
+          agent.state.pending_tool = null;
+          agent.autoContinueDepth = 0;
+          agent.save();
+          const resume = recoveryContext
+            ? task.task + "\\n\\n[COMPACT RECOVERY CHECKPOINT]\\n" + recoveryContext + "\\nContinue from the last verified completed step. Inspect saved output files and existing confirmations before repeating any external action."
             : task.task;
           result = await agent.turn(resume);
           let finalText = String(result && result.text || "").trim();
@@ -1651,6 +1677,7 @@ if (safeMcpPath.includes(":") || safeMcpPath.includes("/")) throw new Error("MCP
 
 replace_once("tests/run.js", '''const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");''', '''const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");
 if (!queueSource.includes("/runner/heartbeat") || !queueSource.includes("/runner/checkpoint")) throw new Error("MCP queue lease and checkpoint recovery missing");
+if (!queueSource.includes("agent.state.history = []") || !queueSource.includes("agent.state.active_task = null") || !queueSource.includes("[COMPACT RECOVERY CHECKPOINT]")) throw new Error("MCP queue must isolate each task's model context and compact recovery checkpoints");
 if (queueSource.includes("heartbeat.unref") || !queueSource.includes("}, 15000)")) throw new Error("long-task heartbeats must remain active and renew every 15 seconds");
 if (!queueSource.includes('spawn(process.execPath') || !queueSource.includes("task-heartbeat.js")) throw new Error("long-task lease heartbeat must run independently of the agent event loop");
 if (!queueSource.includes("continuationCount < 8") || !queueSource.includes("task paused after")) throw new Error("long queue tasks must continue after a checkpoint pause");
