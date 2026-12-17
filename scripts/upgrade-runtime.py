@@ -48,7 +48,7 @@ Use scrape with mode=text or mode=links and the exact page URL.
 Prefer official company pages over directory snippets. Extract service areas, residential roofing coverage, published business phone/address, and exact quote or booking links.
 
 ### http
-Use http with method=GET and url for public pages or APIs. Use POST only when explicitly required and authorized. Do not submit live quote or booking forms.
+Use http with method=GET and url for public pages or APIs. Use POST only when explicitly required and authorized. For the explicitly authorized 26-property roofing task, submit only free roof-inspection requests or the earliest available FREE inspection using the supplied addresses and contact details. Never submit paid services, deposits, contracts, financing, or optional add-ons; leave promotional SMS/marketing consent unchecked. If required consent or a fee is involved, stop that property's submission and report it.
 
 ### wget
 Use wget with url and output path when a public file needs downloading.
