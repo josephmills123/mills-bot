@@ -104,12 +104,27 @@ jobs:
           node --check src/model_switch.js
           node --check src/device_tools.js
           node --check src/telegram.js
+      - name: Restore npm dependency cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('mills-bot-upgrade.zip') }}
+          restore-keys: |
+            npm-${{ runner.os }}-
+      - name: Restore Python package cache
+        if: runner.os == 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-linux-${{ hashFiles('mills-bot-upgrade.zip') }}
+          restore-keys: |
+            pip-linux-
       - name: Install system and Node dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg blender imagemagick build-essential python3-venv python3-dev zip unzip
-          python -m pip install --upgrade yt-dlp
-          npm ci
+          python -m pip install --cache-dir ~/.cache/pip --upgrade yt-dlp
+          npm ci --prefer-offline --no-audit --no-fund
           npm test
       - name: Restore Favour local model cache
         if: env.FAVOUR_LOCAL_LLM == 'true'
@@ -175,12 +190,19 @@ jobs:
           node --check start.js
           node --check src/device_tools.js
           node --check src/telegram.js
+      - name: Restore npm dependency cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('mills-bot-upgrade.zip') }}
+          restore-keys: |
+            npm-${{ runner.os }}-
       - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-          python -m pip install --upgrade yt-dlp
-          npm ci
+          python -m pip install --cache-dir ~/.cache/pip --upgrade yt-dlp
+          npm ci --prefer-offline --no-audit --no-fund
           npm test
       - name: Enable KVM acceleration
         shell: bash
@@ -198,7 +220,7 @@ jobs:
           profile: pixel_2
           emulator-boot-timeout: 900
           disable-linux-hw-accel: false
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
           script: |
             node scripts/android-device-smoke.js
@@ -236,9 +258,16 @@ jobs:
           node --check start.js
           node --check src/device_tools.js
           node --check src/telegram.js
+      - name: Restore npm dependency cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('mills-bot-upgrade.zip') }}
+          restore-keys: |
+            npm-${{ runner.os }}-
       - name: Install dependencies
         shell: pwsh
-        run: npm ci
+        run: npm ci --prefer-offline --no-audit --no-fund
       - name: Verify Windows desktop and app installation
         shell: pwsh
         run: node scripts/windows-device-smoke.js
