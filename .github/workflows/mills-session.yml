@@ -17,7 +17,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: mills-bot-controller-v9
+  group: mills-bot-controller-v10
   # Keep the long-running Telegram/MCP controller alive while new commits arrive.
   # Cancelling this job interrupts active agent turns and strands queued tasks.
   cancel-in-progress: false
