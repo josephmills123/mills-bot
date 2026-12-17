@@ -2543,3 +2543,7 @@ for (const key of ["OPENROUTER_API_KEY", "GROQ_API_KEY", "NVIDIA_API_KEY", "MIST
 }
 '''
     tests_path.write_text(tests_source, encoding="utf-8")
+
+replace_once("tests/run.js", """if (!startSource.includes("client.fallbackClient = localVisionClient") || !startSource.includes("Preserve the identity and instructions already present")) throw new Error("Mills must have an independent local tool-call fallback");
+""", """if (!startSource.includes("client.fallbackClient = millsLocalFallback") || !startSource.includes("Preserve the identity and instructions already present")) throw new Error("Mills must have an independent local tool-call fallback");
+""", "assert the local fallback is appended behind the provider chain")
