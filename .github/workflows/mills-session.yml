@@ -69,7 +69,7 @@ jobs:
     env:
       MILLS_ROLE: controller
       MILLS_WORKER_TYPE: controller
-      FAVOUR_LOCAL_LLM: "false"
+      FAVOUR_LOCAL_LLM: "true"
       FAVOUR_LOCAL_MODEL: qwen3-vl:4b-instruct
       FAVOUR_LOCAL_BASE_URL: http://127.0.0.1:11434/v1
       FAVOUR_LOCAL_API_KEY: ollama
