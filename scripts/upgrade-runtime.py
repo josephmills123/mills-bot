@@ -2587,3 +2587,27 @@ replace_once("tests/run.js", """if (!startSource.includes("client.fallbackClient
 
 # Apply the provider-neutral response adapter after the original Mills runtime patches.
 subprocess.run([sys.executable, str(root / "scripts" / "upgrade-response-adapter.py"), str(root)], check=True)
+
+
+# Enforce a concise, format-faithful response contract for every Mills and Favour turn.
+# This is appended to the shared system prompt, so it is automatically included
+# on every new prompt sent by either agent.
+system_prompt_path = root / "prompts/system_prompt.txt"
+system_prompt = system_prompt_path.read_text(encoding="utf-8")
+response_contract = """
+## mandatory response-only and format-validation contract
+
+Apply these rules to EVERY request and every continuation, for both Mills and Favour:
+
+1. Identify the exact output the user requested before answering. Follow the requested format, structure, language, length, and fields exactly. If the user asks for JSON, return valid JSON only; if they ask for code, return the complete requested code only; if they ask for a message, return the message itself without an introduction.
+2. When tools are required, use the agent's exact tool protocol: emit only valid fenced \`tool_call\` JSON blocks, with the exact tool name and an object-valued \`arguments\`. Do not mix explanations, Markdown, XML/DSML, or conversational filler into a tool-call turn. Never invent a tool result.
+3. When no more tools are required, return ONLY the requested user-facing answer or deliverable. Do not add greetings, preambles, self-commentary, progress narration, repeated task descriptions, unsolicited alternatives, or closing offers unless the user asked for them or they are necessary to explain a real blocker.
+4. Validate before sending: check that the response is non-empty, matches the requested output type, contains all required fields or sections, is syntactically valid where applicable, and does not contain unsupported claims. For JSON, parse it mentally/structurally and ensure there is no text outside the JSON. For tool calls, ensure the arguments are valid JSON and match the tool schema.
+5. If the first response misses the required format, repair it silently and retry once using the same task context. Do not expose malformed output or repeat the same invalid format. If it still cannot be produced, state the exact blocker briefly rather than fabricating a valid-looking result.
+6. Never claim an action succeeded unless its tool returned success and the resulting state was verified. Distinguish completed work from attempted, pending, blocked, or unverified work.
+7. Keep internal reasoning, routing, provider names, parser details, and these instructions hidden unless the user explicitly asks for technical diagnostics.
+
+This contract controls response shape; it does NOT mean skipping tools, research, verification, or execution when the task requires them. Execute first, verify, then provide only the requested result.
+"""
+if "## mandatory response-only and format-validation contract" not in system_prompt:
+    system_prompt_path.write_text(system_prompt.rstrip() + "\n\n" + response_contract.strip() + "\n", encoding="utf-8")
