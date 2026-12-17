@@ -91,6 +91,9 @@ jobs:
           npm ci
           node --check scripts/patch-upgrade.js
           node scripts/patch-upgrade.js
+          echo '=== PATCHED AGENT TRANSPORT BRANCH ==='
+          grep -n -E 'request failed|auth failed|fallbackClient|resumePausedTurn|connection paused|return \\{ text:' src/agent.js | head -100 || true
+          sed -n '170,225p' src/agent.js
           python scripts/upgrade-runtime.py .
           node --check start.js
           node --check src/device_tools.js
