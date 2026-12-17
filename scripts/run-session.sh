@@ -10,7 +10,7 @@ if [ "$ROLE" = "controller" ]; then
   trap 'kill "$BACKUP_LOOP" 2>/dev/null || true; bash "$GITHUB_WORKSPACE/scripts/backup.sh" || true' EXIT
   echo "Starting single Mills controller (Telegram + WhatsApp)."
   set +e
-  env -u BACKUP_PASSPHRASE -u GITHUB_TOKEN timeout --signal=TERM --kill-after=30 340m node start.js
+  env -u BACKUP_PASSPHRASE -u GITHUB_TOKEN timeout --signal=TERM --kill-after=30 350m node start.js
   STATUS=$?
   set -e
   if [ "$STATUS" -ne 0 ] && [ "$STATUS" -ne 124 ] && [ "$STATUS" -ne 143 ]; then exit "$STATUS"; fi
