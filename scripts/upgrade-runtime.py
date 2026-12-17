@@ -2189,3 +2189,119 @@ tests_path.write_text(tests_path.read_text() + '''
 const telegramKeyboardSource = fs.readFileSync(path.join(root, "src/telegram.js"), "utf8");
 if (!telegramKeyboardSource.includes("sendMenu") || !telegramKeyboardSource.includes("keyboardRoutes") || !telegramKeyboardSource.includes("reply_markup")) throw new Error("persistent Telegram reply keyboard or message routing is missing");
 ''')
+
+
+# Operator-controlled task cancellation.
+replace_once("src/agent.js", """    this.progress = typeof opts.progress === "function" ? opts.progress : null;
+    this.state = stateStore.ensureSession(userId);
+""", """    this.progress = typeof opts.progress === "function" ? opts.progress : null;
+    this.cancelToken = opts.cancelToken || { cancelled: false };
+    this.state = stateStore.ensureSession(userId);
+""", "wire per-task cancellation token")
+
+replace_once("src/agent.js", """  async resumePausedTurn(refFileIds = null, reason = "") {
+""", """  finishCancelled(files = []) {
+    this.state.pending_tool = null;
+    this.state.active_task = null;
+    this.state.history.push({ role: "assistant", content: "[Task stopped by the operator at a safe checkpoint.]" });
+    this.save();
+    return { text: "Stopped. I won't start any more steps for that task.", files };
+  }
+
+  async resumePausedTurn(refFileIds = null, reason = "") {
+""", "add safe task cancellation completion")
+
+replace_once("src/agent.js", """    const requested = String(message || "").trim();
+    const resumeRequested = /^(?:continue|resume|keep going|retry)\\.?$/i.test(requested);
+""", """    const requested = String(message || "").trim();
+    if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled([]);
+    const resumeRequested = /^(?:continue|resume|keep going|retry)\\.?$/i.test(requested);
+""", "honour cancellation before starting a turn")
+
+replace_once("src/agent.js", """      let result;
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+""", """      if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled(files);
+      let result;
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+""", "honour cancellation before each model request")
+
+replace_once("src/agent.js", """      const reply = result.text || "";
+""", """      if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled(files);
+      const reply = result.text || "";
+""", "honour cancellation after model response before tools")
+
+replace_once("src/agent.js", """      for (const call of calls) {
+        let output;
+""", """      for (const call of calls) {
+        if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled(files);
+        let output;
+""", "prevent subsequent tool calls after stop")
+
+replace_once("start.js", """      const runningTask = this.activeTelegramTasks && this.activeTelegramTasks.get(userId);
+      const incoming = String(messageText || "").trim();
+      const statusRequest = /^(?:status|progress|what are you doing|what are you working on|are you busy|task status|any update)\\??$/i.test(incoming);
+""", """      const runningTask = this.activeTelegramTasks && this.activeTelegramTasks.get(userId);
+      const incoming = String(messageText || "").trim();
+      const stopRequest = /^(?:\\/?)(?:stop|cancel|abort|halt)(?:\\s+(?:task|job|work))?[.!]?$/i.test(incoming);
+      if (runningTask && stopRequest) {
+        if (runningTask.cancelToken) runningTask.cancelToken.cancelled = true;
+        runningTask.status = "cancelling";
+        await telegram.sendText(chatId, "🛑 Stop requested. I'll let the current non-interruptible tool finish safely, then stop before starting another action.");
+        return;
+      }
+      const statusRequest = /^(?:status|progress|what are you doing|what are you working on|are you busy|task status|any update)\\??$/i.test(incoming);
+""", "handle Telegram stop commands before queueing new work")
+
+replace_once("start.js", """        this.activeTelegramTasks.set(userId, {
+          agent: botName,
+          task: String(messageText || "ongoing task").slice(0, 220),
+          started_at: Date.now()
+        });
+""", """        this.activeTelegramTasks.set(userId, {
+          agent: botName,
+          task: String(messageText || "ongoing task").slice(0, 220),
+          started_at: Date.now(),
+          status: "running",
+          cancelToken: { cancelled: false }
+        });
+""", "create cancellable Telegram task record")
+
+replace_once("start.js", """        const agent = new Agent(this.getAgentClient(botName), userId, {
+          takeSteer: () => this.takeSteer(userId),
+""", """        const agent = new Agent(this.getAgentClient(botName), userId, {
+          cancelToken: this.activeTelegramTasks.get(userId)?.cancelToken,
+          takeSteer: () => this.takeSteer(userId),
+""", "connect Telegram stop control to Agent")
+
+replace_once("src/telegram.js", """            [{ text: "🤝 Both" }, { text: "⏭ Continue" }],
+""", """            [{ text: "🤝 Both" }, { text: "⏭ Continue" }, { text: "🛑 Stop" }],
+""", "add one-tap Telegram stop button")
+
+replace_once("src/telegram.js", """      "⏭ Continue": "continue",
+""", """      "⏭ Continue": "continue",
+      "🛑 Stop": "/stop",
+""", "route Telegram stop button")
+
+replace_once("tests/run.js", """if (!telegramHandler.includes("queued this new request")) throw new Error("heavy Telegram requests must be queued behind active work");
+""", """if (!telegramHandler.includes("queued this new request")) throw new Error("heavy Telegram requests must be queued behind active work");
+if (!telegramHandler.includes("stopRequest") || !telegramHandler.includes("cancelToken")) throw new Error("Telegram stop command is not connected to active tasks");
+const cancellationSource = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
+if (!cancellationSource.includes("finishCancelled") || !cancellationSource.includes("this.cancelToken.cancelled")) throw new Error("Agent safe cancellation checks are missing");
+""", "test operator cancellation wiring")
+
+system_prompt_path = root / "prompts/system_prompt.txt"
+system_prompt = system_prompt_path.read_text()
+if "## continuous improvement and skill learning" not in system_prompt:
+    system_prompt_path.write_text(system_prompt.rstrip() + """
+
+## continuous improvement and skill learning
+For each task, use a plan, execute, verify, report loop. For multi-step work, save a concise checkpoint after each meaningful milestone and verify side effects before repeating them. If a tool or provider fails, diagnose it, retry with a different method when appropriate, and preserve completed work. Do not repeat the same failed action indefinitely.
+
+When a capability is missing, inspect the available tool manual and discover the relevant connector, API, package, or documented integration before asking the operator. Ask only when credentials, device approval, payment, irreversible changes, or an essential preference is genuinely required. Never claim a tool is installed or connected until a real health check succeeds.
+
+When the operator says stop, cancel, abort, or halt, stop at the next safe boundary and do not begin another tool action. Tell the operator if one currently running external action could not be interrupted immediately.
+
+For Both tasks, Mills is the coordinator: divide the work into independent assignments, send Favour a concrete work package, wait for its findings, compare evidence, and have the other agent independently review the result. Avoid duplicate work unless an independent check is useful.
+
+After completing a substantial task, extract only reusable operational lessons (successful tool choice, verified workflow, recurring failure and fix) and save them through the memory tool. Never store credentials, private messages, or one-off sensitive data as learned memory. Reuse verified lessons on future tasks and revise them when new evidence contradicts them.
+""", encoding="utf-8")
