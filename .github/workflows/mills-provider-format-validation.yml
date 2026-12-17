@@ -1,0 +1,75 @@
+name: Mills Provider Response Format Validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/mills-provider-format-smoke.js"
+      - "scripts/upgrade-response-adapter.py"
+      - "scripts/upgrade-runtime.py"
+      - "mills-bot-upgrade.zip"
+      - ".github/workflows/mills-provider-format-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mills-provider-format-validation
+  cancel-in-progress: true
+
+jobs:
+  provider-format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DEEPSEEK_API_KEY: \${{ secrets.DEEPSEEK_API_KEY }}
+      DEEPSEEK_BASE_URL: https://api.sandbase.ai/v1
+      DEEPSEEK_MODEL: deepseek/deepseek-v4.1-flash:free
+      AI_PROVIDER_ORDER: \${{ vars.AI_PROVIDER_ORDER }}
+      OPENROUTER_API_KEY: \${{ secrets.OPENROUTER_API_KEY }}
+      OPENROUTER_BASE_URL: https://openrouter.ai/api/v1
+      OPENROUTER_MODEL: \${{ vars.OPENROUTER_MODEL }}
+      OPENROUTER_HTTP_REFERER: https://eunknowntech.com
+      GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
+      GEMINI_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
+      GEMINI_MODEL: \${{ vars.GEMINI_MODEL }}
+      GROQ_API_KEY: \${{ secrets.GROQ_API_KEY }}
+      GROQ_BASE_URL: https://api.groq.com/openai/v1
+      GROQ_MODEL: \${{ vars.GROQ_MODEL }}
+      NVIDIA_API_KEY: \${{ secrets.NVIDIA_API_KEY }}
+      NVIDIA_BASE_URL: https://integrate.api.nvidia.com/v1
+      NVIDIA_MODEL: \${{ vars.NVIDIA_MODEL }}
+      MISTRAL_API_KEY: \${{ secrets.MISTRAL_API_KEY }}
+      MISTRAL_BASE_URL: https://api.mistral.ai/v1
+      MISTRAL_MODEL: \${{ vars.MISTRAL_MODEL }}
+      CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_BASE_URL: \${{ vars.CLOUDFLARE_BASE_URL }}
+      CLOUDFLARE_MODEL: \${{ vars.CLOUDFLARE_MODEL }}
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Extract and patch the original Mills application
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mills-package"
+          unzip -q mills-bot-upgrade.zip -d "$RUNNER_TEMP/mills-package"
+          PACKAGE_JSON="$(find "$RUNNER_TEMP/mills-package" -path "*/node_modules" -prune -o -name package.json -type f -print -quit)"
+          test -n "$PACKAGE_JSON"
+          APP_DIR="$(dirname "$PACKAGE_JSON")"
+          cp -a "$APP_DIR/." "$GITHUB_WORKSPACE/"
+          cp runtime-overrides/ms365_mcp.js src/ms365_mcp.js
+          cp runtime-overrides/device_tools.js src/device_tools.js
+          cp runtime-overrides/team.js src/team.js
+          cp scripts/upgrade-runtime.py upgrade-runtime.py
+          node scripts/patch-upgrade.js
+          npm ci
+          python upgrade-runtime.py "$GITHUB_WORKSPACE"
+          node --check src/client.js
+      - name: Send a real tool-call prompt to every configured provider
+        run: node scripts/mills-provider-format-smoke.js
