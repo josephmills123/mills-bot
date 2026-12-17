@@ -608,6 +608,7 @@ if (!startSource.includes('telegramUserId + ":tg:" + botName')) throw new Error(
 if (!startSource.includes("getAgentClient(botName)")) throw new Error("Telegram model clients are not isolated");
 if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");
 const agentSource = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
+if (!agentSource.includes("providerFallbacks < maxProviderFallbacks") || !agentSource.includes("next configured provider automatically")) throw new Error("provider 402/429 errors must traverse the configured fallback chain");
 if (!agentSource.includes("daily limit|quota exceeded|insufficient quota|rate.?limit") || !agentSource.includes("providerUnavailable") || !agentSource.includes("Switching to ")) throw new Error("daily quota and HTTP 429 errors must trigger the backup model");
 if (!startSource.includes("describeImage") || !fs.readFileSync(path.join(root, "src/agent.js"), "utf8").includes("this.client.describeImage")) throw new Error("Local vision path for app screenshots is missing");
 
@@ -1254,15 +1255,17 @@ replace_once("src/agent.js", '''      const result = await this.client.ask(
 replace_once("src/agent.js", '''      if (reply.startsWith("auth failed") || reply.startsWith("request failed")) {\n        if (!this.state.session_id) {\n''', '''      const providerUnavailable = /^(?:auth failed|request failed)/i.test(reply) ||
         /(?:daily limit|quota exceeded|insufficient quota|rate.?limit|too many requests|http\\s*429|billing hard limit)/i.test(reply);
       if (providerUnavailable) {
-        if (!usedRemoteFallback && this.client && this.client.fallbackClient) {
-          usedRemoteFallback = true;
+        const maxProviderFallbacks = Math.max(0, Number(config.env("AI_MAX_PROVIDER_FALLBACKS", "5")) || 5);
+        if (providerFallbacks < maxProviderFallbacks && this.client && this.client.fallbackClient) {
+          providerFallbacks += 1;
           const failedBrain = this.client.brainName || this.client.model || "primary model";
-          const backupBrain = this.client.fallbackClient.brainName || this.client.fallbackClient.model || "backup model";
+          const backup = this.client.fallbackClient;
+          const backupBrain = backup.brainName || backup.model || "backup model";
           this.state.history.push({ role: "assistant", content: "[Provider " + failedBrain + " is unavailable or quota-limited. Switching to " + backupBrain + ". No tool action was executed in the failed model attempt.]" });
-          this.client = this.client.fallbackClient;
+          this.client = backup;
           replay = true;
           sendSystem = true;
-          pending = "Continue the original request using the available tools. Preserve completed work and do not repeat side effects.";
+          pending = "Continue the original request using the available tools. Preserve completed work and do not repeat side effects. If this provider also fails, use the next configured provider automatically.";
           this.save();
           continue;
         }
@@ -2387,6 +2390,16 @@ if "## continuous improvement and skill learning" not in system_prompt:
     system_prompt_path.write_text(system_prompt.rstrip() + """
 
 ## continuous improvement and skill learning
+## autonomous execution and decision-making
+Do not ask the operator to supply URLs, package names, download sources, commands, or routine technical decisions that you can research yourself.
+For an installation or setup request, independently identify the target app and platform, inspect the available device capabilities, check whether an app store is installed, search the official vendor download page and official store listing, and compare a trusted repository only when the official route is unavailable.
+Choose the best viable route based on device architecture, Android version, package format, network reachability, and whether the emulator has Google Play. If a download page is dynamic, inspect its links, redirects, network requests, and page source; do not stop just because a simple APK regex finds no URL.
+If the first route is blocked, switch to another researched route such as the Play Store on a Play-enabled emulator, an official vendor APK, or a reputable repository. Verify publisher, package ID, signing certificate or checksum where available before installation.
+Never ask the operator to fetch a link that you can discover with the browser or web-search tools. Ask only if a real human-only step is required, such as account sign-in, CAPTCHA, payment, or explicit device permission.
+After installation, verify the exact package with package-manager output, launch it, wait for the app screen, and capture a screenshot. A booted emulator, launcher screen, download page, or empty home screen is not proof that the requested app is installed.
+When a tool is missing, search the tool manual and inspect the environment before declaring that the task is impossible. A missing browser binary in one worker does not prove that Android or Windows lacks a browser or network access.
+When an AI provider returns HTTP 402, 429, quota, billing, or rate-limit errors, automatically move to the next configured provider in the fallback chain, up to AI_MAX_PROVIDER_FALLBACKS. Do not ask the operator to top up an account unless every configured provider has been tried. Preserve the task checkpoint and continue without repeating completed side effects.
+
 For each task, use a plan, execute, verify, report loop. For multi-step work, save a concise checkpoint after each meaningful milestone and verify side effects before repeating them. If a tool or provider fails, diagnose it, retry with a different method when appropriate, and preserve completed work. Do not repeat the same failed action indefinitely.
 
 When a capability is missing, inspect the available tool manual and discover the relevant connector, API, package, or documented integration before asking the operator. Ask only when credentials, device approval, payment, irreversible changes, or an essential preference is genuinely required. Never claim a tool is installed or connected until a real health check succeeds.
