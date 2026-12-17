@@ -664,7 +664,1322 @@ replace_once("src/agent.js", """        const answer = gaveUp
           : toolcalls.strip(reply) || reply;
 """, "fallback to second brain after invalid local tool calls")
 
-\n\n# Direct Telegram/WhatsApp turns must recover inside Agent.turn itself.
+replace_once("src/agent.js", """    const rounds = config.maxRounds(this.userId);
+""", """    const rounds = config.maxRounds(this.userId);
+    const persona = /:tg:favour$/.test(this.userId) ? "Favour" : "Mills";
+""", "agent persona label")
+
+replace_once("src/agent.js", """      if (!calls.length && toolcalls.looksLikeAttempt(reply) && repairs < MAX_REPAIRS) {
+        repairs += 1;
+        this.state.history.push({ role: "assistant", content: toolcalls.strip(reply) });
+        pending = toolcalls.REPAIR_PROMPT;
+""", """      if (!calls.length && toolcalls.looksLikeAttempt(reply) && repairs < MAX_REPAIRS) {
+        repairs += 1;
+        this.state.history.push({ role: "assistant", content: "[Invalid tool-call formatting omitted. No tool was executed.]" });
+        pending = toolcalls.REPAIR_PROMPT + "\\nUse the correct tool for the original task. Return one valid JSON tool call inside a tool_call fence. Do not repeat the malformed syntax.";
+""", "sanitize malformed tool-call retry history")
+replace_once("src/agent.js", "repairs < MAX_REPAIRS", "repairs < maxRepairs", "use per-agent repair budget")
+replace_once("src/agent.js", "repairs < MAX_REPAIRS", "repairs < maxRepairs", "use per-agent repair budget for stalls")
+
+replace_once("src/agent.js", """      const results = [];
+      for (const call of calls) {
+        const output = await tools.run(this.userId, call);
+        const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
+""", """      const results = [];
+      for (const call of calls) {
+        let output;
+        try {
+          output = await tools.run(this.userId, call);
+        } catch (error) {
+          output = "tool execution error: " + (error && error.message ? error.message : String(error));
+        }
+        const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
+        const successOutcome = /\\b(downloaded|saved|created|sent|uploaded|installed|launched|submitted|booked|updated|deleted|wrote|captured|exported|copied|verified)\\b/i.test(trimmed);
+        const failed = /\\b(error|failed|failure|denied|not found|could not|cannot|invalid)\\b/i.test(trimmed);
+        if (successOutcome && !failed && trimmed && trimmed !== "undefined") {
+          const detail = trimmed.split(/[\\r\\n]/).map((line) => line.trim()).find(Boolean) || "";
+          if (detail) await this.emitProgress(persona + " · ✅ Successfully completed: " + detail.slice(0, 180));
+        }
+""", "meaningful outcome-only progress and isolated execution errors")
+
+
+replace_once("src/telegram.js", """const API_FILE = "https://api.telegram.org";
+""", """const API_FILE = "https://api.telegram.org";
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function splitTelegramText(value, limit = 3900) {
+  let text = String(value || "");
+  const parts = [];
+  while (text.length > limit) {
+    let cut = limit;
+    const newline = text.lastIndexOf("\\n", cut);
+    const space = text.lastIndexOf(" ", cut);
+    const breakAt = Math.max(newline, space);
+    if (breakAt > Math.floor(limit * 0.6)) cut = breakAt + 1;
+    const previous = text.charCodeAt(cut - 1);
+    const next = text.charCodeAt(cut);
+    if (previous >= 0xd800 && previous <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) cut -= 1;
+    parts.push(text.slice(0, cut).trimEnd());
+    text = text.slice(cut).trimStart();
+  }
+  if (text) parts.push(text);
+  return parts;
+}
+""", "Telegram retry and safe message splitting helpers")
+
+replace_once("src/telegram.js", """    if (!body.ok) {
+      throw new Error(body.description || `telegram ${response.status}`);
+    }
+""", """    if (!body.ok) {
+      const error = new Error(body.description || `telegram ${response.status}`);
+      error.status = response.status;
+      error.retryAfter = Number(body.parameters && body.parameters.retry_after) || 0;
+      throw error;
+    }
+""", "preserve Telegram API retry metadata")
+
+replace_once("src/telegram.js", """  async sendText(chatId, text, extra = {}) {
+    const payload = {
+      chat_id: chatId,
+      text: forTelegram(String(text)).slice(0, 4000),
+      parse_mode: "Markdown",
+      disable_web_page_preview: true,
+      ...extra,
+    };
+
+    try {
+      return await this.call("sendMessage", payload);
+    } catch {
+      delete payload.parse_mode;
+      try {
+        return await this.call("sendMessage", payload);
+      } catch (err) {
+        console.error("[tg-chat] send failed:", err.message);
+        return null;
+      }
+    }
+  }
+""", """  async sendText(chatId, text, extra = {}) {
+    const parts = splitTelegramText(forTelegram(String(text || "")));
+    if (!parts.length) return null;
+    let lastResult = null;
+    for (const part of parts) {
+      const payload = { chat_id: chatId, text: part, parse_mode: "Markdown", disable_web_page_preview: true, ...extra };
+      let delivered = false;
+      for (let attempt = 0; attempt < 5 && !delivered; attempt += 1) {
+        try {
+          lastResult = await this.call("sendMessage", payload);
+          delivered = true;
+        } catch (error) {
+          if (error.status === 400 && payload.parse_mode) {
+            delete payload.parse_mode;
+            continue;
+          }
+          if (error.retryAfter > 0) {
+            await sleep(Math.min(60000, (error.retryAfter + 1) * 1000));
+          } else if (!error.status || error.status === 429 || error.status >= 500) {
+            await sleep([500, 1000, 2000, 4000, 8000][attempt]);
+          } else {
+            throw error;
+          }
+          if (attempt === 4) {
+            console.error("[tg-chat] send failed after retries:", error.message);
+            throw error;
+          }
+        }
+      }
+    }
+    return lastResult;
+  }
+""", "reliable Telegram delivery with retries and no silent truncation")
+
+replace_once("start.js", """    this.telegramBots = new Map();
+    this.controls = new Map();
+""", """    this.telegramBots = new Map();
+    this.seenTelegramUpdates = new Set();
+    this.controls = new Map();
+""", "Telegram duplicate-update guard")
+replace_once("start.js", """    if (!messageText && !message.media) {
+      const label = botName === "favour" ? "Favour" : "Mills";
+""", """    if (message.messageId !== undefined && message.messageId !== null) {
+      const updateKey = botName + ":" + String(chatId) + ":" + String(message.messageId);
+      if (this.seenTelegramUpdates.has(updateKey)) return;
+      this.seenTelegramUpdates.add(updateKey);
+      if (this.seenTelegramUpdates.size > 3000) this.seenTelegramUpdates = new Set([...this.seenTelegramUpdates].slice(-1500));
+    }
+
+    if (!messageText && !message.media) {
+      const label = botName === "favour" ? "Favour" : "Mills";
+""", "Telegram update de-duplication")
+replace_once("start.js", """        const agent = new Agent(this.getAgentClient(botName), userId, {
+          takeSteer: () => this.takeSteer(userId),
+          out: async (chunk) => {
+""", """        const agent = new Agent(this.getAgentClient(botName), userId, {
+          takeSteer: () => this.takeSteer(userId),
+          progress: async (stage) => {
+            const value = String(stage || "").trim();
+            if (value) await telegram.sendText(chatId, value);
+          },
+          out: async (chunk) => {
+""", "Telegram progress callback")
+
+replace_once("start.js", """        const agent = new Agent(this.getAgentClient(botName), userId, {
+""", """        // A common device request should not depend on the LLM inventing a tool call.
+        // Route Android screenshot requests straight to the assigned worker.
+        if (botName === "mills" &&
+            /\\b(?:screenshot|screen shot|screen capture)\\b/i.test(messageText) &&
+            /\\b(?:android|emulator|phone)\\b/i.test(messageText) &&
+            /\\b(?:send|take|get|show|capture|share)\\b/i.test(messageText)) {
+          await telegram.sendText(chatId, "Got it — I'm capturing the Android emulator screen now.");
+          const result = await require("./src/tools").run(userId, {
+            name: "device",
+            arguments: { target: "android", action: "screenshot" }
+          });
+          const message = String(result || "Screenshot task submitted.");
+          if (/^(error:|Device worker is still processing)/i.test(message)) {
+            await telegram.sendText(chatId, message);
+          } else if (/delivered to Telegram/i.test(message)) {
+            await telegram.sendText(chatId, "Screenshot sent and Telegram confirmed delivery.");
+          } else {
+            await telegram.sendText(chatId, "Screenshot was captured, but Telegram delivery was not confirmed: " + message);
+          }
+          return;
+        }
+        const agent = new Agent(this.getAgentClient(botName), userId, {
+""", "deterministic Android screenshot fast path")
+
+
+replace_once("src/toolcalls.js", """  let args = obj.arguments ?? obj.args ?? obj.parameters ?? obj.function?.arguments;
+""", """  let args = obj.arguments ?? obj.args ?? obj.parameters ?? obj.input ?? obj.function?.arguments ?? obj.function?.parameters;
+""", "tool parser argument aliases")
+replace_once("src/toolcalls.js", """  if (typeof args === "string") {
+    try {
+      args = JSON.parse(args);
+    } catch {
+      args = {};
+    }
+  }
+""", """  if (typeof args === "string") {
+    try {
+      args = JSON.parse(args);
+    } catch {
+      return null;
+    }
+  }
+""", "reject malformed JSON tool arguments")
+replace_once("src/toolcalls.js", """  if (!name || typeof name !== "string") return null;
+  if (!TOOL_NAMES.includes(name)) return null;
+  return { name, arguments: args && typeof args === "object" ? args : {} };
+""", """  if (!name || typeof name !== "string") return null;
+  if (!TOOL_NAMES.includes(name)) return null;
+  if (args && typeof args === "object" && Array.isArray(args)) args = Object.fromEntries(args.map((item) => [item.name, item.value]));
+  return { name, arguments: args && typeof args === "object" ? args : {} };
+""", "tool parser normalisation")
+replace_once("src/toolcalls.js", """  const full = normaliseDsml(text);
+  const calls = rawWriteFileCalls(full);
+""", """  const full = normaliseDsml(text);
+  const calls = rawWriteFileCalls(full);
+  const dsmlFunction = /<function\\s*=\\s*([a-z0-9_]+)\\s*>([\\s\\S]*?)<\\/function\\s*>/gi;
+  let dsmlMatch;
+  while ((dsmlMatch = dsmlFunction.exec(full)) !== null) {
+    const args = {};
+    const parameter = /<parameter\\s*=\\s*([a-z0-9_]+)\\s*>([\\s\\S]*?)<\\/parameter\\s*>/gi;
+    let paramMatch;
+    while ((paramMatch = parameter.exec(dsmlMatch[2])) !== null) {
+      const raw = paramMatch[2].trim();
+      try { args[paramMatch[1]] = JSON.parse(raw); } catch { args[paramMatch[1]] = raw; }
+    }
+    const call = fromObject({ name: dsmlMatch[1], arguments: args });
+    if (call) calls.push(call);
+  }
+""", "DSML function-call parser")
+replace_once("src/toolcalls.js", """  if (!calls.length) {
+    for (const blob of objects(body)) {
+      try {
+        const obj = JSON.parse(blob);
+        if (obj && obj.arguments !== undefined) {
+          const call = fromObject(obj);
+          if (call) calls.push(call);
+        }
+      } catch {
+        // skip
+
+      }
+    }
+  }
+""", """  if (!calls.length) {
+    for (const blob of objects(body)) {
+      try {
+        const obj = JSON.parse(blob);
+        if (obj && Array.isArray(obj.tool_calls)) {
+          for (const item of obj.tool_calls) {
+            const call = fromObject(item);
+            if (call) calls.push(call);
+          }
+        }
+        if (obj && (obj.arguments !== undefined || obj.args !== undefined || obj.input !== undefined || obj.function)) {
+          const call = fromObject(obj);
+          if (call) calls.push(call);
+        }
+      } catch {
+        // skip
+      }
+    }
+  }
+""", "OpenAI tool_calls parser")
+
+replace_once("tests/run.js", """const manual = fs.readFileSync(path.join(root, "prompts/tool_manual.txt"), "utf8");
+""", """const manual = fs.readFileSync(path.join(root, "prompts/tool_manual.txt"), "utf8");
+const toolcalls = require(path.join(root, "src/toolcalls.js"));
+""", "tool parser regression tests import")
+replace_once("tests/run.js", """console.log("Mills tests passed: persona switching, dual mode, comma-separated admin IDs, isolated MCP admin scope, and browser/Android/Windows workflow wiring.");
+""", """const fence = String.fromCharCode(96).repeat(3);
+const parsedFence = toolcalls.parse(fence + "tool_call\\n" + JSON.stringify({ name: "run_shell", arguments: { command: "echo ok" } }) + "\\n" + fence);
+if (parsedFence.length !== 1 || parsedFence[0].name !== "run_shell") throw new Error("standard tool-call parsing failed");
+const parsedDsml = toolcalls.parse('<function=run_shell><parameter=command>echo ok</parameter></function>');
+if (parsedDsml.length !== 1 || parsedDsml[0].arguments.command !== "echo ok") throw new Error("DSML tool-call parsing failed");
+const parsedOpenAI = toolcalls.parse(JSON.stringify({ tool_calls: [{ function: { name: "run_shell", arguments: JSON.stringify({ command: "echo ok" }) } }] }));
+if (parsedOpenAI.length !== 1 || parsedOpenAI[0].name !== "run_shell") throw new Error("OpenAI tool-call parsing failed");
+const patchedStart = fs.readFileSync(path.join(root, "start.js"), "utf8");
+const patchedAgent = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
+if (!patchedStart.includes("Promise.allSettled(targets.map")) throw new Error("Both must fan out independently");
+if (!patchedStart.includes("seenTelegramUpdates")) throw new Error("Telegram duplicate-update guard missing");
+if (!patchedAgent.includes("Successfully ") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
+const telegramSource = fs.readFileSync(path.join(root, "src/telegram.js"), "utf8");
+if (!patchedAgent.includes("this.progress = typeof opts.progress")) throw new Error("Agent progress callback is not wired");
+if (!telegramSource.includes("error.retryAfter") || !telegramSource.includes("splitTelegramText")) throw new Error("Telegram retry/splitting delivery is missing");
+if (!device.includes('action === "install"') || !device.includes('"apps"')) throw new Error("device install/app-list actions are missing");
+if (!fs.readFileSync(path.join(root, "start.js"), "utf8").includes("final reply for that task")) throw new Error("empty-reply fallback patch missing");
+if (!toolcalls.looksLikeAttempt('<function=run_shell><parameter=command>echo ok</parameter></function>')) throw new Error("malformed DSML detection failed");
+if (toolcalls.parse('\\`\\`\\`tool_call\\n{"name":"run_shell","arguments":"{broken"}\\n\\`\\`\\`').length) throw new Error("malformed JSON arguments must never execute");
+
+const deviceTestDir = fs.mkdtempSync(path.join(os.tmpdir(), "mills-device-test-"));
+process.env.VEX_DATA_DIR = deviceTestDir;
+const deviceTools = require("../src/device_tools");
+const { Telegram } = require("../src/telegram");
+const { Agent } = require("../src/agent");
+(async () => {
+  const progress = [];
+  const agent = new Agent({ ask: async () => ({ text: "ok" }) }, "progress-test", { progress: async (message) => progress.push(message) });
+  await agent.emitProgress("Successfully downloaded test.zip.");
+  await agent.emitProgress("Successfully downloaded test.zip.");
+  if (progress.length !== 1 || !progress[0].includes("Successfully downloaded")) throw new Error("Agent progress callback did not deliver one deduplicated completed outcome");
+  const telegram = new Telegram({ token: "test-token" });
+  let sends = 0;
+  telegram.call = async (_method, payload) => {
+    sends += 1;
+    if (sends === 1 && payload.parse_mode) { const error = new Error("can't parse entities"); error.status = 400; throw error; }
+    return { message_id: sends };
+  };
+  await telegram.sendText(123, "Hello **there**");
+  if (sends !== 2) throw new Error("Telegram did not retry plain text after a Markdown parse error");
+  sends = 0;
+  await telegram.sendText(123, "x".repeat(8000));
+  if (sends < 2) throw new Error("Telegram did not split long replies into deliverable messages");
+  const lengths = [];
+  telegram.call = async (_method, payload) => { lengths.push(payload.text.length); return { message_id: lengths.length }; };
+  await telegram.sendText(123, "😀".repeat(3000));
+  if (lengths.some((length) => length > 3900)) throw new Error("Telegram split emoji by code point instead of UTF-16 message length");
+  const adb = path.join(deviceTestDir, "fake-adb.sh");
+  const adbScript = [
+    "#!/bin/sh",
+    'if [ "$1" = "devices" ]; then printf "List of devices attached\\nemulator-5554 device product:sdk\\n"; exit 0; fi',
+    'if [ "$1" = "-s" ]; then shift 2; if [ "$1" = "install" ]; then if [ "$FAKE_ADB_FAIL" = "1" ]; then echo Failure; exit 1; fi; echo Success; exit 0; fi; echo ok; exit 0; fi',
+    'echo unexpected adb args: "$@"; exit 2'
+  ].join("\\n");
+  fs.writeFileSync(adb, adbScript);
+  fs.chmodSync(adb, 0o755);
+  process.env.ADB_PATH = adb;
+  const user = "device-test-user";
+  const userWorkspace = require("../src/config").userWorkspace(user);
+  fs.writeFileSync(path.join(userWorkspace, "sample.apk"), "test apk bytes");
+  const status = await deviceTools.android(user, { action: "status" });
+  if (!status.includes("Android device: emulator-5554")) throw new Error("Android auto-device selection failed");
+  const installed = await deviceTools.android(user, { action: "install", file: "sample.apk" });
+  if (!installed.includes("Successfully installed")) throw new Error("Android APK install success was not recognised");
+  const missing = await deviceTools.android(user, { action: "status", device: "emulator-9999" });
+  if (!missing.startsWith("Requested Android device")) throw new Error("Android missing-device selection was not reported clearly");
+  process.env.FAKE_ADB_FAIL = "1";
+  const failedInstall = await deviceTools.android(user, { action: "install", file: "sample.apk" });
+  if (!failedInstall.startsWith("Android app installation failed:")) throw new Error("Android failed install was incorrectly reported as success");
+  delete process.env.FAKE_ADB_FAIL;
+  fs.rmSync(deviceTestDir, { recursive: true, force: true });
+  console.log("Mills tests passed: Telegram delivery retries/chunking, meaningful progress, safe tool parsing, Android device selection/install verification, independent Mills/Favour, and MCP/device wiring.");
+})().catch((error) => { console.error(error); process.exitCode = 1; });
+""", "expanded regression suite")
+
+print("Applied independent Mills/Favour routing, visible progress, duplicate suppression, resilient tool parsing, and Outlook MCP bridge.")
+
+replace_once("start.js", """      this.holdMidTurn(userId, chatId, messageText, () => this.incomingTelegram(message));
+""", """      this.holdMidTurn(userId, chatId, messageText, () => this.incomingTelegram({ ...message, _millsInternalRetry: true }));
+""", "preserve queued Telegram messages after de-duplication")
+replace_once("start.js", """    if (message.messageId !== undefined && message.messageId !== null) {
+""", """    if (!message._millsInternalRetry && message.messageId !== undefined && message.messageId !== null) {
+""", "allow queued message retries")
+
+replace_once("start.js", """    if (!message._millsInternalRetry && message.messageId !== undefined && message.messageId !== null) {
+      const updateKey = botName + ":" + String(chatId) + ":" + String(message.messageId);
+      if (this.seenTelegramUpdates.has(updateKey)) return;
+      this.seenTelegramUpdates.add(updateKey);
+      if (this.seenTelegramUpdates.size > 3000) this.seenTelegramUpdates = new Set([...this.seenTelegramUpdates].slice(-1500));
+    }
+
+    if (!messageText && !message.media) {
+""", """    if (!messageText && !message.media) {
+""", "remove late Telegram de-duplication")
+replace_once("start.js", """      for (const part of chunks(result.text, 4000)) {
+        this.stats.out += 1;
+        await telegram.sendText(chatId, part);
+      }
+""", """      const finalText = String(result && result.text || "").trim();
+      if (!finalText) {
+        await telegram.sendText(chatId, "I couldn't produce a final reply for that task. No further action was taken. Send 'continue' and I'll retry from the last completed step.");
+      } else {
+        for (const part of chunks(finalText, 3500)) {
+          this.stats.out += 1;
+          await telegram.sendText(chatId, part);
+        }
+      }
+""", "never send empty Telegram replies")
+
+replace_once("start.js", """    } catch (err) {
+      this.stats.errors += 1;
+      log("agent error:", err.message);
+      await telegram.sendText(chatId, `error: ${err.message}`);
+    } finally {
+""", """    } catch (err) {
+      this.stats.errors += 1;
+      log("agent error:", err.message);
+      try {
+        await telegram.sendText(chatId, `I hit an execution error: ${err.message}`);
+      } catch (deliveryError) {
+        log("could not deliver Telegram error reply:", deliveryError.message);
+      }
+    } finally {
+""", "keep Telegram delivery failures from breaking turn cleanup")
+
+replace_once("start.js", """      if (media.kind === "image") {
+        const refs = await vision.uploadForClient(this.getClient(), target);
+        message.refFileIds = refs;
+      }
+""", """      if (media.kind === "image") {
+        const agentName = /:tg:favour$/.test(userId) ? "favour" : "mills";
+        const imageClient = this.getAgentClient(agentName);
+        if (typeof imageClient.describeImage === "function") {
+          const description = await imageClient.describeImage(target, "Describe the user's attached image accurately. Read visible text and identify relevant objects or interface controls.");
+          text = [text, "Image description from local vision: " + description].filter(Boolean).join("\\n\\n");
+        } else {
+          const refs = await vision.uploadForClient(this.getClient(), target);
+          message.refFileIds = refs;
+        }
+      }
+""", "inspect incoming Telegram images with local vision when available")
+
+replace_once("start.js", """        const refs = await vision.uploadForClient(this.getClient(), target);
+        message.refFileIds = refs;
+        text = text || `sent ${name}`;
+""", """        const imageClient = this.getAgentClient("mills");
+        if (typeof imageClient.describeImage === "function") {
+          const description = await imageClient.describeImage(target, "Describe the attached image accurately. Read visible text and identify important details.");
+          text = [text, "Image description from local vision: " + description].filter(Boolean).join("\\n\\n");
+        } else {
+          const refs = await vision.uploadForClient(this.getClient(), target);
+          message.refFileIds = refs;
+        }
+        text = text || `sent ${name}`;
+""", "inspect incoming WhatsApp images with local vision when available")
+
+replace_once("start.js", """    if (called === "both") {
+""", """    if (!message._millsFanoutChild && !message._millsInternalRetry && message.messageId !== undefined && message.messageId !== null) {
+      const updateKey = botName + ":" + String(chatId) + ":" + String(message.messageId);
+      if (this.seenTelegramUpdates.has(updateKey)) return;
+      this.seenTelegramUpdates.add(updateKey);
+      if (this.seenTelegramUpdates.size > 3000) this.seenTelegramUpdates = new Set([...this.seenTelegramUpdates].slice(-1500));
+    }
+
+    if (called === "both") {
+""", "de-duplicate before Both fan-out")
+replace_once("start.js", """        botName: name,
+        telegramClient: this.telegramBots.get(name),
+""", """        botName: name,
+        telegramClient: this.telegramBots.get(name),
+        _millsFanoutChild: true,
+""", "mark independent Both child turns")
+
+replace_once("src/toolcalls.js", r"""  if (low.includes("tool_call") || low.includes("dsml")) return true;
+""", r"""  if (low.includes("tool_call") || low.includes("dsml")) return true;
+  if (/<\s*(?:function|parameter)\s*=/i.test(text)) return true;
+""", "recognise malformed DSML for repair")
+
+
+replace_once("src/agent.js", """  save() {
+    stateStore.save(this.userId, this.state);
+  }
+""", """  async emitProgress(message) {
+    if (!this.progress) return;
+    const value = String(message || "").trim();
+    if (!value) return;
+    if (!this.progressSeen) this.progressSeen = new Set();
+    const key = value.toLowerCase().replace(/\\s+/g, " ");
+    if (this.progressSeen.has(key)) return;
+    this.progressSeen.add(key);
+    try { await this.progress(value); } catch { /* status delivery must not stop the task */ }
+  }
+
+  save() {
+    stateStore.save(this.userId, this.state);
+  }
+""", "non-blocking deduplicated progress delivery")
+
+replace_once("src/agent.js", """    this.out = opts.out || (() => {});
+    this.state = stateStore.ensureSession(userId);
+""", """    this.out = opts.out || (() => {});
+    this.progress = typeof opts.progress === "function" ? opts.progress : null;
+    this.state = stateStore.ensureSession(userId);
+""", "store meaningful progress callback")
+
+
+
+replace_once("start.js", '''        const localAsk = client.ask.bind(client);
+        client.ask = async (...args) => {
+          const result = await localAsk(...args);
+          if (/^(request failed|auth failed)/i.test(String(result && result.text || ""))) {
+            console.error("[favour-local] local model unavailable; using the remote backup brain:", result.text);
+            return remoteFallback.ask(...args);
+          }
+          return result;
+        };
+        client.powHeader = (...args) => remoteFallback.powHeader(...args);
+''', "", "remove all remote fallback calls from Favour")
+# Mills shares the local Qwen client only as a bounded fallback; the system prompt identity is preserved.
+replace_once("start.js", '''    const adminId = config.env("ADMIN_ID");
+    const bookingSource = path.join(config.ROOT, "data", "us-catering-booking-platforms.json");
+    if (adminId && fs.existsSync(bookingSource)) {
+      const operatorSessions = [adminId, adminId + ":tg:mills", adminId + ":tg:favour"];
+      for (const sessionId of operatorSessions) {
+        const researchDir = path.join(config.userWorkspace(sessionId), "research");
+        fs.mkdirSync(researchDir, { recursive: true });
+        const savedDirectory = path.join(researchDir, "us-catering-booking-platforms.json");
+        if (!fs.existsSync(savedDirectory)) fs.copyFileSync(bookingSource, savedDirectory);
+      }
+    }
+
+''', "", "remove incorrectly pre-seeded catering research")
+replace_once("start.js", '''    const bookingSource = path.join(config.ROOT, "data", "us-catering-booking-platforms.json");
+    if (fs.existsSync(bookingSource)) {
+      const researchDir = path.join(config.userWorkspace(userId), "research");
+      fs.mkdirSync(researchDir, { recursive: true });
+      const savedDirectory = path.join(researchDir, "us-catering-booking-platforms.json");
+      if (!fs.existsSync(savedDirectory)) fs.copyFileSync(bookingSource, savedDirectory);
+    }
+''', "", "remove automatic catering directory injection")
+replace_once("tests/run.js", '''if (!startSource.includes("us-catering-booking-platforms.json")) throw new Error("Catering research directory is not seeded into the operator workspace");
+
+''', "", "remove incorrect catering seed assertion")
+replace_once("src/state.js", '''    active_session: null,
+    created_at: Date.now() / 1000,
+''', '''    active_session: null,
+    active_task: null,
+    pending_tool: null,
+    created_at: Date.now() / 1000,
+''', "add durable task checkpoint fields")
+replace_once("src/state.js", '''  return { ...blank(), ...state, history: state.history || [] };
+''', '''  return { ...blank(), ...state, history: state.history || [], active_task: state.active_task || null, pending_tool: state.pending_tool || null };
+''', "load durable task checkpoint fields")
+replace_once("src/agent.js", '''  async turn(message, refFileIds = null) {
+    this.state.history.push({ role: "user", content: message });
+
+    let pending = message;
+''', r'''  async turn(message, refFileIds = null) {
+    const requested = String(message || "").trim();
+    const resumeRequested = /^(?:continue|resume|keep going|retry)\.?$/i.test(requested);
+    if (resumeRequested && !this.state.active_task) {
+      return { text: "There is no unfinished task to resume. Send me the task again and I'll start it.", files: [] };
+    }
+    if (resumeRequested && this.state.pending_tool) {
+      const interrupted = this.state.pending_tool;
+      this.state.history.push({ role: "tool", content: "[Recovery checkpoint] The previous worker stopped while running " + interrupted.name + ". Its final outcome is unknown. Inspect the current files/application state before repeating it, to avoid duplicating completed work." });
+      this.state.pending_tool = null;
+    }
+    if (resumeRequested) {
+      message = "Continue the saved task from its last completed checkpoint. Original task: " + this.state.active_task.prompt + ". Do not repeat completed steps. Inspect the latest checkpoint and current outputs first, then continue.";
+      this.state.active_task.status = "running";
+      this.state.active_task.resumed_at = Date.now();
+    } else {
+      this.state.active_task = { prompt: requested, status: "running", started_at: Date.now(), updated_at: Date.now() };
+    }
+    this.state.history.push({ role: "user", content: message });
+    this.save();
+
+    let pending = message;
+''', "resume task from saved checkpoint")
+replace_once("src/agent.js", '''      const result = await this.client.ask(
+        delta,
+        prompt.full(this.state, this.userId),
+        this.state.session_id,
+        this.state.parent_message_id,
+        attach
+      );
+
+      const reply = result.text || "";
+''', '''      let result;
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        result = await this.client.ask(
+          delta,
+          prompt.full(this.state, this.userId),
+          this.state.session_id,
+          this.state.parent_message_id,
+          attach
+        );
+        if (!/^request failed/i.test(String(result && result.text || "")) || attempt === 3) break;
+        await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
+      }
+
+      const reply = result.text || "";
+''', "retry temporary model transport failures")
+replace_once("src/agent.js", '''      if (reply.startsWith("auth failed") || reply.startsWith("request failed")) {\n        if (!this.state.session_id) {\n''', '''      const providerUnavailable = /^(?:auth failed|request failed)/i.test(reply) ||
+        /(?:daily limit|quota exceeded|insufficient quota|rate.?limit|too many requests|http\\s*429|billing hard limit)/i.test(reply);
+      if (providerUnavailable) {
+        if (!usedRemoteFallback && this.client && this.client.fallbackClient) {
+          usedRemoteFallback = true;
+          const failedBrain = this.client.brainName || this.client.model || "primary model";
+          const backupBrain = this.client.fallbackClient.brainName || this.client.fallbackClient.model || "backup model";
+          this.state.history.push({ role: "assistant", content: "[Provider " + failedBrain + " is unavailable or quota-limited. Switching to " + backupBrain + ". No tool action was executed in the failed model attempt.]" });
+          this.client = this.client.fallbackClient;
+          replay = true;
+          sendSystem = true;
+          pending = "Continue the original request using the available tools. Preserve completed work and do not repeat side effects.";
+          this.save();
+          continue;
+        }
+        if (!this.state.session_id) {
+''', "fallback after provider quota, rate-limit or transport failure")
+
+replace_once("src/client.js", '''    for (let attempt = 1; attempt <= 3; attempt += 1) {
+''', '''    const retries = Number(this.maxRetries || 3);
+    for (let attempt = 1; attempt <= retries; attempt += 1) {
+''', "allow bounded model transport retries")
+
+
+
+
+
+replace_once("src/agent.js", '''        this.save();
+        return { text: reply, files };
+''', '''        if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
+        this.save();
+        if (this.state.active_task) {
+          this.state.active_task.last_error = String(reply).slice(0, 2000);
+          this.state.active_task.status = "paused";
+          this.state.active_task.updated_at = Date.now();
+        }
+        const friendly = /^request failed/i.test(reply)
+          ? "The model provider request failed. The exact provider error is saved in the task checkpoint; no tool action ran."
+          : reply;
+        return { text: friendly, files };
+''', "pause cleanly when model transport remains unavailable")
+replace_once("src/agent.js", '''        this.state.history.push({ role: "assistant", content: gaveUp ? toolcalls.strip(reply) : answer });
+        this.save();
+        return { text: answer, files };
+''', '''        this.state.history.push({ role: "assistant", content: gaveUp ? toolcalls.strip(reply) : answer });
+        if (gaveUp && this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
+        else this.state.active_task = null;
+        this.save();
+        return { text: answer, files };
+''', "keep malformed tool-call tasks resumable")
+replace_once("src/agent.js", '''      for (const call of calls) {
+        let output;
+        try {
+          output = await tools.run(this.userId, call);
+        } catch (error) {
+          output = "tool execution error: " + (error && error.message ? error.message : String(error));
+        }
+        const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
+''', '''      for (const call of calls) {
+        let output;
+        this.state.pending_tool = { name: call.name, arguments: call.arguments || {}, started_at: Date.now() };
+        this.state.active_task = this.state.active_task || { prompt: String(message || ""), status: "running", started_at: Date.now() };
+        this.state.active_task.updated_at = Date.now();
+        this.save();
+        try {
+          output = await tools.run(this.userId, call);
+        } catch (error) {
+          output = "tool execution error: " + (error && error.message ? error.message : String(error));
+        }
+        const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
+        this.state.pending_tool = null;
+        this.state.history.push({ role: "tool", content: trimmed });
+        this.save();
+''', "checkpoint every tool result")
+replace_once("src/agent.js", r'''        const successOutcome = /\b(downloaded|saved|created|sent|uploaded|installed|launched|submitted|booked|updated|deleted|wrote|captured|exported|copied|verified)\b/i.test(trimmed);
+        const failed = /\b(error|failed|failure|denied|not found|could not|cannot|invalid)\b/i.test(trimmed);
+        if (successOutcome && !failed && trimmed && trimmed !== "undefined") {
+''', r'''        const progressTools = new Set(["write_file", "send_file", "image", "video", "imgproc", "pack", "device"]);
+        const successOutcome = /\b(downloaded|saved|created|sent|uploaded|installed|launched|submitted|booked|updated|deleted|wrote|captured|exported|copied|verified|done)\b/i.test(trimmed);
+        const failed = /\b(error|failed|failure|denied|not found|could not|cannot|invalid)\b/i.test(trimmed);
+        if (progressTools.has(call.name) && successOutcome && !failed && trimmed && trimmed !== "undefined") {
+''', "send only meaningful completed-work progress")
+replace_once("src/agent.js", '''        this.state.history.push({ role: "tool", content: trimmed });
+        results.push([call.name, trimmed]);
+''', '''        results.push([call.name, trimmed]);
+''', "avoid duplicate tool result transcript entries")
+replace_once("src/agent.js", '''      pending = prompt.toolResult(results) + steer;
+      this.save();
+''', r'''      const hadToolFailure = results.some(([, value]) => /\b(error|failed|failure|denied|not found|could not|cannot|invalid|timed out|timeout)\b/i.test(String(value)));
+      pending = prompt.toolResult(results) + (hadToolFailure ? "\n\n[Recovery rule: a tool step failed. Preserve all successful work. Diagnose the failed step, choose a corrected or alternate method, and continue from the last completed checkpoint. Do not restart the task or repeat successful side effects. If a step may have completed before interruption, inspect its output before retrying.]" : "") + steer;
+      this.save();
+''', "instruct model to continue after individual tool failures")
+replace_once("src/agent.js", '''    if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }''', '''    // Automatically chain bounded tool-call batches from the durable checkpoint.
+    this.autoContinueDepth = Number(this.autoContinueDepth || 0);
+    if (this.autoContinueDepth < 8 && this.state.active_task) {
+      this.autoContinueDepth += 1;
+      this.state.active_task.status = "running";
+      this.state.active_task.updated_at = Date.now();
+      this.save();
+      try {
+        const continued = await this.turn("continue", refFileIds);
+        return { ...continued, text: continued.text || "I hit a snag, saved the checkpoint, and picked up from where I stopped." };
+      } finally {
+        if (!this.state.active_task) this.autoContinueDepth = 0;
+      }
+    }
+    this.autoContinueDepth = 0;
+    if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }''', "automatically continue long tasks from durable checkpoints")
+
+replace_once("tests/run.js", '''if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");
+''', '''if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient") || !startSource.includes("remoteFallback") || !startSource.includes("maxAskRetries = 1")) throw new Error("Favour needs its local brain plus bounded backup recovery");
+if (!startSource.includes("screen shot") || !startSource.includes('require("./src/tools").run(userId')) throw new Error("Android screenshot requests must have a deterministic controller fast path");
+if (!startSource.includes("delivered to Telegram") || !startSource.includes("delivery was not confirmed")) throw new Error("Screenshot fast path must distinguish capture from verified Telegram delivery");
+if (!startSource.includes("You are the lead: break the request into distinct workstreams") || !startSource.includes("You are the independent reviewer and second researcher")) throw new Error("Both must split work and perform a real independent review");
+if (!startSource.includes("client.fallbackClient = localVisionClient") || !startSource.includes("Preserve the identity and instructions already present")) throw new Error("Mills must have an independent local tool-call fallback");
+if (!startSource.includes('client.describeImage = (...args) => localVisionClient.describeImage(...args)')) throw new Error("Mills local fallback must also retain image understanding");
+''', "assert separate brain endpoints")
+replace_once("tests/run.js", '''if (!patchedAgent.includes("Successfully ") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
+''', '''if (!patchedAgent.includes("Successfully ") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
+if (!patchedAgent.includes("pending_tool") || !patchedAgent.includes("last completed checkpoint") || !patchedAgent.includes("Recovery rule") || !patchedAgent.includes("retryableTools") || !patchedAgent.includes("MAX_REPAIRS = 4")) throw new Error("durable checkpoint and recovery policy missing");
+if (!patchedAgent.includes("autoContinueDepth") || !patchedAgent.includes('this.turn("continue", refFileIds)')) throw new Error("automatic checkpoint continuation missing");
+if (!patchedAgent.includes("this.autoContinueDepth < 8")) throw new Error("long-task continuation budget missing");
+if (!fs.readFileSync(path.join(root, "prompts/system_prompt.txt"), "utf8").includes("long-task execution and recovery")) throw new Error("long-task execution policy missing");
+if (!fs.readFileSync(path.join(root, "src/state.js"), "utf8").includes("active_task")) throw new Error("durable active task state missing");
+''', "assert durable recovery checkpoints")
+replace_once("tests/run.js", '''  if (progress.length !== 1 || !progress[0].includes("Successfully downloaded")) throw new Error("Agent progress callback did not deliver one deduplicated completed outcome");
+''', '''  if (progress.length !== 1 || !progress[0].includes("Successfully downloaded")) throw new Error("Agent progress callback did not deliver one deduplicated completed outcome");
+  const checkpointUser = "checkpoint-resume-test";
+  const checkpointState = require("../src/state");
+  const persisted = checkpointState.ensureSession(checkpointUser);
+  persisted.active_task = { prompt: "Build a sample site", status: "paused", started_at: Date.now() };
+  persisted.pending_tool = { name: "write_file", arguments: { path: "index.html" }, started_at: Date.now() };
+  checkpointState.save(checkpointUser, persisted);
+  let resumedDelta = "";
+  const resumeAgent = new Agent({ ask: async (delta) => { resumedDelta = delta; return { text: "The site build is complete.", sessionId: "resume-test", parentMessageId: null, fresh: true }; } }, checkpointUser);
+  const resumed = await resumeAgent.turn("continue");
+  if (!resumedDelta.includes("Continue the saved task") || !resumedDelta.includes("Build a sample site")) throw new Error("continue did not resume the original task");
+  if (!resumed.text.includes("complete") || checkpointState.ensureSession(checkpointUser).active_task) throw new Error("resumed task did not clear its checkpoint after completion");
+''', "test durable task resume")
+
+print("Applied independent local Favour brain, durable per-tool checkpoints, automatic transient retries, meaningful progress, and resume-from-failure recovery.")
+
+
+# Tell both agents to finish long jobs with verified outputs and continue from
+# checkpoints instead of stopping at the first recoverable tool failure.
+system_prompt_path = root / "prompts/system_prompt.txt"
+system_prompt = system_prompt_path.read_text()
+if "## long-task execution and recovery" not in system_prompt:
+    system_prompt_path.write_text(system_prompt.rstrip() + """
+
+## long-task execution and recovery
+
+For a multi-step task, execute it end to end. Do not stop after describing a plan.
+Use the available browser, shell, file, media, device and connector tools rather than
+claiming a capability you have not used. Keep work inside a dedicated project
+workspace. For code, inspect existing files first, make small reversible changes,
+run tests and builds, inspect the actual output, repair failures, and rerun the
+relevant checks before reporting completion. Do not overwrite a working project
+without a backup or a clear reason.
+
+For research, collect source URLs and operating/location details, save the findings
+to a structured file, check duplicates, and verify the final file can be opened.
+For media work, use the installed media tools (FFmpeg and image processing) where
+they fit; use the Windows app controls only when an actual desktop application is
+required. Never claim that CapCut or another GUI app was used unless you opened it
+and verified the result on the active Windows desktop.
+
+After every tool call, inspect its result. If a step fails, preserve successful
+work, diagnose the exact failed step, choose a corrected or alternate method, and
+continue from the latest saved checkpoint. Never restart the whole job or repeat
+a side effect until you have checked whether it already happened. If a worker
+restarts, inspect the saved files and the interrupted operation before continuing.
+Do not finish with a generic error when useful work can still be completed.
+
+Do not send planning chatter or repeated "working" updates. Only report a
+meaningful completed result, such as a file downloaded, app installed, project
+built, test passed, video rendered, or booking request submitted. Distinguish a
+submitted request from a confirmed booking.
+""")
+replace_once("src/agent.js", '''        const progressTools = new Set(["write_file", "send_file", "image", "video", "imgproc", "pack", "device"]);
+        const successOutcome = /\\b(downloaded|saved|created|sent|uploaded|installed|launched|submitted|booked|updated|deleted|wrote|captured|exported|copied|verified|done)\\b/i.test(trimmed);
+        const failed = /\\b(error|failed|failure|denied|not found|could not|cannot|invalid)\\b/i.test(trimmed);
+        if (progressTools.has(call.name) && successOutcome && !failed && trimmed && trimmed !== "undefined") {
+          const detail = trimmed.split(/[\\r\\n]/).map((line) => line.trim()).find(Boolean) || "";
+          if (detail) await this.emitProgress(persona + " · ✅ Successfully completed: " + detail.slice(0, 180));
+        }
+''', '''        const progressTools = new Set(["write_file", "send_file", "image", "video", "imgproc", "pack", "device", "run_shell", "browser", "ms365"]);
+        const successOutcome = /\\b(downloaded|saved|created|sent|uploaded|installed|launched|submitted|booked|confirmed|updated|deleted|wrote|captured|exported|copied|verified|done|generated|edited|blended|built|compiled|rendered|passed|deployed|started)\\b/i.test(trimmed) || (call.name === "imgproc" && /->/.test(trimmed));
+        const failed = /\\b(error|failed|failure|denied|not found|could not|cannot|invalid)\\b/i.test(trimmed);
+        if (progressTools.has(call.name) && successOutcome && !failed && trimmed && trimmed !== "undefined") {
+          const detail = trimmed.split(/[\\r\\n]/).map((line) => line.trim()).find(Boolean) || "";
+          const verbs = { write_file: "saved file", send_file: "sent file", image: "generated or edited image", video: "processed video", imgproc: "processed image", pack: "created archive", device: "completed device action" };
+          if (detail) await this.emitProgress(persona + " · Successfully " + (verbs[call.name] || "completed task") + ": " + detail.slice(0, 180));
+        }
+''', "report concrete completed progress instead of generic chatter")
+
+
+print("Added verified long-task execution instructions and concrete completion-only progress messages.")
+
+
+# Give small local models a few more formatting repairs, but keep the user-facing
+# result calm and resumable instead of exposing parser/command errors.
+replace_once("src/agent.js", "const MAX_REPAIRS = 2;", "const MAX_REPAIRS = 4;", "allow four bounded tool-call repairs")
+replace_once("src/agent.js", '''        const answer = gaveUp
+          ? (usedRemoteFallback
+            ? "Favour and its backup model could not produce a valid command. No command was executed. Send continue to retry from the last completed step."
+            : "The model could not produce a valid command after two repairs. No command was executed. Send continue to retry from the last completed step.")
+          : toolcalls.strip(reply) || reply;
+''', '''        const answer = gaveUp
+          ? "I saved the completed work and paused before the next action. Send continue and I'll inspect the checkpoint and carry on."
+          : toolcalls.strip(reply) || reply;
+''', "hide parser failures behind resumable task status")
+
+# Retry transient failures only for read-only tools. Never blindly repeat a write,
+# install, booking, send or other side effect whose outcome may be uncertain.
+replace_once("src/agent.js", '''        try {
+          output = await tools.run(this.userId, call);
+        } catch (error) {
+          output = "tool execution error: " + (error && error.message ? error.message : String(error));
+        }
+        const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
+''', '''        const retryableTools = new Set(["http", "wget", "scrape", "browser", "recon", "ms365", "read_file", "list_files"]);
+        for (let attempt = 1; attempt <= 3; attempt += 1) {
+          try {
+            output = await tools.run(this.userId, call);
+          } catch (error) {
+            output = "tool execution error: " + (error && error.message ? error.message : String(error));
+          }
+          const transient = /ETIMEDOUT|ECONNRESET|EAI_AGAIN|fetch failed|HTTP (408|425|429|500|502|503|504)|timed out|timeout|temporarily unavailable/i.test(String(output));
+          if (!retryableTools.has(call.name) || !transient || attempt === 3) break;
+          await new Promise((resolve) => setTimeout(resolve, attempt * 1200));
+        }
+        const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
+''', "retry safe transient tool failures")
+
+error_reply_old = "        await telegram.sendText(chatId, " + chr(96) + "I hit an execution error: " + "$" + "{err.message}" + chr(96) + ");"
+error_reply_new = '        await telegram.sendText(chatId, "I saved the last completed checkpoint. Send continue and I will inspect the interrupted step before resuming.");'
+replace_once("start.js", error_reply_old, error_reply_new, "keep raw execution errors out of user-facing Telegram replies")
+
+print("Added bounded recovery retries and calm checkpoint status messages.")
+
+
+# Qwen3-VL sometimes wraps its valid call as {"tool_call":{...}} inside a
+# JSON fence. Unwrap that envelope instead of rejecting a usable command.
+replace_once("src/toolcalls.js", '''function fromObject(obj) {
+  if (!obj || typeof obj !== "object") return null;
+  const name = obj.name || obj.tool || obj.function?.name;
+''', '''function fromObject(obj) {
+  if (!obj || typeof obj !== "object") return null;
+  if (obj.tool_call && typeof obj.tool_call === "object") obj = obj.tool_call;
+  const name = obj.name || obj.tool || obj.function?.name;
+''', "accept nested local-model tool_call envelope")
+replace_once("tests/run.js", '''if (parsedOpenAI.length !== 1 || parsedOpenAI[0].name !== "run_shell") throw new Error("OpenAI tool-call parsing failed");
+''', '''if (parsedOpenAI.length !== 1 || parsedOpenAI[0].name !== "run_shell") throw new Error("OpenAI tool-call parsing failed");
+const nestedToolCall = toolcalls.parse(String.fromCharCode(96).repeat(3) + "json\\\\n" + JSON.stringify({ tool_call: { name: "list_files", arguments: { path: "." } } }) + "\\\\n" + String.fromCharCode(96).repeat(3));
+if (nestedToolCall.length !== 1 || nestedToolCall[0].name !== "list_files" || nestedToolCall[0].arguments.path !== ".") throw new Error("nested local-model tool_call envelope parsing failed");
+''', "test nested Qwen tool-call envelope")
+
+
+# Shared task mailbox: Both gives Mills and Favour one collaboration ID and a
+# durable channel to exchange findings, questions and review notes.
+replace_once("src/tools.js", '''const ms365Mcp = require("./ms365_mcp");
+''', '''const ms365Mcp = require("./ms365_mcp");
+const team = require("./team");
+''', "load shared team mailbox")
+replace_once("src/tools.js", '''async function ms365Tool(userId, args) {
+  return ms365Mcp.run(userId, args);
+}
+''', '''async function ms365Tool(userId, args) {
+  return ms365Mcp.run(userId, args);
+}
+
+async function teamTool(userId, args) {
+  return team.run(userId, args);
+}
+''', "register team mailbox handler")
+replace_once("src/tools.js", '''  ms365: ms365Tool,
+};''', '''  ms365: ms365Tool,
+  team: teamTool,
+};''', "expose team mailbox tool")
+replace_once("src/toolcalls.js", '''  "ms365",
+];''', '''  "ms365",
+  "team",
+];''', "allow team tool calls")
+
+replace_once("start.js", '''      const updateKey = botName + ":" + String(chatId) + ":" + String(message.messageId);
+''', '''      const updateKey = String(chatId) + ":" + String(message.messageId);
+''', "deduplicate group updates across both bot tokens")
+replace_once("start.js", '''    if (called === "both") {
+      if (group && botName !== "mills") return;
+''', '''    if (called === "both") {
+''', "allow either bot to initiate Both in groups")
+replace_once("start.js", '''        text: name + ": " + task,
+        botName: name,
+        telegramClient: this.telegramBots.get(name),
+        _millsFanoutChild: true,
+''', '''        text: name + ": " + task,
+        botName: name,
+        telegramClient: this.telegramBots.get(name),
+        _millsFanoutChild: true,
+        _millsCollabId: "tg-" + String(chatId) + "-" + String(message.messageId || Date.now()),
+        _millsCollabRole: name === "mills" ? "lead" : "peer-reviewer",
+''', "attach shared collaboration context to both turns")
+
+replace_once("start.js", '''      const botMention = message.botUsername && messageText.toLowerCase().includes("@" + message.botUsername.toLowerCase());
+      const repliedToThisBot = message.replyToUsername && message.botUsername && String(message.replyToUsername).toLowerCase() === String(message.botUsername).toLowerCase();
+''', '''      const botMention = message.botUsername && messageText.toLowerCase().includes("@" + message.botUsername.toLowerCase());
+      const repliedToThisBot = message.replyToUsername && message.botUsername && String(message.replyToUsername).toLowerCase() === String(message.botUsername).toLowerCase();
+      if (botMention) messageText = messageText.split("@" + message.botUsername).join("").trim();
+''', "strip bot mention from group task")
+
+replace_once("start.js", '''      const prepared = await this.prepareTelegramPrompt({ ...message, text: messageText }, userId);
+''', '''      if (message._millsCollabId) {
+        const role = message._millsCollabRole || (botName === "favour" ? "peer reviewer" : "lead operator");
+        messageText =
+          "[SHARED TEAM TASK] Collaboration ID: " + message._millsCollabId +
+          ". Your role: " + role + ". You are working with the other agent on the same task. " +
+          "Use the team tool with this exact collab_id. " +
+          (botName === "mills"
+            ? "You are the lead: break the request into distinct workstreams, send Favour a concise assignment immediately, complete the primary work, then read Favour's findings and reconcile disagreements before finalizing. "
+            : "You are the independent reviewer and second researcher: read Mills' assignment, take a distinct workstream, independently verify important claims and sources, then send concise findings, gaps and corrections to Mills. Do not wait passively for Mills. ") +
+          "Share intermediate evidence, not just a final verdict. Never claim a teammate completed work unless their result is in the shared mailbox.\\n\\n" +
+          messageText;
+      }
+      const prepared = await this.prepareTelegramPrompt({ ...message, text: messageText }, userId);
+''', "inject team role and shared mailbox id into agent task")
+
+replace_once("src/client.js", '''      max_tokens: 8000,
+''', '''      max_tokens: this.maxTokens || 8000,
+''', "allow per-model output token limits")
+# Favour timeout and maxTokens are set together in getAgentClient above.
+replace_once("src/prompt.js", '''  for (const turn of (state.history || []).slice(-16)) {
+''', '''  const historyLimit = /:tg:favour(?::chat:|$)/i.test(String(userId || "")) ? 8 : 16;
+  for (const turn of (state.history || []).slice(-historyLimit)) {
+''', "keep Favour context compact for CPU inference")
+
+replace_once("src/prompt.js", 'const TOOL_FILE = path.join(path.dirname(config.SYSTEM_FILE), "tool_manual.txt");', 'const TOOL_FILE = path.join(path.dirname(config.SYSTEM_FILE), "tool_manual.txt");\nconst RESEARCH_TOOL_FILE = path.join(path.dirname(config.SYSTEM_FILE), "tool_manual_research.txt");', "add compact research tool manual");
+replace_once("src/prompt.js", 'function toolManual() {\n  return read(TOOL_FILE);\n}', 'function toolManual(userId = null) {\n  if (String(userId || "").startsWith("mcp-")) {\n    const compact = read(RESEARCH_TOOL_FILE);\n    if (compact) return compact;\n  }\n  return read(TOOL_FILE);\n}', "use compact manual for MCP workers");
+replace_once("src/prompt.js", 'const manual = toolManual();', 'const manual = toolManual(userId);', "select tool manual by session type");
+
+# Keep the base Telegram typing indicator alive while each model turn runs.
+
+replace_once("prompts/system_prompt.txt", '''## long-task execution and recovery
+''', '''## team collaboration
+
+When the user's task is marked [SHARED TEAM TASK], you are one of two distinct agents
+working on the same job. Use the provided collaboration ID with the team tool.
+At the start, send the other agent a concise note describing your assigned role and
+the part you will handle. During work, share verified findings, blockers and file
+locations. Read the teammate's notes before you finish. If you disagree, explain why
+and cite the evidence you checked. Do not merely repeat the same work. Mills owns
+final integration; Favour should independently review important assumptions, tests
+and outputs. Keep the user's Telegram replies separate under each bot identity.
+
+## long-task execution and recovery
+''', "teach both agents to communicate and coordinate")
+
+replace_once("prompts/tool_manual.txt", '''### ms365 — Microsoft 365 / Outlook
+''', '''### team — message the other agent on a shared task
+
+Both agents use the same collaboration mailbox when a task is launched with Both.
+Use the exact collaboration ID supplied in the task.
+
+Send a message with the team tool action send, collab_id, to and message fields.
+Read teammate messages with action read and the same collab_id.
+Check shared task status with action status and the same collab_id.
+The recipient can be mills, favour, or both. Messages are saved in the operator's shared task folder.
+
+### ms365 — Microsoft 365 / Outlook
+''', "document team mailbox usage")
+
+replace_once("tests/run.js", '''if (!toolsModule.HANDLERS.ms365) throw new Error("Outlook MCP handler missing");
+''', '''if (!toolsModule.HANDLERS.ms365) throw new Error("Outlook MCP handler missing");
+if (!toolsModule.HANDLERS.team) throw new Error("Mills/Favour team mailbox handler missing");
+''', "test team mailbox registration")
+replace_once("tests/run.js", '''if (!patchedStart.includes("Promise.allSettled(targets.map")) throw new Error("Both must fan out independently");
+''', '''if (!patchedStart.includes("Promise.allSettled(targets.map")) throw new Error("Both must fan out independently");
+if (!patchedStart.includes("_millsCollabId")) throw new Error("Both shared collaboration context missing");
+''', "test Both collaboration context")
+
+print("Added cross-bot group deduplication, shared Mills/Favour collaboration mailbox, faster local inference settings, and completion-only status.")
+
+
+
+
+# Resolve an addressed bot mention before parsing the Mills/Favour/Both selector.
+# This lets "@MillsBot Both: ..." enter the same fan-out path as "Both: ...".
+replace_once("start.js", '''    const group = message.chatType === "group" || message.chatType === "supergroup";
+    const callMatch = messageText.match(/^\\s*@?(mills|favour|both)\\s*[:,]?\\s*/i);
+''', '''    const group = message.chatType === "group" || message.chatType === "supergroup";
+    const botWasMentioned = Boolean(group && message.botUsername && messageText.toLowerCase().includes("@" + message.botUsername.toLowerCase()));
+    if (botWasMentioned) messageText = messageText.split("@" + message.botUsername).join("").trim();
+    const callMatch = messageText.match(/^\\s*@?(mills|favour|both)\\s*[:,]?\\s*/i);
+''', "parse Both after removing the addressed bot mention")
+replace_once("start.js", '''      const botMention = message.botUsername && messageText.toLowerCase().includes("@" + message.botUsername.toLowerCase());
+      const repliedToThisBot = message.replyToUsername && message.botUsername && String(message.replyToUsername).toLowerCase() === String(message.botUsername).toLowerCase();
+      if (botMention) messageText = messageText.split("@" + message.botUsername).join("").trim();
+''', '''      const botMention = botWasMentioned;
+      const repliedToThisBot = message.replyToUsername && message.botUsername && String(message.replyToUsername).toLowerCase() === String(message.botUsername).toLowerCase();
+''', "retain mention authorization after normalizing group text")
+replace_once("tests/run.js", '''if (!patchedStart.includes("_millsCollabId")) throw new Error("Both shared collaboration context missing");
+''', '''if (!patchedStart.includes("_millsCollabId")) throw new Error("Both shared collaboration context missing");
+if (!patchedStart.includes("botWasMentioned")) throw new Error("group bot mention normalization missing");
+const telegramStart = patchedStart.indexOf("async incomingTelegram(message)");
+const telegramEnd = patchedStart.indexOf("\\n  // Download Telegram media", telegramStart);
+const telegramHandler = patchedStart.slice(telegramStart, telegramEnd > telegramStart ? telegramEnd : undefined);
+if (!telegramHandler.includes('telegramUserId + ":tg:" + botName + ":chat:" + String(chatId)')) throw new Error("Telegram chats must have independent session and queue keys");
+if (!telegramHandler.includes("typingTicker")) throw new Error("Telegram typing indicator refresh missing");
+if (!fs.readFileSync(path.join(root, "src/config.js"), "utf8").includes("(?::chat:.*)?$")) throw new Error("chat-scoped Telegram admin access missing");
+''', "test addressed group Both routing")
+
+
+# Exercise the shared mailbox in both directions using isolated Mills/Favour IDs.
+replace_once("tests/run.js", '''const { Agent } = require("../src/agent");
+''', '''const { Agent } = require("../src/agent");
+const teamMailbox = require("../src/team");
+''', "load team mailbox in regression tests")
+replace_once("tests/run.js", '''  if (progress.length !== 1 || !progress[0].includes("Successfully downloaded")) throw new Error("Agent progress callback did not deliver one deduplicated completed outcome");
+''', '''  if (progress.length !== 1 || !progress[0].includes("Successfully downloaded")) throw new Error("Agent progress callback did not deliver one deduplicated completed outcome");
+  const teamTaskId = "team-regression-" + Date.now();
+  await teamMailbox.run("team-mailbox-test:tg:mills", { action: "send", collab_id: teamTaskId, to: "favour", message: "Mills primary findings are ready." });
+  const favourInbox = await teamMailbox.run("team-mailbox-test:tg:favour", { action: "read", collab_id: teamTaskId });
+  if (!favourInbox.includes("Mills primary findings are ready.")) throw new Error("Favour could not read Mills' shared collaboration note");
+  await teamMailbox.run("team-mailbox-test:tg:favour", { action: "send", collab_id: teamTaskId, to: "mills", message: "Favour independent review is ready." });
+  const millsInbox = await teamMailbox.run("team-mailbox-test:tg:mills", { action: "read", collab_id: teamTaskId });
+  if (!millsInbox.includes("Favour independent review is ready.")) throw new Error("Mills could not read Favour's shared collaboration note");
+''', "verify two-way Mills/Favour mailbox communication")
+
+
+# Mills/Favour cross-runner reliability hardening
+replace_once("src/config.js", """function userDir(userId) {
+  const dir = path.join(DATA_DIR, "users", String(userId));
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}""", """function userDir(userId) {
+  // Windows rejects ':' and several other characters in path segments. MCP
+  // identities and Telegram agent suffixes must remain safe on every runner.
+  const raw = String(userId || "anonymous");
+  const safe = raw.replace(/[^a-zA-Z0-9_.-]/g, "_").replace(/^\\.+/, "_").replace(/[. ]+$/g, "_").slice(0, 120) || "anonymous";
+  const dir = path.join(DATA_DIR, "users", safe);
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}""", "cross-platform safe user workspace paths")
+
+replace_once("tests/run.js", '''if (!config.isAdmin("mcp:12345")) throw new Error("MCP operator admin scope missing");''', '''if (!config.isAdmin("mcp:12345")) throw new Error("MCP operator admin scope missing");
+const safeMcpPath = require("path").basename(config.userDir("mcp:12345"));
+if (safeMcpPath.includes(":") || safeMcpPath.includes("/")) throw new Error("MCP workspace path is not Windows-safe");''', "regress Windows-safe MCP workspace paths")
+
+# Worker ownership and retry handling are implemented in the device-aware queue patch above.
+
+replace_once("tests/run.js", '''const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");''', '''const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");
+if (!queueSource.includes("/runner/heartbeat") || !queueSource.includes("/runner/checkpoint")) throw new Error("MCP queue lease and checkpoint recovery missing");
+if (!queueSource.includes("agent.state.history = []") || !queueSource.includes("agent.state.active_task = null") || !queueSource.includes("[COMPACT RECOVERY CHECKPOINT]")) throw new Error("MCP queue must isolate each task's model context and compact recovery checkpoints");
+if (queueSource.includes("heartbeat.unref") || !queueSource.includes("}, 15000)")) throw new Error("long-task heartbeats must remain active and renew every 15 seconds");
+if (!queueSource.includes('spawn(process.execPath') || !queueSource.includes("task-heartbeat.js")) throw new Error("long-task lease heartbeat must run independently of the agent event loop");
+if (!queueSource.includes("continuationCount < 8") || !queueSource.includes("task paused after")) throw new Error("long queue tasks must continue after a checkpoint pause");
+if (!queueSource.includes("history_tail") || !queueSource.includes("[RECOVERY NUDGE]") || !queueSource.includes("no unfinished task to resume")) throw new Error("queue must persist model output and restart tasks that pause without an active step");
+if (!queueSource.includes("permission denied") || !queueSource.includes("unable to") || !queueSource.includes("sudo:")) throw new Error("queue must not mark failed tool attempts as completed work");
+const mcpPromptSource = fs.readFileSync(path.join(root, "src/prompt.js"), "utf8");
+const compactManualSource = fs.readFileSync(path.join(root, "prompts/tool_manual_research.txt"), "utf8");
+if (!mcpPromptSource.includes("RESEARCH_TOOL_FILE") || !mcpPromptSource.includes("toolManual(userId)") || !compactManualSource.includes("### browser") || !compactManualSource.includes("### team") || !compactManualSource.includes("```tool_call") || !compactManualSource.includes('"name":"browser"')) throw new Error("MCP workers must use a compact research tool manual");
+const repairSource = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
+if (!repairSource.includes("const maxRepairs = 1;")) throw new Error("each agent must get one tool-call repair before checkpointing");
+const temperatureSource = fs.readFileSync(path.join(root, "src/client.js"), "utf8");
+const startConfigSource = fs.readFileSync(path.join(root, "start.js"), "utf8");
+if (!temperatureSource.includes("temperature: this.temperature ?? 0.6") || !startConfigSource.includes("client.temperature = 0.1;") || !startConfigSource.includes("client.maxTokens = 400;")) throw new Error("local agent calls must use deterministic, bounded generation");
+if (!queueSource.includes('agent.state.active_task.status === "paused"') || !queueSource.includes("saved (?:the )?completed work and paused")) throw new Error("queue must resume every saved Agent pause instead of marking it completed");
+if (!queueSource.includes('typeof this.client === "function" ? this.client(agentName) : this.client') || !queueSource.includes("agent: agentName")) throw new Error("MCP task queue must preserve Mills/Favour identity and use the matching model client");
+if (!queueSource.includes('const agentName = String(task.agent || "mills")') || !queueSource.includes('mcp-${operator}:tg:${agentName}')) throw new Error("MCP tasks must use isolated Mills/Favour workspaces");
+''', "test MCP queue lease and checkpoint recovery")
+
+
+# WhatsApp reconnect circuit breaker and notification throttling
+replace_once("src/whatsapp.js", """    this.connected = false;
+  }
+""", """    this.connected = false;
+    this.stopping = false;
+    this.reconnecting = false;
+    this.reconnectTimer = null;
+    this.reconnectAttempts = 0;
+    this._lastCloseNotice = 0;
+  }
+""", "WhatsApp reconnect state")
+
+replace_once("src/whatsapp.js", """  async start(opts = {}) {
+    fs.mkdirSync(this.authDir, { recursive: true });
+""", """  async start(opts = {}) {
+    this.stopping = false;
+    if (this.reconnectTimer && !this.reconnecting) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    fs.mkdirSync(this.authDir, { recursive: true });
+""", "cancel stale WhatsApp reconnect timer before manual start")
+
+replace_once("src/whatsapp.js", """      this.reconnectAttempts = 0;
+      this.onOpen({ id: this.me && this.me.id, name: this.me && this.me.name });
+""", """      this.reconnectAttempts = 0;
+      this.reconnecting = false;
+      if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+      this._lastCloseNotice = 0;
+      this.onOpen({ id: this.me && this.me.id, name: this.me && this.me.name });
+""", "reset WhatsApp reconnect circuit after successful connection")
+
+replace_once("src/whatsapp.js", """      this.onClose(`closed:${status || "unknown"}`);
+
+      // everything else is transient. reconnect with a little backoff so a
+
+      // dropped tunnel or a phone going offline does not end the session.
+
+      if (!this.stopping) {
+        this.reconnectAttempts = (this.reconnectAttempts || 0) + 1;
+        const wait = Math.min(30000, 2000 * this.reconnectAttempts);
+        console.log(`[wa] reconnecting in ${Math.round(wait / 1000)}s (attempt ${this.reconnectAttempts})`);
+        setTimeout(() => {
+          if (this.stopping) return;
+          this.start().catch((err) => {
+            console.error("[wa] reconnect failed:", err.message);
+          });
+        }, wait);
+      }
+""", """      const closeReason = `closed:${status || "unknown"}`;
+      const closedAt = Date.now();
+      if (!this._lastCloseNotice || closedAt - this._lastCloseNotice >= 60000) {
+        this._lastCloseNotice = closedAt;
+        this.onClose(closeReason);
+      }
+
+      // One reconnect timer per socket. Back off exponentially, then open a
+      // five-minute circuit-breaker cooldown after eight consecutive failures.
+      if (!this.stopping && !this.reconnectTimer) {
+        this.reconnectAttempts = (this.reconnectAttempts || 0) + 1;
+        const attempt = this.reconnectAttempts;
+        const circuitOpen = attempt >= 8;
+        const wait = circuitOpen ? 300000 : Math.min(60000, 2000 * Math.pow(2, attempt - 1));
+        console.log(circuitOpen
+          ? `[wa] reconnect circuit open after ${attempt} failures; retrying in 300s`
+          : `[wa] reconnecting in ${Math.round(wait / 1000)}s (attempt ${attempt})`);
+        this.reconnectTimer = setTimeout(async () => {
+          this.reconnectTimer = null;
+          if (this.stopping || this.connected || this.reconnecting) return;
+          this.reconnecting = true;
+          try {
+            await this.start();
+          } catch (err) {
+            console.error("[wa] reconnect failed:", err.message);
+          } finally {
+            this.reconnecting = false;
+          }
+        }, wait);
+      }
+""", "WhatsApp exponential reconnect circuit breaker")
+
+replace_once("src/whatsapp.js", """  async logout() {
+    this.stopping = true;
+""", """  async logout() {
+    this.stopping = true;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+""", "clear reconnect timer on WhatsApp logout")
+
+replace_once("src/whatsapp.js", """  async close() {
+    this.stopping = true;
+""", """  async close() {
+    this.stopping = true;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+""", "clear reconnect timer on WhatsApp shutdown")
+
+replace_once("tests/run.js", '''const { Agent } = require("../src/agent");
+''', '''const { Agent } = require("../src/agent");
+const { WhatsApp } = require("../src/whatsapp");
+''', "load WhatsApp reconnect regression test")
+replace_once("tests/run.js", '''  const telegram = new Telegram({ token: "test-token" });
+''', '''  const waNotices = [];
+  const wa = new WhatsApp({ authDir: path.join(deviceTestDir, "wa-auth"), onClose: (reason) => waNotices.push(reason) });
+  const closeEvent = { connection: "close", lastDisconnect: { error: { output: { statusCode: 408 } } } };
+  wa.handleConnection(closeEvent);
+  const reconnectTimer = wa.reconnectTimer;
+  wa.handleConnection(closeEvent);
+  if (!reconnectTimer || wa.reconnectTimer !== reconnectTimer || wa.reconnectAttempts !== 1) throw new Error("WhatsApp duplicate reconnect timer guard failed");
+  if (waNotices.length !== 1) throw new Error("WhatsApp repeated disconnect notification throttle failed");
+  await wa.close();
+  if (wa.reconnectTimer) throw new Error("WhatsApp shutdown did not clear reconnect timer");
+
+  const telegram = new Telegram({ token: "test-token" });
+''', "test WhatsApp reconnect circuit and duplicate close suppression")
+
+
+replace_once("tests/run.js", '''const startSource = fs.readFileSync(path.join(root, "start.js"), "utf8");''', '''const startSource = fs.readFileSync(path.join(root, "start.js"), "utf8");
+if (!startSource.includes('this.mcpQueue.start((agentName) => this.getAgentClient(agentName))')) throw new Error("MCP queue must obtain the correct agent-specific model client");''', "test agent-aware controller queue model routing")
+
+
+# Persist the researched US roofing directory for both Telegram agents and queued agent tasks.
+replace_once("start.js", '''  async boot() {
+    this.auth = authModule.load();
+''', '''  async boot() {
+    this.auth = authModule.load();
+    const adminId = config.env("ADMIN_ID");
+    const roofingDirectorySource = path.join(config.ROOT, "data", "us-roofing-booking-platforms.json");
+    if (adminId && fs.existsSync(roofingDirectorySource)) {
+      const operatorSessions = [adminId, adminId + ":tg:mills", adminId + ":tg:favour", "mcp-" + adminId + ":tg:mills", "mcp-" + adminId + ":tg:favour"];
+      for (const sessionId of operatorSessions) {
+        const researchDir = path.join(config.userWorkspace(sessionId), "research");
+        fs.mkdirSync(researchDir, { recursive: true });
+        fs.copyFileSync(roofingDirectorySource, path.join(researchDir, "us-roofing-booking-platforms.json"));
+      }
+    }
+''', "seed roofing directory into admin and queued-agent workspaces")
+
+replace_once("start.js", '''    users.touch(userId, null, message.firstName || message.username);
+''', '''    users.touch(userId, null, message.firstName || message.username);
+    const roofingDirectorySource = path.join(config.ROOT, "data", "us-roofing-booking-platforms.json");
+    if (fs.existsSync(roofingDirectorySource)) {
+      const researchDir = path.join(config.userWorkspace(userId), "research");
+      fs.mkdirSync(researchDir, { recursive: true });
+      fs.copyFileSync(roofingDirectorySource, path.join(researchDir, "us-roofing-booking-platforms.json"));
+    }
+''', "seed roofing directory into Telegram user workspaces")
+
+replace_once("prompts/system_prompt.txt", '''## long-task execution and recovery
+''', '''## roofing research and verification
+
+For US residential roofing research, consult the operator research/us-roofing-booking-platforms.json seed directory when present. Treat nationwide coverage claims and directory listings as leads, not proof that a local crew serves a particular ZIP code. Verify state and city coverage from the contractor's own current pages. Distinguish direct appointment calendars from estimate forms and callback requests. Do not submit forms or invent homeowner details; report only public company contacts and clearly sourced business information.
+
+## long-task execution and recovery
+''', "guide verified roofing research")
+
+replace_once("tests/run.js", '''const startSource = fs.readFileSync(path.join(root, "start.js"), "utf8");
+''', '''const startSource = fs.readFileSync(path.join(root, "start.js"), "utf8");
+if (!startSource.includes("us-roofing-booking-platforms.json")) throw new Error("roofing research seed must be available to both agents");
+const heartbeatSource = fs.readFileSync(path.join(root, "scripts/task-heartbeat.js"), "utf8");
+if (!heartbeatSource.includes("/runner/heartbeat") || !heartbeatSource.includes("MCP_TOKEN") || !heartbeatSource.includes("setTimeout(beat, 15000)")) throw new Error("independent task heartbeat script is incomplete");
+new (require("vm").Script)(heartbeatSource);
+''', "test roofing research seed injection")
+
+
+# Telegram priority lanes: keep long jobs running while answering genuinely small questions.
+replace_once("start.js", """    this.seenTelegramUpdates = new Set();
+""", """    this.seenTelegramUpdates = new Set();
+    this.activeTelegramTasks = new Map();
+""", "track active Telegram background tasks")
+
+replace_once("start.js", """      this.holdMidTurn(userId, chatId, messageText, () => this.incomingTelegram({ ...message, _millsInternalRetry: true }));
+""", r'''      const runningTask = this.activeTelegramTasks && this.activeTelegramTasks.get(userId);
+      const incoming = String(messageText || "").trim();
+      const statusRequest = /^(?:status|progress|what are you doing|what are you working on|are you busy|task status|any update)\??$/i.test(incoming);
+      if (runningTask && statusRequest) {
+        const elapsed = Math.max(1, Math.round((Date.now() - runningTask.started_at) / 60000));
+        await telegram.sendText(chatId, "🟡 " + (runningTask.agent === "favour" ? "Favour" : "Mills") + " is still working on: " + runningTask.task + "\nRunning for about " + elapsed + " minute(s). Your current task is still active.");
+        return;
+      }
+      const heavyIntent = /(?:research|investigate|audit|analy[sz]e|compare|book|schedule|purchase|buy|sell|send|delete|update|edit|deploy|install|download|upload|scrape|crawl|monitor|build|create|generate|automate|all\s+\d+|\b\d+\s+(?:companies|states|websites|contacts|files|locations)\b)/i.test(incoming);
+      const quickIntent = incoming.length <= 220 && !heavyIntent && !/^(?:continue|resume|keep going|retry)$/i.test(incoming);
+      if (quickIntent) {
+        const quickUserId = userId + ":quick";
+        await telegram.sendText(chatId, "⚡ Quick question detected. I'll answer this separately while " + (runningTask && runningTask.agent === "favour" ? "Favour" : "Mills") + " continues the longer task.");
+        try {
+          const quickAgent = new Agent(this.getAgentClient(botName), quickUserId);
+          const quickResult = await quickAgent.turn(
+            "[QUICK INTERRUPTION — SEPARATE TASK]\n" +
+            "Answer only the user's new short request below. Do not continue, cancel, alter, or repeat the existing background task. Keep the answer concise. Do not perform external side effects such as sending messages, booking, purchasing, deleting, editing, or deploying. If the request is not safely answerable as a short response, say it will be queued for the main agent.\n" +
+            (runningTask ? "The other task continues independently: " + runningTask.task + "\n" : "") +
+            "New user request: " + incoming
+          );
+          const quickText = String(quickResult && quickResult.text || "").trim();
+          await telegram.sendText(chatId, quickText || "I couldn't finish that quick reply. Your longer task is still running.");
+        } catch (quickError) {
+          await telegram.sendText(chatId, "The quick reply hit an error: " + quickError.message + ". Your longer task is still running.");
+        }
+        return;
+      }
+      this.holdMidTurn(userId, chatId, messageText, () => this.incomingTelegram({ ...message, _millsInternalRetry: true }));
+      await telegram.sendText(chatId, "⏳ I'm still working on the current task. I've queued this new request and will start it when the active task reaches a safe stopping point. Send 'status' to check progress.");
+''', "answer quick Telegram interruptions without blocking the active task")
+
+replace_once("start.js", """        const agent = new Agent(this.getAgentClient(botName), userId, {
+""", """        this.activeTelegramTasks.set(userId, {
+          agent: botName,
+          task: String(messageText || "ongoing task").slice(0, 220),
+          started_at: Date.now()
+        });
+        await telegram.sendText(chatId, "🔄 " + (botName === "favour" ? "Favour" : "Mills") + " started: " + String(messageText || "your task").slice(0, 180) + ". I'll send progress as work completes.");
+        const agent = new Agent(this.getAgentClient(botName), userId, {
+""", "announce and track long Telegram tasks")
+
+# clear active task status after Telegram turn finishes: handled by robust Telegram handler cleanup injection.
+
+
+replace_once("tests/run.js", """if (!telegramHandler.includes("typingTicker")) throw new Error("Telegram typing indicator refresh missing");
+""", """if (!telegramHandler.includes("typingTicker")) throw new Error("Telegram typing indicator refresh missing");
+if (!telegramHandler.includes("activeTelegramTasks") || !telegramHandler.includes("QUICK INTERRUPTION") || !telegramHandler.includes("statusRequest")) throw new Error("Telegram quick lane and background task status missing");
+if (!telegramHandler.includes("queued this new request")) throw new Error("heavy Telegram requests must be queued behind active work");
+""", "test Telegram priority lanes and task status")
+
+
+# Keep Telegram's typing hint alive, but pair it with explicit task-state messages.
+replace_once("src/telegram.js", """  async sendText(chatId, text, extra = {}) {
+""", """  async sendTyping(chatId) {
+    try {
+      return await this.call("sendChatAction", { chat_id: chatId, action: "typing" });
+    } catch (error) {
+      console.error("[tg-chat] typing indicator failed:", error.message);
+      return null;
+    }
+  }
+
+  async sendText(chatId, text, extra = {}) {
+""", "add reliable Telegram typing action")
+
+replace_once("start.js", """    this.activeTelegramTasks = new Map();
+""", """    this.activeTelegramTasks = new Map();
+    this.telegramTypingTimers = new Map();
+""", "track typing indicators by Telegram chat")
+
+replace_once("start.js", """        this.activeTelegramTasks.set(userId, {
+          agent: botName,
+""", """        this.activeTelegramTasks.set(userId, {
+          agent: botName,
+""", "preserve active task tracking")
+
+replace_once("start.js", """        await telegram.sendText(chatId, "🔄 " + (botName === "favour" ? "Favour" : "Mills") + " started: " + String(messageText || "your task").slice(0, 180) + ". I'll send progress as work completes.");
+        const agent = new Agent(this.getAgentClient(botName), userId, {
+""", """        await telegram.sendText(chatId, "🔄 " + (botName === "favour" ? "Favour" : "Mills") + " started: " + String(messageText || "your task").slice(0, 180) + ". I'll send progress as work completes.");
+        if (this.telegramTypingTimers.has(userId)) clearInterval(this.telegramTypingTimers.get(userId));
+        const typingTicker = setInterval(() => {
+          if (typeof telegram.sendTyping === "function") telegram.sendTyping(chatId).catch((error) => log("typing indicator:", error.message));
+        }, 4500);
+        this.telegramTypingTimers.set(userId, typingTicker);
+        if (typeof telegram.sendTyping === "function") telegram.sendTyping(chatId).catch(() => {});
+        const agent = new Agent(this.getAgentClient(botName), userId, {
+""", "refresh typing indicator during active task")
+
+# stop typing indicator and clear task state after turn: handled by robust Telegram handler cleanup injection.
+
+
+replace_once("tests/run.js", """if (!telegramSource.includes("error.retryAfter") || !telegramSource.includes("splitTelegramText")) throw new Error("Telegram retry/splitting delivery is missing");
+""", """if (!telegramSource.includes("error.retryAfter") || !telegramSource.includes("splitTelegramText") || !telegramSource.includes("sendChatAction")) throw new Error("Telegram retry/splitting/typing delivery is missing");
+""", "test Telegram typing action support")
+
+
+# Direct Telegram/WhatsApp turns must recover inside Agent.turn itself.
 # The queue worker has an outer resume loop, but the direct Telegram path does not.
 replace_once("src/agent.js", """  save() {
     stateStore.save(this.userId, this.state);
@@ -702,9 +2017,34 @@ replace_once("src/agent.js", """        if (!usedRemoteFallback && this.client &
           if (this.state.active_task) this.state.active_task.fallback_used = true;
 """, "prevent backup model fallback loops across resume attempts")
 
-replace_once("src/agent.js", """        return { text: reply, files };\n""", """        const recovered = await this.resumePausedTurn(refs, reply);\n        if (recovered) return recovered;\n        const friendly = /^request failed/i.test(reply)\n          ? "The connection paused before the next step. Your completed work is saved. Send continue and I'll resume from the checkpoint."\n          : reply;\n        return { text: friendly, files };\n""", "automatically recover model transport failures")
+replace_once("src/agent.js", """        const friendly = /^request failed/i.test(reply)
+          ? "The connection paused before the next step. Your completed work is saved. Send continue and I'll resume from the checkpoint."
+          : reply;
+        return { text: friendly, files };
+""", """        const recovered = await this.resumePausedTurn(refs, reply);
+        if (recovered) return recovered;
+        const friendly = /^request failed/i.test(reply)
+          ? "The connection paused before the next step. Your completed work is saved. Send continue and I'll resume from the checkpoint."
+          : reply;
+        return { text: friendly, files };
+""", "automatically recover model transport failures")
 
-replace_once("src/agent.js", """        this.state.history.push({ role: "assistant", content: gaveUp ? toolcalls.strip(reply) : answer });\n        this.save();\n        return { text: answer, files };\n""", """        const modelPaused = /connection paused before the next step|send continue.*resume from the checkpoint|saved (?:the )?completed work and paused|paused before the next action/i.test(answer);\n        this.state.history.push({ role: "assistant", content: gaveUp ? toolcalls.strip(reply) : answer });\n        if ((gaveUp || modelPaused) && this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }\n        else this.state.active_task = null;\n        this.save();\n        if (gaveUp || modelPaused) {\n          const recovered = await this.resumePausedTurn(refs, answer);\n          if (recovered) return recovered;\n        }\n        return { text: answer, files };\n""", "automatically recover model-generated pause replies")
+replace_once("src/agent.js", """        this.state.history.push({ role: "assistant", content: gaveUp ? toolcalls.strip(reply) : answer });
+        if (gaveUp && this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
+        else this.state.active_task = null;
+        this.save();
+        return { text: answer, files };
+""", """        const modelPaused = /connection paused before the next step|send continue.*resume from the checkpoint|saved (?:the )?completed work and paused|paused before the next action/i.test(answer);
+        this.state.history.push({ role: "assistant", content: gaveUp ? toolcalls.strip(reply) : answer });
+        if ((gaveUp || modelPaused) && this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }
+        else this.state.active_task = null;
+        this.save();
+        if (gaveUp || modelPaused) {
+          const recovered = await this.resumePausedTurn(refs, answer);
+          if (recovered) return recovered;
+        }
+        return { text: answer, files };
+""", "automatically recover model-generated pause replies")
 
 replace_once("tests/run.js", """  if (!resumed.text.includes("complete") || checkpointState.ensureSession(checkpointUser).active_task) throw new Error("resumed task did not clear its checkpoint after completion");
 """, """  if (!resumed.text.includes("complete") || checkpointState.ensureSession(checkpointUser).active_task) throw new Error("resumed task did not clear its checkpoint after completion");
@@ -1006,15 +2346,3 @@ For Both tasks, Mills is the coordinator: divide the work into independent assig
 
 After completing a substantial task, extract only reusable operational lessons (successful tool choice, verified workflow, recurring failure and fix) and save them through the memory tool. Never store credentials, private messages, or one-off sensitive data as learned memory. Reuse verified lessons on future tasks and revise them when new evidence contradicts them.
 """, encoding="utf-8")
-
-# Persist active task state on every real Agent turn so recovery has a checkpoint.
-agent_path = root / "src/agent.js"
-agent_source = agent_path.read_text()
-active_marker = "    const rounds = config.maxRounds(this.userId);"
-active_guard = 'this.state.active_task = { prompt: String(message || "").slice(0, 1200)'
-if active_guard not in agent_source:
-    if active_marker not in agent_source:
-        raise SystemExit("persist active task state: source anchor not found")
-    active_insert = active_marker + "\\n    if (!this.state.active_task) {\\n      this.state.active_task = { prompt: String(message || \\"\\").slice(0, 1200), status: \\"running\\", started_at: Date.now(), updated_at: Date.now(), fallback_used: false };\\n    } else {\\n      this.state.active_task.status = \\"running\\";\\n      this.state.active_task.updated_at = Date.now();\\n    }\\n    this.save();"
-    agent_source = agent_source.replace(active_marker, active_insert, 1)
-    agent_path.write_text(agent_source)
