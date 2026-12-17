@@ -1,0 +1,136 @@
+name: TikTok Android emulator install proof
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/tiktok-emulator-install.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install-tiktok:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Boot Android emulator and install TikTok from its official download page
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 900
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            adb wait-for-device
+            until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 2; done
+            adb shell settings put global window_animation_scale 0
+            adb shell settings put global transition_animation_scale 0
+            adb shell settings put global animator_duration_scale 0
+            trap 'adb exec-out screencap -p > "$GITHUB_WORKSPACE/tiktok-install-proof.png" 2>/dev/null || true' EXIT
+
+            python3 - <<'PY'
+            import html
+            import re
+            import sys
+            import urllib.parse
+            import urllib.request
+            import zipfile
+            from pathlib import Path
+
+            page_url = "https://www.tiktok.com/download"
+            headers = {
+                "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 2) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            }
+            request = urllib.request.Request(page_url, headers=headers)
+            try:
+                with urllib.request.urlopen(request, timeout=45) as response:
+                    page = response.read().decode("utf-8", "replace")
+                    print("TikTok official page HTTP:", response.status)
+                    print("TikTok official page final URL:", response.geturl())
+            except Exception as exc:
+                raise SystemExit("Could not reach TikTok's official download page from Android runner: " + repr(exc))
+
+            normalized = html.unescape(page).replace("\\u002F", "/").replace("\\/", "/")
+            candidates = re.findall(r'https?://[^"\\\'<>\\s]+?\\.apk(?:\\?[^"\\\'<>\\s]*)?', normalized, re.I)
+            candidates += re.findall(r'["\\\']([^"\\\']+?\\.apk(?:\\?[^"\\\']*)?)["\\\']', normalized, re.I)
+            approved = []
+            allowed_hosts = ("tiktok.com", "tiktokcdn.com", "tiktokv.com", "ttwstatic.com", "byteoversea.com", "ibytedtos.com", "byteimg.com")
+            for candidate in candidates:
+                candidate = candidate.replace("\\/", "/").replace("\\u0026", "&")
+                parsed = urllib.parse.urlparse(urllib.parse.urljoin(page_url, candidate))
+                host = (parsed.hostname or "").lower()
+                if parsed.scheme == "https" and any(host == domain or host.endswith("." + domain) for domain in allowed_hosts):
+                    if parsed.geturl() not in approved:
+                        approved.append(parsed.geturl())
+
+            if not approved:
+                snippets = []
+                for match in re.finditer(r'apk|download', normalized, re.I):
+                    snippets.append(normalized[max(0, match.start()-120):match.end()+220].replace("\\n", " "))
+                    if len(snippets) >= 5:
+                        break
+                print("No direct official APK URL was exposed by the live page.")
+                print("Page snippets:", snippets)
+                raise SystemExit("Stopped rather than downloading TikTok from a third-party APK mirror.")
+
+            apk_url = approved[0]
+            print("Official APK URL host:", urllib.parse.urlparse(apk_url).hostname)
+            apk_request = urllib.request.Request(apk_url, headers={"User-Agent": headers["User-Agent"]})
+            try:
+                with urllib.request.urlopen(apk_request, timeout=180) as response:
+                    payload = response.read()
+                    print("APK response HTTP:", response.status)
+                    print("APK content type:", response.headers.get("Content-Type"))
+            except Exception as exc:
+                raise SystemExit("Official APK URL could not be downloaded: " + repr(exc))
+
+            if len(payload) < 1_000_000 or payload[:4] != b"PK\\x03\\x04":
+                raise SystemExit(f"Downloaded file is not a valid APK archive (bytes={len(payload)}, header={payload[:8]!r}).")
+
+            apk = Path("tiktok-official.apk")
+            apk.write_bytes(payload)
+            with zipfile.ZipFile(apk) as archive:
+                names = archive.namelist()
+                if "AndroidManifest.xml" not in names:
+                    raise SystemExit("APK archive is missing AndroidManifest.xml.")
+            print(f"Downloaded official TikTok APK: {apk.stat().st_size:,} bytes")
+            PY
+
+            adb install -r tiktok-official.apk
+            adb shell pm list packages | tee installed-packages.txt
+            PACKAGE=""
+            if grep -q "package:com.zhiliaoapp.musically" installed-packages.txt; then PACKAGE="com.zhiliaoapp.musically"; fi
+            if grep -q "package:com.ss.android.ugc.trill" installed-packages.txt; then PACKAGE="com.ss.android.ugc.trill"; fi
+            if [ -z "$PACKAGE" ]; then
+              echo "TikTok package not present after adb install."
+              exit 1
+            fi
+            echo "Verified installed TikTok package: $PACKAGE"
+            adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1
+            sleep 15
+            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | head -5 || true
+            adb exec-out screencap -p > "$GITHUB_WORKSPACE/tiktok-install-proof.png"
+            test -s "$GITHUB_WORKSPACE/tiktok-install-proof.png"
+            echo "TIKTOK_INSTALL_AND_LAUNCH_VERIFIED"
+
+      - name: Upload TikTok installation screenshot and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiktok-android-install-proof
+          path: |
+            tiktok-install-proof.png
+            tiktok-official.apk
+            installed-packages.txt
+          if-no-files-found: warn
+          retention-days: 3
