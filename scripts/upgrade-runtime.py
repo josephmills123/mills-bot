@@ -1582,6 +1582,14 @@ replace_once("src/client.js", '''      max_tokens: 8000,
 ''', '''      max_tokens: this.maxTokens || 8000,
 ''', "allow per-model output token limits")
 # Favour timeout and maxTokens are set together in getAgentClient above.
+replace_once("src/prompt.js", '''function systemPrompt(userId = null) {
+  let text = persona(userId) + agentIdentity(userId);''', '''function systemPrompt(userId = null) {
+  const selectedAgent = activeAgent(userId);
+  const basePersona = persona(userId);
+  const selectedPersona = selectedAgent === "favour"
+    ? basePersona.replace(/^You are Mills\\./m, "You are Favour.")
+    : basePersona;
+  let text = selectedPersona + agentIdentity(userId);''', "make Favour identity consistent")
 replace_once("src/prompt.js", '''  for (const turn of (state.history || []).slice(-16)) {
 ''', '''  const historyLimit = /:tg:favour(?::chat:|$)/i.test(String(userId || "")) ? 8 : 16;
   for (const turn of (state.history || []).slice(-historyLimit)) {
@@ -1712,6 +1720,8 @@ if (!queueSource.includes("continuationCount < 8") || !queueSource.includes("tas
 if (!queueSource.includes("history_tail") || !queueSource.includes("[RECOVERY NUDGE]") || !queueSource.includes("no unfinished task to resume")) throw new Error("queue must persist model output and restart tasks that pause without an active step");
 if (!queueSource.includes("permission denied") || !queueSource.includes("unable to") || !queueSource.includes("sudo:")) throw new Error("queue must not mark failed tool attempts as completed work");
 const mcpPromptSource = fs.readFileSync(path.join(root, "src/prompt.js"), "utf8");
+if (!mcpPromptSource.includes('selectedAgent === "favour"') || !mcpPromptSource.includes('You are Favour.')) throw new Error("Favour must have an explicit Favour identity in its system prompt");
+
 const compactManualSource = fs.readFileSync(path.join(root, "prompts/tool_manual_research.txt"), "utf8");
 if (!mcpPromptSource.includes("RESEARCH_TOOL_FILE") || !mcpPromptSource.includes("toolManual(userId)") || !compactManualSource.includes("### browser") || !compactManualSource.includes("### team") || !compactManualSource.includes("```tool_call") || !compactManualSource.includes('"name":"browser"')) throw new Error("MCP workers must use a compact research tool manual");
 const repairSource = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
