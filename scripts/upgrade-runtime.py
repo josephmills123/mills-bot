@@ -2400,7 +2400,7 @@ class Auth {
       gemini: {
         providerName: "Gemini", apiKey: clean(source.GEMINI_API_KEY),
         baseUrl: clean(source.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta/openai").replace(/\\/+$/, ""),
-        model: clean(source.GEMINI_MODEL || "gemini-3.8-flash"), headers: {}
+        model: clean(source.GEMINI_MODEL || "gemini-3.1-flash-lite"), headers: {}
       },
       groq: {
         providerName: "Groq", apiKey: clean(source.GROQ_API_KEY),
@@ -2540,7 +2540,7 @@ const routedAuth = new MultiProviderAuth({
   OPENROUTER_API_KEY: "openrouter-test-key",
   OPENROUTER_MODEL: "openrouter/free",
   GEMINI_API_KEY: "gemini-test-key",
-  GEMINI_MODEL: "gemini-3.8-flash",
+  GEMINI_MODEL: "gemini-3.1-flash-lite",
   NVIDIA_API_KEY: "nvidia-test-key",
   NVIDIA_MODEL: "deepseek-ai/deepseek-v4-flash",
   CLOUDFLARE_API_TOKEN: "cloudflare-test-token",
