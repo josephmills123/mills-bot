@@ -48,7 +48,7 @@ Use scrape with mode=text or mode=links and the exact page URL.
 Prefer official company pages over directory snippets. Extract service areas, residential roofing coverage, published business phone/address, and exact quote or booking links.
 
 ### http
-Use http with method=GET and url for public pages or APIs. Use POST only when explicitly required and authorized. Do not submit live quote or booking forms.
+Use http with method=GET and url for public pages or APIs. Use POST only when explicitly required and authorized. For the explicitly authorized 26-property roofing task, submit only free roof-inspection requests or the earliest available FREE inspection using the supplied addresses and contact details. Never submit paid services, deposits, contracts, financing, or optional add-ons; leave promotional SMS/marketing consent unchecked. If required consent or a fee is involved, stop that property's submission and report it.
 
 ### wget
 Use wget with url and output path when a public file needs downloading.
@@ -78,11 +78,13 @@ Recipients can be mills, favour or both. Share a concise plan first, then verifi
 6. A directory listing is a lead, not proof. Verify it on the company's own website.
 7. Save progress every five states, share it with the teammate, and continue from the latest saved file.
 8. Return valid JSON with state, company, official_site, quote_url, booking_type, business_phone, business_address, sources and verification_status.
-9. Do not submit live forms or use an unrelated person's residential address. Mark property-address fields as requiring an authorized property address.
+9. For the explicitly authorized 26-property roofing task, submit a free roof-inspection request or book the earliest available FREE inspection using only the exact supplied address and supplied contact details. Do not use sudo, apt, npm, pip, install packages, or attempt to launch/install Playwright. If the existing browser tool is unavailable, use the existing HTTP/scrape tools and inspect the official form endpoint; if a JavaScript-only calendar cannot be completed with existing tools, mark it as blocked and provide the direct link rather than pretending it was booked. Before retrying any submission, check for a prior confirmation to avoid duplicates. A callback form is only a request submitted, not a confirmed appointment.
 10. Do not call a quote request a confirmed booking. Be explicit when a state has no verified result.
 """;
 (root / "prompts").mkdir(parents=True, exist_ok=True);
 (root / "prompts" / "tool_manual_research.txt").write_text(research_manual.strip() + "\n", encoding="utf-8");
+if "Do not submit live quote or booking forms" in research_manual or "26-property roofing task" not in research_manual:
+    raise SystemExit("Roofing submission authorization manual is missing or contradictory")
 replace_once("src/config.js", '''  const ids = raw.split(/[,\s]+/).filter(Boolean);
   if (ids.includes(String(userId))) return true;
   // MCP jobs use an isolated session namespace but inherit the authenticated operator's rights.
