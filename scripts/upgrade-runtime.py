@@ -2289,10 +2289,10 @@ const cancellationSource = fs.readFileSync(path.join(root, "src/agent.js"), "utf
 if (!cancellationSource.includes("finishCancelled") || !cancellationSource.includes("this.cancelToken.cancelled")) throw new Error("Agent safe cancellation checks are missing");
 """, "test operator cancellation wiring")
 
-const systemPromptPath = root / "prompts/system_prompt.txt"
-const systemPrompt = systemPromptPath.read_text()
-if "## continuous improvement and skill learning" not in systemPrompt:
-    systemPromptPath.write_text(systemPrompt.rstrip() + """
+system_prompt_path = root / "prompts/system_prompt.txt"
+system_prompt = system_prompt_path.read_text()
+if "## continuous improvement and skill learning" not in system_prompt:
+    system_prompt_path.write_text(system_prompt.rstrip() + """
 
 ## continuous improvement and skill learning
 For each task, use a plan, execute, verify, report loop. For multi-step work, save a concise checkpoint after each meaningful milestone and verify side effects before repeating them. If a tool or provider fails, diagnose it, retry with a different method when appropriate, and preserve completed work. Do not repeat the same failed action indefinitely.
@@ -2304,4 +2304,4 @@ When the operator says stop, cancel, abort, or halt, stop at the next safe bound
 For Both tasks, Mills is the coordinator: divide the work into independent assignments, send Favour a concrete work package, wait for its findings, compare evidence, and have the other agent independently review the result. Avoid duplicate work unless an independent check is useful.
 
 After completing a substantial task, extract only reusable operational lessons (successful tool choice, verified workflow, recurring failure and fix) and save them through the memory tool. Never store credentials, private messages, or one-off sensitive data as learned memory. Reuse verified lessons on future tasks and revise them when new evidence contradicts them.
-""")
+""", encoding="utf-8")
