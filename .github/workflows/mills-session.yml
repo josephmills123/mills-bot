@@ -28,6 +28,21 @@ env:
   DEEPSEEK_BASE_URL: https://api.sandbase.ai/v1
   DEEPSEEK_MODEL: deepseek/deepseek-v4.1-flash:free
   DEEPSEEK_ALLOWED_MODELS: deepseek/deepseek-v4.1-flash:free
+  AI_PROVIDER_ORDER: ${{ vars.AI_PROVIDER_ORDER }}
+  AI_MAX_PROVIDER_FALLBACKS: "5"
+  OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+  OPENROUTER_BASE_URL: https://openrouter.ai/api/v1
+  OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
+  OPENROUTER_HTTP_REFERER: https://eunknowntech.com
+  GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+  GROQ_BASE_URL: https://api.groq.com/openai/v1
+  GROQ_MODEL: ${{ vars.GROQ_MODEL }}
+  NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+  NVIDIA_BASE_URL: https://integrate.api.nvidia.com/v1
+  NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL }}
+  MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+  MISTRAL_BASE_URL: https://api.mistral.ai/v1
+  MISTRAL_MODEL: ${{ vars.MISTRAL_MODEL }}
   TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
   FAVOUR_TELEGRAM_BOT_TOKEN: ${{ secrets.FAVOUR_TELEGRAM_BOT_TOKEN }}
   ADMIN_ID: ${{ secrets.ADMIN_ID }}
@@ -43,7 +58,7 @@ jobs:
   browser-session:
     name: Browser environment - Telegram + WhatsApp controller
     runs-on: ubuntu-latest
-    timeout-minutes: 345
+    timeout-minutes: 355
     env:
       MILLS_ROLE: controller
       MILLS_WORKER_TYPE: controller
