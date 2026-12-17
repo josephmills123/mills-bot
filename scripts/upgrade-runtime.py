@@ -2371,8 +2371,8 @@ After completing a substantial task, extract only reusable operational lessons (
 auth_path = root / "src/auth.js"
 auth_path.write_text('''"use strict";
 
-const DEFAULT_ORDER = "deepseek,openrouter,groq,nvidia,mistral";
-const REQUIRED_KEYS = ["DEEPSEEK_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "NVIDIA_API_KEY", "MISTRAL_API_KEY"];
+const DEFAULT_ORDER = "deepseek,openrouter,gemini,groq,nvidia,mistral,cloudflare";
+const REQUIRED_KEYS = ["DEEPSEEK_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "NVIDIA_API_KEY", "MISTRAL_API_KEY", "CLOUDFLARE_API_TOKEN"];
 function clean(value) { return String(value || "").trim(); }
 function chain(items, index = 0) {
   if (index >= items.length) return null;
@@ -2397,6 +2397,11 @@ class Auth {
         model: clean(source.OPENROUTER_MODEL || "openrouter/free"),
         headers: { "HTTP-Referer": clean(source.OPENROUTER_HTTP_REFERER || "https://eunknowntech.com"), "X-Title": "Unknown Tech Mills and Favour" }
       },
+      gemini: {
+        providerName: "Gemini", apiKey: clean(source.GEMINI_API_KEY),
+        baseUrl: clean(source.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta/openai").replace(/\\/+$/, ""),
+        model: clean(source.GEMINI_MODEL || "gemini-3.8-flash"), headers: {}
+      },
       groq: {
         providerName: "Groq", apiKey: clean(source.GROQ_API_KEY),
         baseUrl: clean(source.GROQ_BASE_URL || "https://api.groq.com/openai/v1").replace(/\\/+$/, ""),
@@ -2411,6 +2416,11 @@ class Auth {
         providerName: "Mistral", apiKey: clean(source.MISTRAL_API_KEY),
         baseUrl: clean(source.MISTRAL_BASE_URL || "https://api.mistral.ai/v1").replace(/\\/+$/, ""),
         model: clean(source.MISTRAL_MODEL || "mistral-small-latest"), headers: {}
+      },
+      cloudflare: {
+        providerName: "Cloudflare Workers AI", apiKey: clean(source.CLOUDFLARE_API_TOKEN),
+        baseUrl: clean(source.CLOUDFLARE_BASE_URL || (source.CLOUDFLARE_ACCOUNT_ID ? "https://api.cloudflare.com/client/v4/accounts/" + source.CLOUDFLARE_ACCOUNT_ID + "/ai/v1" : "")).replace(/\\/+$/, ""),
+        model: clean(source.CLOUDFLARE_MODEL || "@cf/meta/llama-3.1-8b-instruct"), headers: {}
       }
     };
     const order = clean(source.AI_PROVIDER_ORDER || DEFAULT_ORDER).split(/[ ,\\t\\n]+/).map(x => x.toLowerCase()).filter(Boolean);
@@ -2526,22 +2536,31 @@ if "MULTI_PROVIDER_ROUTER_TEST" not in tests_source:
 const { Auth: MultiProviderAuth } = require("../src/auth");
 const { Client: MultiProviderClient } = require("../src/client");
 const routedAuth = new MultiProviderAuth({
-  AI_PROVIDER_ORDER: "openrouter,nvidia,deepseek",
+  AI_PROVIDER_ORDER: "openrouter,gemini,nvidia,cloudflare,deepseek",
   OPENROUTER_API_KEY: "openrouter-test-key",
   OPENROUTER_MODEL: "openrouter/free",
+  GEMINI_API_KEY: "gemini-test-key",
+  GEMINI_MODEL: "gemini-3.8-flash",
   NVIDIA_API_KEY: "nvidia-test-key",
   NVIDIA_MODEL: "deepseek-ai/deepseek-v4-flash",
+  CLOUDFLARE_API_TOKEN: "cloudflare-test-token",
+  CLOUDFLARE_ACCOUNT_ID: "test-account",
   DEEPSEEK_API_KEY: "deepseek-test-key"
 });
 if (!routedAuth.complete || routedAuth.providerName !== "OpenRouter") throw new Error("AI provider order did not select OpenRouter as primary");
 const routedClient = new MultiProviderClient(routedAuth);
-if (!routedClient.fallbackClient || routedClient.fallbackClient.providerName !== "NVIDIA NIM") throw new Error("NVIDIA was not attached as the second provider");
-if (!routedClient.fallbackClient.fallbackClient || routedClient.fallbackClient.fallbackClient.providerName !== "DeepSeek") throw new Error("DeepSeek was not attached as the third provider");
+if (!routedClient.fallbackClient || routedClient.fallbackClient.providerName !== "Gemini") throw new Error("Gemini was not attached as the second provider");
+if (!routedClient.fallbackClient.fallbackClient || routedClient.fallbackClient.fallbackClient.providerName !== "NVIDIA NIM") throw new Error("NVIDIA was not attached as the third provider");
+if (!routedClient.fallbackClient.fallbackClient.fallbackClient || routedClient.fallbackClient.fallbackClient.fallbackClient.providerName !== "Cloudflare Workers AI") throw new Error("Cloudflare was not attached as the fourth provider");
+if (!routedClient.fallbackClient.fallbackClient.fallbackClient.fallbackClient || routedClient.fallbackClient.fallbackClient.fallbackClient.fallbackClient.providerName !== "DeepSeek") throw new Error("DeepSeek was not attached as the fifth provider");
 if (new MultiProviderAuth({}).complete) throw new Error("empty provider configuration must not report ready");
 const savedEnv = {
   AI_PROVIDER_ORDER: process.env.AI_PROVIDER_ORDER,
   OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
   NVIDIA_API_KEY: process.env.NVIDIA_API_KEY,
+  GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+  CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
+  CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
   DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY,
   DEEPSEEK_ALLOWED_MODELS: process.env.DEEPSEEK_ALLOWED_MODELS
 };
