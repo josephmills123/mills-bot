@@ -9,6 +9,13 @@ def replace_once(path, old, new, label):
     p = root / path
     source = p.read_text()
     if old not in source:
+        if path == "src/agent.js":
+            relevant = "\\n".join(
+                f"{index + 1}: {line}"
+                for index, line in enumerate(source.splitlines())
+                if any(token in line for token in ("reply", "request failed", "auth failed", "fallback", "active_task", "return { text"))
+            )
+            raise SystemExit(f"{label}: source anchor not found. Agent source matches:\\n{relevant[:7000]}")
         raise SystemExit(f"{label}: source anchor not found")
     p.write_text(source.replace(old, new, 1))
 
