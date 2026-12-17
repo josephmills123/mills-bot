@@ -46,7 +46,7 @@ jobs:
     env:
       MILLS_ROLE: controller
       MILLS_WORKER_TYPE: controller
-      FAVOUR_LOCAL_LLM: "true"
+      FAVOUR_LOCAL_LLM: "false"
       FAVOUR_LOCAL_MODEL: qwen3-vl:4b-instruct
       FAVOUR_LOCAL_BASE_URL: http://127.0.0.1:11434/v1
       FAVOUR_LOCAL_API_KEY: ollama
@@ -89,11 +89,13 @@ jobs:
           npm ci
           npm test
       - name: Restore Favour local model cache
+        if: env.FAVOUR_LOCAL_LLM == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.ollama/models
           key: ollama-qwen3-vl-4b-instruct-v1
       - name: Download and start Favour's local Qwen brain
+        if: env.FAVOUR_LOCAL_LLM == 'true'
         shell: bash
         run: |
           set -euo pipefail

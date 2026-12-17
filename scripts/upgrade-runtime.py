@@ -182,6 +182,9 @@ replace_once("start.js", '''  async boot() {
 
   async boot() {
 ''', "per-agent model clients")
+
+# If the local Qwen service is disabled, use the configured remote model directly.
+replace_once("start.js", 'if (key === "favour") {', 'if (key === "favour" && config.env("FAVOUR_LOCAL_LLM", "true").toLowerCase() !== "false") {', "bypass unavailable Favour local model")
 replace_once("start.js", '''        client = new Client(this.auth);
         client.model = modelSwitch.current(this.auth.model);''', '''        client = new Client(this.auth);
         client.timeoutMs = 30000;
