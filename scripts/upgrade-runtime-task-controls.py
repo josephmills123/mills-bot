@@ -438,19 +438,30 @@ replace_once("start.js",
 '''users.touch(userId, null, message.firstName || message.username);''',
 '''users.touch(userId, null, message.firstName || message.username, "telegram");''',
 "label Telegram registrations")
-replace_once("start.js",
-'''        const active = ids.filter((id) => (book[id].last_seen || 0) > dayAgo).length;
-        await this.control.notify(
-          \`*bot stats*\\nusers · \${ids.length}\\nactive today · \${active}\\ntokens this hour · \${total.toLocaleString()}\`
-        );''',
-'''        const active = ids.filter((id) => (book[id].last_seen || 0) > dayAgo).length;
-        const telegramUsers = ids.filter((id) => Array.isArray(book[id].platforms) && book[id].platforms.includes("telegram")).length;
-        const whatsappUsers = ids.filter((id) => Array.isArray(book[id].platforms) && book[id].platforms.includes("whatsapp")).length;
-        const legacyUsers = ids.filter((id) => !Array.isArray(book[id].platforms) || !book[id].platforms.length).length;
-        const allowedWhatsApp = this.allowed.list().length;
-        await this.control.notify(
-          \`*bot stats*\\nregistered users · \${ids.length}\\nactive last 24h · \${active}\\nTelegram users · \${telegramUsers} (admin-only)\\nWhatsApp users · \${whatsappUsers}\\nlegacy platform unknown · \${legacyUsers}\\nallowed WhatsApp numbers · \${allowedWhatsApp}\\ntokens this hour · \${total.toLocaleString()}\`
-        );''',
-"report registered users and channel split")
+stats_path = root / "start.js"
+stats_source = stats_path.read_text(encoding="utf-8")
+active_anchor = "        const active = ids.filter((id) => (book[id].last_seen || 0) > dayAgo).length;"
+active_at = stats_source.find(active_anchor)
+if active_at < 0:
+    raise SystemExit("registered-user stats: active-user source anchor not found in start.js")
+notify_start = stats_source.find("        await this.control.notify(", active_at)
+notify_end_marker = "        );"
+notify_end = stats_source.find(notify_end_marker, notify_start)
+if notify_start < 0 or notify_end < 0:
+    raise SystemExit("registered-user stats: stats notification block not found in start.js")
+notify_end += len(notify_end_marker)
+new_stats_block = (
+    active_anchor + "\n"
+    + '        const telegramUsers = ids.filter((id) => Array.isArray(book[id].platforms) && book[id].platforms.includes("telegram")).length;\n'
+    + '        const whatsappUsers = ids.filter((id) => Array.isArray(book[id].platforms) && book[id].platforms.includes("whatsapp")).length;\n'
+    + '        const legacyUsers = ids.filter((id) => !Array.isArray(book[id].platforms) || !book[id].platforms.length).length;\n'
+    + '        const allowedWhatsApp = this.allowed.list().length;\n'
+    + "        await this.control.notify(\n"
+    + "          " + chr(96) + "*bot stats*\\nregistered users · ${ids.length}\\nactive last 24h · ${active}\\nTelegram users · ${telegramUsers} (admin-only)\\nWhatsApp users · ${whatsappUsers}\\nlegacy platform unknown · ${legacyUsers}\\nallowed WhatsApp numbers · ${allowedWhatsApp}\\ntokens this hour · ${total.toLocaleString()}" + chr(96) + "\n"
+    + "        );"
+)
+stats_source = stats_source[:active_at] + new_stats_block + stats_source[notify_end:]
+stats_path.write_text(stats_source, encoding="utf-8")
+
 
 print("Applied Telegram inline task controls, cooperative cancellation, device progress, duplicate-action suppression, channel-aware user counts and CAPTCHA-safe research fallback.")
