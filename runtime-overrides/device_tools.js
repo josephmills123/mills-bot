@@ -227,12 +227,8 @@ async function android(userId, args = {}) {
         }
       }
       if (!tapped) {
-        const chromeFirstRun = /com\.android\.chrome:id\/fre_pager|Welcome to Chrome|signin_fre_/i.test(xml);
-        if (chromeFirstRun && step < 7) {
-          await new Promise(resolve => setTimeout(resolve, 1200));
-          continue;
-        }
-        break;
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        continue;
       }
     }
 
