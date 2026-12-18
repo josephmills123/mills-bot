@@ -91,7 +91,7 @@ async function android(userId, args = {}) {
       cmd("shell", "toybox", "wget", "-q", "-O", "/dev/null", "-T", "10", "https://example.com/"),
       cmd("shell", "toybox", "wget", "-q", "-O", "/dev/null", "-T", "10", "https://www.facebook.com/")
     ]);
-    const active = /\\bCONNECTED\\b|\\bVALIDATED\\b/i.test(String(connectivity));
+    const active = /\bCONNECTED\b|\bVALIDATED\b/i.test(String(connectivity));
     const dnsOk = !String(dns).startsWith("error:") && /1 received|bytes from/i.test(String(dns));
     const ipOk = !String(ip).startsWith("error:") && /1 received|bytes from/i.test(String(ip));
     const exampleOk = !String(httpsExample).startsWith("error:");
