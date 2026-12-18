@@ -197,7 +197,7 @@ async function android(userId, args = {}) {
     // Chrome's first-run account screen consumes the first URL intent. Dismiss
     // only account/sync onboarding choices, never the Add account/sign-in option.
     await new Promise(resolve => setTimeout(resolve, 1800));
-    for (let step = 0; step < 5; step++) {
+    for (let step = 0; step < 8; step++) {
       const xml = await readUi();
       const nodes = [...xml.matchAll(/<node\b[^>]*>/g)].map(match => match[0]);
       let tapped = false;
@@ -226,7 +226,14 @@ async function android(userId, args = {}) {
           await new Promise(resolve => setTimeout(resolve, 1200));
         }
       }
-      if (!tapped) break;
+      if (!tapped) {
+        const chromeFirstRun = /com\.android\.chrome:id\/fre_pager|Welcome to Chrome|signin_fre_/i.test(xml);
+        if (chromeFirstRun && step < 7) {
+          await new Promise(resolve => setTimeout(resolve, 1200));
+          continue;
+        }
+        break;
+      }
     }
 
     const expectedHost = url.hostname.toLowerCase().replace(/^www\./, "");
