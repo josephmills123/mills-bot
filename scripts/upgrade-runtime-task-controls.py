@@ -380,6 +380,13 @@ replace_once("runtime-overrides/device_tools.js",
   return result;''',
 "report device worker start and finish")
 
+# Keep the hosted worker process alive while the queue is idle or waiting for work.
+queue_path = root / "src/mcp_queue.js"
+queue_source = read_text_smart(queue_path)
+if "this.timer.unref" in queue_source:
+    queue_source = re.sub(r"(?m)^.*this\.timer\.unref.*(?:\r?\n|$)", "", queue_source)
+    queue_path.write_text(queue_source, encoding="utf-8")
+
 # Worker queue stores progress checkpoints for the originating Telegram turn.
 replace_once("src/mcp_queue.js",
 '''            const actionPromise = tools.run(userId, { name: "device", arguments: { ...(payload.args || {}), target: payload.target } });''',
