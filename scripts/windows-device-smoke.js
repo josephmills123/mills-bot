@@ -31,7 +31,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   if (processes.startsWith("error:") || !/notepad/i.test(processes)) throw new Error("Windows app process verification failed: " + processes);
   console.log("WINDOWS APP LAUNCH OK\n" + processes.slice(0, 1000));
   const screenshot = await tools.run(user, { name: "device", arguments: { target: "windows", action: "screenshot", filename: "windows-smoke.png" } });
-  if (!screenshot.startsWith("Windows desktop screenshot saved:")) throw new Error("Windows screenshot failed: " + screenshot);
+  if (!screenshot.includes("Windows desktop screenshot saved:")) throw new Error("Windows screenshot failed: " + screenshot);
   const image = path.join(config.userWorkspace(user), "device", "windows-smoke.png");
   if (!fs.existsSync(image) || fs.statSync(image).size < 1000) throw new Error("Windows screenshot file missing or empty");
   console.log(screenshot);
