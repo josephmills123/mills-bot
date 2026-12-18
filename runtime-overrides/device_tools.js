@@ -97,12 +97,12 @@ async function android(userId, args = {}) {
       cmd("shell", "sh", "-c", "command -v wget")
     ]);
     const active = /\bCONNECTED\b|\bVALIDATED\b/i.test(String(connectivity));
-    const routeOk = /(?:^|\s)default\s|0\.0\.0\.0/i.test(String(route));
+    const routeOk = /(?:^|\s)default\s|0\.0\.0\.0\/0|::\/0/i.test(String(route) + "\n" + String(connectivity));
     const dnsOk = !String(dnsPing).startsWith("error:") && /1 received|bytes from/i.test(String(dnsPing));
     const ipOk = !String(ipPing).startsWith("error:") && /1 received|bytes from/i.test(String(ipPing));
     const connLines = String(connectivity).split(/\r?\n/).filter((line) => /Active default network|NetworkAgentInfo|VALIDATED|CONNECTED|DISCONNECTED|TRANSPORT_WIFI|TRANSPORT_CELLULAR|INTERNET|LinkProperties|DnsAddresses|Routes/i.test(line)).slice(0, 18).join("\n");
     const wifiLines = String(wifi).split(/\r?\n/).filter((line) => /Wi-Fi is|mWifiInfo|SSID|Supplicant state|WifiInfo|ConnectedState|NetworkInfo/i.test(line)).slice(0, 12).join("\n");
-    return "Android network check · " + id + "\nAirplane mode: " + String(airplane).trim() + "\nDNS servers: " + (String(dnsServer).trim() || "none") + ", " + (String(dnsServer2).trim() || "none") + "\nConnectivity flag: " + active + "\nDNS ping: " + (dnsOk ? "PASS" : "NO REPLY") + "\nIP ping: " + (ipOk ? "PASS" : "NO REPLY") + "\nRoutes: " + String(route).trim().slice(0, 700) + "\nInterfaces: " + String(address).trim().slice(0, 700) + "\nDNS properties: " + String(dnsProps).trim().slice(0, 500) + "\nConnectivity detail:\n" + connLines + "\nWi-Fi detail:\n" + wifiLines + "\nAndroid curl: " + String(curlPath).trim() + "\nAndroid wget: " + String(wgetPath).trim() + "\nANDROID_CONNECTIVITY_ACTIVE=" + active + "\nANDROID_DEFAULT_ROUTE=" + routeOk;
+    return "Android network check · " + id + "\nAirplane mode: " + String(airplane).trim() + "\nDNS servers: " + (String(dnsServer).trim() || "none") + ", " + (String(dnsServer2).trim() || "none") + "\nConnectivity flag: " + active + "\nDNS ping: " + (dnsOk ? "PASS" : "NO REPLY") + "\nIP ping: " + (ipOk ? "PASS" : "NO REPLY") + "\nRoutes: " + String(route).trim().slice(0, 700) + "\nInterfaces: " + String(address).trim().slice(0, 700) + "\nDNS properties: " + String(dnsProps).trim().slice(0, 500) + "\nConnectivity detail:\n" + connLines + "\nWi-Fi detail:\n" + wifiLines + "\nAndroid curl: " + String(curlPath).trim() + "\nAndroid wget: " + String(wgetPath).trim() + "\nANDROID_CONNECTIVITY_ACTIVE=" + active + "\nANDROID_DEFAULT_ROUTE=" + routeOk + "\nANDROID_INTERNET_CAPABILITY=" + /\\bINTERNET\\b/i.test(String(connectivity)) + "\nANDROID_SYSTEM_VALIDATED=" + /\\bVALIDATED\\b/i.test(String(connectivity)) + "\nDNS from Android: " + ((String(connectivity).match(/DnsAddresses: \\[([^\\]]*)\\]/i) || [])[1] || "not reported");
   }
   if (action === "status") {
     const [model, version, size, foreground] = await Promise.all([
