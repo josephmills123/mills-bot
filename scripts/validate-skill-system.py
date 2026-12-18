@@ -1,3 +1,4 @@
+# CI trigger: verify both the controller and extracted agent runtime receive skill support.
 from pathlib import Path
 import sys
 
