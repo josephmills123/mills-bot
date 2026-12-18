@@ -77,16 +77,26 @@ async function android(userId, args = {}) {
   const cmd = async (...argv) => call("-s", id, ...argv);
 
   if (action === "network") {
-    const [dns, ip, dnsServer, connectivity] = await Promise.all([
+    await cmd("shell", "settings", "put", "global", "airplane_mode_on", "0");
+    await cmd("shell", "am", "broadcast", "-a", "android.intent.action.AIRPLANE_MODE", "--ez", "state", "false");
+    await cmd("shell", "svc", "wifi", "enable");
+    await cmd("shell", "svc", "data", "enable");
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    const [dns, ip, dnsServer, connectivity, route, httpsExample, httpsFacebook] = await Promise.all([
       cmd("shell", "ping", "-c", "1", "-W", "5", "facebook.com"),
       cmd("shell", "ping", "-c", "1", "-W", "5", "1.1.1.1"),
       cmd("shell", "getprop", "net.dns1"),
-      cmd("shell", "dumpsys", "connectivity")
+      cmd("shell", "dumpsys", "connectivity"),
+      cmd("shell", "ip", "route"),
+      cmd("shell", "toybox", "wget", "-q", "-O", "/dev/null", "-T", "10", "https://example.com/"),
+      cmd("shell", "toybox", "wget", "-q", "-O", "/dev/null", "-T", "10", "https://www.facebook.com/")
     ]);
-    const active = /CONNECTED|VALIDATED/i.test(String(connectivity));
+    const active = /\\bCONNECTED\\b|\\bVALIDATED\\b/i.test(String(connectivity));
     const dnsOk = !String(dns).startsWith("error:") && /1 received|bytes from/i.test(String(dns));
     const ipOk = !String(ip).startsWith("error:") && /1 received|bytes from/i.test(String(ip));
-    return "Android network check · " + id + "\nDNS server: " + (String(dnsServer).trim() || "not reported") + "\nConnectivity validated: " + active + "\nDNS/hostname ping: " + (dnsOk ? "PASS" : "NO REPLY") + "\nPublic IP ping: " + (ipOk ? "PASS" : "NO REPLY") + "\nNote: ICMP may be filtered; use the runner HTTPS test to confirm web access.";
+    const exampleOk = !String(httpsExample).startsWith("error:");
+    const facebookOk = !String(httpsFacebook).startsWith("error:");
+    return "Android network check · " + id + "\\nConnectivity validated: " + active + "\\nDNS server: " + (String(dnsServer).trim() || "not reported") + "\\nIP route: " + String(route).trim().slice(0, 600) + "\\nDNS/hostname ping: " + (dnsOk ? "PASS" : "NO REPLY") + "\\nPublic IP ping: " + (ipOk ? "PASS" : "NO REPLY") + "\\nHTTPS example.com: " + (exampleOk ? "PASS" : httpsExample) + "\\nHTTPS facebook.com: " + (facebookOk ? "PASS" : httpsFacebook) + "\\nANDROID_HTTPS_PASS=" + (exampleOk || facebookOk);
   }
   if (action === "status") {
     const [model, version, size, foreground] = await Promise.all([
