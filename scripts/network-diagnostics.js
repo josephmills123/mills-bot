@@ -1,5 +1,5 @@
 "use strict";
-const dns = require("node:dns").promises;
+import dns from "node:dns/promises";
 const targets = [
   "https://example.com/",
   "https://www.facebook.com/",
