@@ -6,6 +6,7 @@ on:
       - "patches/**"
       - "scripts/patch-upgrade.js"
       - "scripts/upgrade-runtime.py"
+      - "scripts/upgrade-runtime-followups.py"
       - "scripts/upgrade-response-adapter.py"
       - "scripts/validate-skill-system.py"
       - "scripts/task-heartbeat.js"
@@ -37,6 +38,7 @@ jobs:
           cp scripts/upgrade-runtime.py upgrade-runtime.py
           python -m py_compile upgrade-runtime.py scripts/validate-skill-system.py
           python upgrade-runtime.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
           python scripts/validate-skill-system.py "$GITHUB_WORKSPACE"
       - name: Syntax checks and tests
         run: |
@@ -45,6 +47,9 @@ jobs:
           node --check src/model_switch.js
           node --check src/mcp_queue.js
           node --check src/device_tools.js
+          node --check src/tools.js
+          node --check src/browser_tools.js
+          node --check src/browser_session.js
           node --check src/telegram.js
           node --check scripts/favour-local-smoke.js
           npm ci
