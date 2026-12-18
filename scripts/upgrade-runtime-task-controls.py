@@ -87,37 +87,37 @@ replace_once("src/telegram.js",
   async sendMenu(chatId) {''',
 "add Telegram progress-message editing")
 
-# Start controller: attach callbacks and add a per-task inline keyboard.
+# Start controller: wire callback queries, create active task state and show inline controls.
 replace_once("start.js",
+'''          onControlUpdate: (update) => control.handle(update),''',
 '''          onControlUpdate: (update) => control.handle(update),
-          onError: (err) => log(entry.name + " telegram error:", err.message),''',
-'''          onControlUpdate: (update) => control.handle(update),
-          onCallbackUpdate: (query) => this.incomingTelegramCallback(entry.name, query),
-          onError: (err) => log(entry.name + " telegram error:", err.message),''',
-"wire Telegram callbacks into the agent controller")
+          onCallbackUpdate: (query) => this.incomingTelegramCallback(entry.name, query),''',
+"wire Telegram callback queries into each agent controller")
 replace_once("start.js",
-'''        await telegram.sendText(chatId, "🔄 " + (botName === "favour" ? "Favour" : "Mills") + " started: " + String(messageText || "your task").slice(0, 180) + ". I'll send progress as work completes.");''',
-'''        const taskStatusMessage = await telegram.sendText(
-          chatId,
-          "🔄 " + (botName === "favour" ? "Favour" : "Mills") + " started: " + String(messageText || "your task").slice(0, 180) + ". I'll send verified progress here.",
-          { reply_markup: { inline_keyboard: [
-            [{ text: "⏸ Pause at next step", callback_data: "task:pause" }, { text: "▶️ Continue", callback_data: "task:continue" }],
-            [{ text: "🛑 Stop task", callback_data: "task:stop" }, { text: "ℹ️ Status", callback_data: "task:status" }]
-          ] } }
-        );
-        const currentTelegramTask = this.activeTelegramTasks.get(userId);
-        if (currentTelegramTask && taskStatusMessage) currentTelegramTask.statusMessageId = taskStatusMessage.message_id;''',
-"add inline task controls to Telegram progress messages")
-# Ensure the task record has pause state.
-replace_once("start.js",
-'''          cancelToken: { cancelled: false }
-        });''',
-'''          cancelToken: { cancelled: false },
-          pauseToken: { paused: false, waiters: [] },
-          statusMessageId: null
-        });''',
-"add cooperative pause state to Telegram task")
-# Wire both tokens into the existing Agent constructor.
+'''    this.locks.set(userId, true);
+    this.stats.in += 1;''',
+'''    this.locks.set(userId, true);
+    this.stats.in += 1;
+    const taskControl = {
+      agent: botName,
+      task: String(messageText || "ongoing task").slice(0, 220),
+      started_at: Date.now(),
+      status: "running",
+      cancelToken: { cancelled: false },
+      pauseToken: { paused: false, waiters: [] },
+      statusMessageId: null
+    };
+    this.activeTelegramTasks.set(userId, taskControl);
+    const taskStatusMessage = await telegram.sendText(
+      chatId,
+      "🔄 " + (botName === "favour" ? "Favour" : "Mills") + " started: " + String(messageText || "your task").slice(0, 180) + ". I'll send verified progress here.",
+      { reply_markup: { inline_keyboard: [
+        [{ text: "⏸ Pause at next step", callback_data: "task:pause" }, { text: "▶️ Continue", callback_data: "task:continue" }],
+        [{ text: "🛑 Stop task", callback_data: "task:stop" }, { text: "ℹ️ Status", callback_data: "task:status" }]
+      ] } }
+    );
+    if (taskStatusMessage) taskControl.statusMessageId = taskStatusMessage.message_id;''',
+"create active task state and inline task controls")
 replace_once("start.js",
 '''          cancelToken: this.activeTelegramTasks.get(userId)?.cancelToken,
           takeSteer: () => this.takeSteer(userId),''',
@@ -125,6 +125,26 @@ replace_once("start.js",
           pauseToken: this.activeTelegramTasks.get(userId)?.pauseToken,
           takeSteer: () => this.takeSteer(userId),''',
 "connect pause and stop controls to Agent")
+replace_once("start.js",
+'''const result = String(await require("./src/tools").run(userId, { name: "device", arguments: deviceArgs }) || "Device task submitted.");''',
+'''const taskControl = this.activeTelegramTasks.get(userId);
+          const result = String(await require("./src/tools").run(userId, { name: "device", arguments: deviceArgs }, {
+            cancelToken: taskControl && taskControl.cancelToken,
+            pauseToken: taskControl && taskControl.pauseToken,
+            progress: (stage) => telegram.sendText(chatId, String(stage || ""))
+          }) || "Device task submitted.");''',
+"pass stop and progress into direct device actions")
+replace_once("start.js",
+'''      if (this.activeTelegramTasks) this.activeTelegramTasks.delete(userId);''',
+'''      const finishedTask = this.activeTelegramTasks && this.activeTelegramTasks.get(userId);
+      if (finishedTask && finishedTask.statusMessageId && typeof telegram.editText === "function") {
+        const finalLabel = finishedTask.cancelToken && finishedTask.cancelToken.cancelled
+          ? "🛑 Task stopped. The final response is above."
+          : "✅ Task finished. The final response is above.";
+        await telegram.editText(chatId, finishedTask.statusMessageId, finalLabel, { reply_markup: { inline_keyboard: [] } }).catch(() => {});
+      }
+      if (this.activeTelegramTasks) this.activeTelegramTasks.delete(userId);''',
+"close inline task controls after the task ends")
 
 # Insert the callback controller before Telegram media preparation.
 replace_once("start.js",

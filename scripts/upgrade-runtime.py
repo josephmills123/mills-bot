@@ -1924,10 +1924,10 @@ replace_once("start.js", '''  async boot() {
     this.auth = authModule.load();
 ''', '''  async boot() {
     this.auth = authModule.load();
-    const adminId = config.env("ADMIN_ID");
+    const roofingAdminId = config.env("ADMIN_ID");
     const roofingDirectorySource = path.join(config.ROOT, "data", "us-roofing-booking-platforms.json");
-    if (adminId && fs.existsSync(roofingDirectorySource)) {
-      const operatorSessions = [adminId, adminId + ":tg:mills", adminId + ":tg:favour", "mcp-" + adminId + ":tg:mills", "mcp-" + adminId + ":tg:favour"];
+    if (roofingAdminId && fs.existsSync(roofingDirectorySource)) {
+      const operatorSessions = [roofingAdminId, roofingAdminId + ":tg:mills", roofingAdminId + ":tg:favour", "mcp-" + roofingAdminId + ":tg:mills", "mcp-" + roofingAdminId + ":tg:favour"];
       for (const sessionId of operatorSessions) {
         const researchDir = path.join(config.userWorkspace(sessionId), "research");
         fs.mkdirSync(researchDir, { recursive: true });
