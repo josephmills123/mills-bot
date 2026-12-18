@@ -127,6 +127,8 @@ jobs:
           python -m pip install --cache-dir ~/.cache/pip --upgrade yt-dlp
           npm ci --prefer-offline --no-audit --no-fund
           npm test
+      - name: Verify controller outbound DNS and HTTPS
+        run: node scripts/network-diagnostics.js
       - name: Restore Favour local model cache
         if: env.FAVOUR_LOCAL_LLM == 'true'
         uses: actions/cache@v4
@@ -205,6 +207,8 @@ jobs:
           python -m pip install --cache-dir ~/.cache/pip --upgrade yt-dlp
           npm ci --prefer-offline --no-audit --no-fund
           npm test
+      - name: Verify Android worker outbound DNS and HTTPS
+        run: node scripts/network-diagnostics.js
       - name: Enable KVM acceleration
         shell: bash
         run: |
@@ -269,6 +273,8 @@ jobs:
       - name: Install dependencies
         shell: pwsh
         run: npm ci --prefer-offline --no-audit --no-fund
+      - name: Verify Windows worker outbound DNS and HTTPS
+        run: node scripts/network-diagnostics.js
       - name: Verify Windows desktop and app installation
         shell: pwsh
         run: node scripts/windows-device-smoke.js
