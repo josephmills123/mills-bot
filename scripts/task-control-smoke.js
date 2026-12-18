@@ -1,0 +1,35 @@
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const root = process.cwd();
+function read(file) { return fs.readFileSync(path.join(root, file), "utf8"); }
+function need(file, pattern, message) {
+  const source = read(file);
+  if (!pattern.test(source)) throw new Error(message);
+}
+need("src/telegram.js", /allowed_updates:\s*\["message",\s*"callback_query"\]/, "Telegram must poll callback_query updates");
+need("src/telegram.js", /onCallbackUpdate/, "Telegram callback handler must be wired");
+need("src/telegram.js", /answerCallbackQuery/, "Telegram callback spinner must be acknowledged");
+need("src/telegram.js", /editMessageText/, "Telegram task status messages must be editable");
+need("start.js", /incomingTelegramCallback/, "Controller must handle inline task controls");
+need("start.js", /task:stop/, "Inline Stop button is missing");
+need("start.js", /task:pause/, "Inline Pause button is missing");
+need("start.js", /task:continue/, "Inline Continue button is missing");
+need("src/agent.js", /waitWhilePaused/, "Agent must pause at safe checkpoints");
+need("src/agent.js", /finishCancelled/, "Agent must stop cleanly at safe checkpoints");
+need("src/agent.js", /sideEffectCalls/, "Agent must suppress duplicate side-effecting calls");
+need("src/agent.js", /cancelToken:\s*this\.cancelToken/, "Agent must pass cancellation into tools");
+need("src/tools.js", /handler\(userId,\s*args,\s*options\)/, "Tool dispatcher must forward task options");
+need("runtime-overrides/device_tools.js", /cancel_task/, "Remote device task must cancel the actual queue task");
+need("runtime-overrides/device_tools.js", /options\.progress/, "Remote device task must report progress");
+need("runtime-overrides/device_tools.js", /8\s*\*\s*60\s*\*\s*1000/, "App installs need a realistic task deadline");
+need("src/mcp_queue.js", /reportDeviceProgress/, "Device worker must checkpoint progress");
+need("prompts/tool_manual.txt", /Google News RSS endpoint/, "CAPTCHA-safe RSS fallback is missing");
+const manual = read("prompts/tool_manual.txt");
+if (/handles \*\*Cloudflare Turnstile\*\*/i.test(manual) || /click each one by \*\*coordinate\*\*/i.test(manual)) {
+  throw new Error("Tool manual still tells the agent to solve image-grid CAPTCHAs");
+}
+const worker = read("cloudflare/mills-favour-mcp.js");
+if (!worker.includes("status IN ('queued','running')")) throw new Error("MCP cancellation must include running tasks");
+if (!worker.includes("!String(current.task||'').startsWith('DEVICE_TASK_JSON:')")) throw new Error("Device tasks must not be automatically retried after ambiguous failures");
+console.log("Task-control smoke passed: Telegram callbacks, pause/continue/stop, remote cancellation, device progress, duplicate suppression, safe device retries and RSS search fallback.");

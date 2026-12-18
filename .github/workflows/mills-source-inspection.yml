@@ -20,6 +20,7 @@ on:
       - "scripts/upgrade-response-adapter.py"
       - "scripts/task-heartbeat.js"
       - "runtime-overrides/**"
+      - "cloudflare/**"
   workflow_dispatch:
 permissions:
   contents: read
