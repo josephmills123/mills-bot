@@ -97,7 +97,7 @@ async function android(userId, args = {}) {
       cmd("shell", "sh", "-c", "command -v wget")
     ]);
     const active = /\bCONNECTED\b|\bVALIDATED\b/i.test(String(connectivity));
-    const routeOk = /(?:^|\\s)default\\s|0\\.0\\.0\\.0/i.test(String(route));
+    const routeOk = /(?:^|\s)default\s|0\.0\.0\.0/i.test(String(route));
     const dnsOk = !String(dnsPing).startsWith("error:") && /1 received|bytes from/i.test(String(dnsPing));
     const ipOk = !String(ipPing).startsWith("error:") && /1 received|bytes from/i.test(String(ipPing));
     const connLines = String(connectivity).split(/\r?\n/).filter((line) => /Active default network|NetworkAgentInfo|VALIDATED|CONNECTED|DISCONNECTED|TRANSPORT_WIFI|TRANSPORT_CELLULAR|INTERNET|LinkProperties|DnsAddresses|Routes/i.test(line)).slice(0, 18).join("\n");
