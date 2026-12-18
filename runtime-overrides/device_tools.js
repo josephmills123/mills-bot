@@ -252,19 +252,19 @@ async function android(userId, args = {}) {
               let pageReport = "";
               try {
                 const inspect = "() => ({url:location.href,title:document.title,text:(document.body&&document.body.innerText||'').slice(0,5000),buttons:Array.from(document.querySelectorAll('button,[role=button],input[type=button],input[type=submit]')).map(el=>({text:String(el.innerText||el.value||el.getAttribute('aria-label')||'').trim()}))})";
-                let details = await evaluateChromePage(lastPage.webSocketDebuggerUrl, "(" + inspect + ")()");
-                if (details && /Already logged in on another Meta app\\?/i.test(details.text || "")) {
+                let details = await evaluateChromePage(lastPage.webSocketDebuggerUrl.replace(/^ws:\/\/localhost(?=:)/, "ws://127.0.0.1"), "(" + inspect + ")()");
+                if (details && /Already logged in on another Meta app\?/i.test(details.text || "")) {
                   const hasCancel = Array.isArray(details.buttons) && details.buttons.some(button => /^cancel$/i.test(button.text || ""));
                   if (hasCancel) {
-                    const clicked = await evaluateChromePage(lastPage.webSocketDebuggerUrl, "(() => { const el = Array.from(document.querySelectorAll('button,[role=button],input[type=button],input[type=submit]')).find(node => /^cancel$/i.test(String(node.innerText||node.value||node.getAttribute('aria-label')||'').trim())); if (!el) return false; el.click(); return true; })()");
+                    const clicked = await evaluateChromePage(lastPage.webSocketDebuggerUrl.replace(/^ws:\/\/localhost(?=:)/, "ws://127.0.0.1"), "(() => { const el = Array.from(document.querySelectorAll('button,[role=button],input[type=button],input[type=submit]')).find(node => /^cancel$/i.test(String(node.innerText||node.value||node.getAttribute('aria-label')||'').trim())); if (!el) return false; el.click(); return true; })()");
                     if (clicked) {
                       await new Promise(resolve => setTimeout(resolve, 1600));
-                      details = await evaluateChromePage(lastPage.webSocketDebuggerUrl, "(" + inspect + ")()");
+                      details = await evaluateChromePage(lastPage.webSocketDebuggerUrl.replace(/^ws:\/\/localhost(?=:)/, "ws://127.0.0.1"), "(" + inspect + ")()");
                       pageReport = " Dismissed the optional Meta app sign-in prompt using Cancel; no account was signed in.";
                     }
                   }
                 }
-                if (details && /Already logged in on another Meta app\\?/i.test(details.text || "")) {
+                if (details && /Already logged in on another Meta app\?/i.test(details.text || "")) {
                   pageReport += " Meta app sign-in prompt is still visible.";
                 }
               } catch (error) {
