@@ -6,11 +6,19 @@ import sys
 import subprocess
 root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path.cwd()
 
+def read_text_smart(path):
+    raw = path.read_bytes()
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252")
+
+
 missing_patches = []
 
 def replace_once(path, old, new, label):
     p = root / path
-    source = p.read_text(encoding="utf-8")
+    source = read_text_smart(p)
     if new in source:
         return
     if old not in source:
@@ -239,7 +247,7 @@ replace_once("start.js", """  async boot() {
 """, "persist researched catering directory in admin workspace")
 
 p = root / "start.js"
-source = p.read_text()
+source = read_text_smart(p)
 start = source.index("  async incomingTelegram(message) {")
 end = source.index("\n  // Download Telegram media", start)
 chunk = source[start:end]
@@ -353,7 +361,7 @@ source = source[:start] + chunk + source[end:]
 p.write_text(source)
 
 p = root / "tests/run.js"
-source = p.read_text()
+source = read_text_smart(p)
 old = '''if (!config.isAdmin("mcp:12345")) throw new Error("MCP operator admin scope missing");
 if (!config.isAdmin("67890") || !config.isAdmin("45678")) throw new Error("comma-separated admin IDs missing");
 '''
@@ -564,7 +572,7 @@ replace_once("src/toolcalls.js", """  "connector",
 ];""", "register remote device tool in parser allowlist")
 
 manual_path = root / "prompts/tool_manual.txt"
-manual = manual_path.read_text()
+manual = read_text_smart(manual_path)
 if "### ms365" not in manual:
     manual += """
 
@@ -603,7 +611,7 @@ Never guess Microsoft tool names or argument fields. Use the schema returned by 
 """
     manual_path.write_text(manual)
 
-manual = manual_path.read_text()
+manual = read_text_smart(manual_path)
 if "### US catering booking directory" not in manual:
     manual += """
 
@@ -658,7 +666,7 @@ console.log("Mills tests passed:''', "Outlook MCP regression tests")
 print("Applied independent Mills/Favour Telegram routing, state isolation, and Outlook MCP bridge.")
 
 toolcalls_path = root / "src/toolcalls.js"
-toolcalls_source = toolcalls_path.read_text()
+toolcalls_source = read_text_smart(toolcalls_path)
 repair_start = toolcalls_source.index("const REPAIR_PROMPT =")
 repair_end = toolcalls_source.index("const NUDGE_PROMPT =", repair_start)
 repair_replacement = '''const REPAIR_PROMPT =
@@ -1398,7 +1406,7 @@ replace_once("src/agent.js", '''      pending = prompt.toolResult(results) + ste
       pending = prompt.toolResult(results) + (hadToolFailure ? "\n\n[Recovery rule: a tool step failed. Preserve all successful work. Diagnose the failed step, choose a corrected or alternate method, and continue from the last completed checkpoint. Do not restart the task or repeat successful side effects. If a step may have completed before interruption, inspect its output before retrying.]" : "") + steer;
       this.save();
 ''', "instruct model to continue after individual tool failures")
-agent_source_for_continuation = (root / "src/agent.js").read_text()
+agent_source_for_continuation = read_text_smart(root / "src/agent.js")
 if "this.autoContinueDepth < 24" not in agent_source_for_continuation:
   replace_once("src/agent.js", '''    if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }''', '''    // Automatically chain bounded tool-call batches from the durable checkpoint.
     this.autoContinueDepth = Number(this.autoContinueDepth || 0);
@@ -1454,7 +1462,7 @@ print("Applied independent local Favour brain, durable per-tool checkpoints, aut
 # Tell both agents to finish long jobs with verified outputs and continue from
 # checkpoints instead of stopping at the first recoverable tool failure.
 system_prompt_path = root / "prompts/system_prompt.txt"
-system_prompt = system_prompt_path.read_text()
+system_prompt = read_text_smart(system_prompt_path)
 if "## long-task execution and recovery" not in system_prompt:
     system_prompt_path.write_text(system_prompt.rstrip() + """
 
@@ -2273,12 +2281,12 @@ replace_once("tests/run.js", """  if (phraseCalls < 2 || !phraseResult.text.incl
 # expose a persistent reply keyboard. Reply-keyboard buttons arrive as messages,
 # so the existing single getUpdates poller remains the only update consumer.
 agent_path = root / "src/agent.js"
-agent_source = agent_path.read_text()
+agent_source = read_text_smart(agent_path)
 agent_source = agent_source.replace("const MAX_REPAIRS = 1;", "const MAX_REPAIRS = 2;")
 agent_path.write_text(agent_source)
 
 tests_path = root / "tests/run.js"
-tests_source = tests_path.read_text()
+tests_source = read_text_smart(tests_path)
 tests_source = tests_source.replace(
     'if (!patchedAgent.includes("this.autoContinueDepth < 24")) throw new Error("long-task continuation budget missing");',
     'if (!patchedAgent.includes("Number(this.autoContinueDepth || 0) < 24")) throw new Error("long-task continuation budget missing");'
@@ -2336,7 +2344,7 @@ replace_once("src/telegram.js", '    const text = (message.text || message.capti
       return;
     }''', "route Telegram keyboard buttons to existing controls and agents")
 
-tests_path.write_text(tests_path.read_text() + '''
+tests_path.write_text(read_text_smart(tests_path) + '''
 const telegramKeyboardSource = fs.readFileSync(path.join(root, "src/telegram.js"), "utf8");
 if (!telegramKeyboardSource.includes("sendMenu") || !telegramKeyboardSource.includes("keyboardRoutes") || !telegramKeyboardSource.includes("reply_markup")) throw new Error("persistent Telegram reply keyboard or message routing is missing");
 ''')
@@ -2441,7 +2449,7 @@ if (!cancellationSource.includes("finishCancelled") || !cancellationSource.inclu
 """, "test operator cancellation wiring")
 
 system_prompt_path = root / "prompts/system_prompt.txt"
-system_prompt = system_prompt_path.read_text()
+system_prompt = read_text_smart(system_prompt_path)
 if "## continuous improvement and skill learning" not in system_prompt:
     system_prompt_path.write_text(system_prompt.rstrip() + """
 
@@ -2649,7 +2657,7 @@ module.exports = { available, current, set };
 ''', encoding="utf-8")
 
 tests_path = root / "tests/run.js"
-tests_source = tests_path.read_text()
+tests_source = read_text_smart(tests_path)
 if "MULTI_PROVIDER_ROUTER_TEST" not in tests_source:
     tests_source += '''
 // MULTI_PROVIDER_ROUTER_TEST
@@ -2712,7 +2720,7 @@ subprocess.run([sys.executable, str(root / "scripts" / "upgrade-response-adapter
 # This is appended to the shared system prompt, so it is automatically included
 # on every new prompt sent by either agent.
 system_prompt_path = root / "prompts/system_prompt.txt"
-system_prompt = system_prompt_path.read_text(encoding="utf-8")
+system_prompt = read_text_smart(system_prompt_path)
 response_contract = """
 ## mandatory response-only and format-validation contract
 
@@ -2747,7 +2755,7 @@ if (!startSource.includes("const quickIntent = !heavyIntent") || !startSource.in
 
 # Shared Unknown Tech operator profile and network diagnostics contract.
 system_prompt_path = root / "prompts/system_prompt.txt"
-system_prompt = system_prompt_path.read_text(encoding="utf-8")
+system_prompt = read_text_smart(system_prompt_path)
 operator_contract = """
 ## operator identity and shared operating agreement
 

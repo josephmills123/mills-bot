@@ -6,11 +6,19 @@ import re
 
 root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 
+def read_text_smart(path):
+    raw = path.read_bytes()
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252")
+
+
 def replace_once(rel, old, new, label):
     path = root / rel
     if not path.exists():
         raise SystemExit(f"{label}: missing {rel}")
-    source = path.read_text(encoding="utf-8")
+    source = read_text_smart(path)
     if new in source:
         return
     if old not in source:
@@ -83,7 +91,7 @@ replace_once("src/telegram.js",
 
 # Wire callback updates into the existing Mills/Favour Telegram clients.
 start_path = root / "start.js"
-start_source = start_path.read_text(encoding="utf-8")
+start_source = start_read_text_smart(path)
 if "onCallbackUpdate:" not in start_source:
     callback_pattern = re.compile(r'(?m)^(\s*onControlUpdate:\s*\(update\)\s*=>.*?,?)$')
     callback_match = callback_pattern.search(start_source)
@@ -391,7 +399,7 @@ replace_once("src/mcp_queue.js",
 # Replace CAPTCHA-solving guidance with a practical RSS and primary-source fallback.
 manual = root / "prompts/tool_manual.txt"
 if manual.exists():
-    text = manual.read_text(encoding="utf-8")
+    text = read_text_smart(manual)
     marker = "## solving bot challenges"
     if marker in text:
         text = text[:text.index(marker)] + """## search fallback when a site blocks automation
@@ -409,7 +417,7 @@ Do not claim a search failed just because one engine is blocked. Try the RSS rou
 
 system = root / "prompts/system_prompt.txt"
 if system.exists():
-    text = system.read_text(encoding="utf-8")
+    text = read_text_smart(system)
     addition = """\n\n## research access fallback\nIf an automated search route presents a CAPTCHA or image-grid challenge, do not guess at the images or repeatedly retry the blocked page. Switch to public RSS feeds, official company/research blogs, release notes, documentation and primary sources. For current news, use Google News RSS through the http tool and verify important claims against primary sources. A CAPTCHA on one search engine is not a reason to abandon the research task. State a real access limitation only after alternate routes have been tried.\n"""
     if "## research access fallback" not in text:
         system.write_text(text.rstrip() + addition, encoding="utf-8")
@@ -439,7 +447,7 @@ replace_once("start.js",
 '''users.touch(userId, null, message.firstName || message.username, "telegram");''',
 "label Telegram registrations")
 stats_path = root / "start.js"
-stats_source = stats_path.read_text(encoding="utf-8")
+stats_source = stats_read_text_smart(path)
 active_anchor = "        const active = ids.filter((id) => (book[id].last_seen || 0) > dayAgo).length;"
 active_at = stats_source.find(active_anchor)
 if active_at < 0:
