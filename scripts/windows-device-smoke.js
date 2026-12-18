@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const verify = await device.device(user, { target: "windows", action: "apps" });
   if (verify.startsWith("error:") || !/SumatraPDF/i.test(verify)) throw new Error("Installed app was not found in Windows app inventory: " + verify.slice(0, 1000));
   console.log("WINDOWS APP INSTALL VERIFIED");
-  const launch = await device.device(user, { target: "windows", action: "launch", target: "notepad.exe" });
+  const launch = await device.device(user, { target: "windows", action: "launch", app: "notepad.exe" });
   if (launch.startsWith("error:")) throw new Error("Windows app launch failed: " + launch);
   await sleep(1000);
   const processes = await device.device(user, { target: "windows", action: "processes" });
