@@ -1718,7 +1718,7 @@ if (!queueSource.includes("/runner/heartbeat") || !queueSource.includes("/runner
 if (!queueSource.includes("agent.state.history = []") || !queueSource.includes("agent.state.active_task = null") || !queueSource.includes("[COMPACT RECOVERY CHECKPOINT]")) throw new Error("MCP queue must isolate each task's model context and compact recovery checkpoints");
 if (queueSource.includes("heartbeat.unref") || !queueSource.includes("}, 15000)")) throw new Error("long-task heartbeats must remain active and renew every 15 seconds");
 if (!queueSource.includes('spawn(process.execPath') || !queueSource.includes("task-heartbeat.js")) throw new Error("long-task lease heartbeat must run independently of the agent event loop");
-if (!queueSource.includes("continuationCount < 8") || !queueSource.includes("task paused after")) throw new Error("long queue tasks must continue after a checkpoint pause");
+if (!queueSource.includes("continuationCount < 24") || !queueSource.includes("task paused after")) throw new Error("long queue tasks must continue after a checkpoint pause");
 if (!queueSource.includes("history_tail") || !queueSource.includes("[RECOVERY NUDGE]") || !queueSource.includes("no unfinished task to resume")) throw new Error("queue must persist model output and restart tasks that pause without an active step");
 if (!queueSource.includes("permission denied") || !queueSource.includes("unable to") || !queueSource.includes("sudo:")) throw new Error("queue must not mark failed tool attempts as completed work");
 const mcpPromptSource = fs.readFileSync(path.join(root, "src/prompt.js"), "utf8");
@@ -2132,7 +2132,7 @@ replace_once("tests/run.js", """  if (!resumed.text.includes("complete") || chec
 # Correctly place automatic continuation at the tool-call ceiling.
 replace_once("src/agent.js", """        // Automatically chain bounded tool-call batches from the durable checkpoint.
     this.autoContinueDepth = Number(this.autoContinueDepth || 0);
-    if (this.autoContinueDepth < 8 && this.state.active_task) {
+    if (this.autoContinueDepth < 24 && this.state.active_task) {
       this.autoContinueDepth += 1;
       this.state.active_task.status = "running";
       this.state.active_task.updated_at = Date.now();
@@ -2156,7 +2156,7 @@ replace_once("src/agent.js", """    this.save();
         "say continue and I'll pick it up from here.",
       files,
     };
-""", """    if (this.state.active_task && Number(this.autoContinueDepth || 0) < 8) {
+""", """    if (this.state.active_task && Number(this.autoContinueDepth || 0) < 24) {
       this.autoContinueDepth = Number(this.autoContinueDepth || 0) + 1;
       this.state.active_task.status = "running";
       this.state.active_task.updated_at = Date.now();
@@ -2223,8 +2223,8 @@ agent_path.write_text(agent_source)
 tests_path = root / "tests/run.js"
 tests_source = tests_path.read_text()
 tests_source = tests_source.replace(
-    'if (!patchedAgent.includes("this.autoContinueDepth < 8")) throw new Error("long-task continuation budget missing");',
-    'if (!patchedAgent.includes("Number(this.autoContinueDepth || 0) < 8")) throw new Error("long-task continuation budget missing");'
+    'if (!patchedAgent.includes("this.autoContinueDepth < 24")) throw new Error("long-task continuation budget missing");',
+    'if (!patchedAgent.includes("Number(this.autoContinueDepth || 0) < 24")) throw new Error("long-task continuation budget missing");'
 )
 tests_path.write_text(tests_source)
 
