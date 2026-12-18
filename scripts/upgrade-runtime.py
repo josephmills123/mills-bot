@@ -143,7 +143,7 @@ replace_once("start.js", '''  async boot() {
         client = new Client({
           apiKey: config.env("FAVOUR_LOCAL_API_KEY", "ollama"),
           baseUrl: config.env("FAVOUR_LOCAL_BASE_URL", "http://127.0.0.1:11434/v1"),
-          model: config.env("FAVOUR_LOCAL_MODEL", "qwen3-vl:4b-instruct"),
+          model: config.env("FAVOUR_LOCAL_MODEL", "huihui_ai/qwen3-vl-abliterated:4b-instruct"),
         });
         client.timeoutMs = 90000;
         client.maxTokens = 400;
@@ -167,7 +167,7 @@ replace_once("start.js", '''  async boot() {
           return result;
         };
         client.powHeader = (...args) => remoteFallback.powHeader(...args);
-        client.model = config.env("FAVOUR_LOCAL_MODEL", "qwen3-vl:4b-instruct");
+        client.model = config.env("FAVOUR_LOCAL_MODEL", "huihui_ai/qwen3-vl-abliterated:4b-instruct");
         client.brainName = "Favour local Qwen3-VL";
         client.describeImage = async (filePath, question) => {
           const image = fs.readFileSync(filePath).toString("base64");
@@ -623,7 +623,7 @@ if (!configSource.includes("mcp[:-]")) throw new Error("MCP worker admin scope m
 if (!startSource.includes("Promise.allSettled(targets.map")) throw new Error("Both must fan out to independent agents");
 if (!startSource.includes('telegramUserId + ":tg:" + botName')) throw new Error("Telegram agent state is not isolated");
 if (!startSource.includes("getAgentClient(botName)")) throw new Error("Telegram model clients are not isolated");
-if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");
+if (!startSource.includes("huihui_ai/qwen3-vl-abliterated:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");
 const agentSource = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
 if (!agentSource.includes("providerFallbacks < maxProviderFallbacks") || !agentSource.includes("next configured provider automatically")) throw new Error("provider 402/429 errors must traverse the configured fallback chain");
 if (!agentSource.includes("daily limit|quota exceeded|insufficient quota|payment or quota status") || !agentSource.includes("402") || !agentSource.includes("providerUnavailable") || !agentSource.includes("Switching to ")) throw new Error("HTTP 402 payment/quota, daily quota and HTTP 429 errors must trigger the next provider");
@@ -1382,8 +1382,8 @@ if "this.autoContinueDepth < 24" not in agent_source_for_continuation:
     this.autoContinueDepth = 0;
     if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }''', "automatically continue long tasks from durable checkpoints")
 
-replace_once("tests/run.js", '''if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");
-''', '''if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient") || !startSource.includes("remoteFallback") || !startSource.includes("maxAskRetries = 1")) throw new Error("Favour needs its local brain plus bounded backup recovery");
+replace_once("tests/run.js", '''if (!startSource.includes("huihui_ai/qwen3-vl-abliterated:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");
+''', '''if (!startSource.includes("huihui_ai/qwen3-vl-abliterated:4b-instruct") || !startSource.includes("fallbackClient") || !startSource.includes("remoteFallback") || !startSource.includes("maxAskRetries = 1")) throw new Error("Favour needs its local brain plus bounded backup recovery");
 if (!startSource.includes("screen shot") || !startSource.includes('require("./src/tools").run(userId')) throw new Error("Android screenshot requests must have a deterministic controller fast path");
 if (!startSource.includes("delivered to Telegram") || !startSource.includes("delivery was not confirmed")) throw new Error("Screenshot fast path must distinguish capture from verified Telegram delivery");
 if (!startSource.includes("You are the lead: break the request into distinct workstreams") || !startSource.includes("You are the independent reviewer and second researcher")) throw new Error("Both must split work and perform a real independent review");
