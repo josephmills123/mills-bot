@@ -239,7 +239,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg xvfb bubblewrap
-          python -m pip install --cache-dir ~/.cache/pip --upgrade yt-dlp
+          python -m pip install --break-system-packages --cache-dir ~/.cache/pip --upgrade yt-dlp
           npm ci --prefer-offline --no-audit --no-fund
           npx playwright install --with-deps chromium
           docker info

@@ -74,6 +74,15 @@ replacement = r'''function runShell(userId, args) {
 '''
 tools_path.write_text(source[:start] + replacement + source[end:], encoding="utf-8")
 
+# Fail the deployment patch stage if the extracted runtime did not receive the Docker executor.
+patched = tools_path.read_text(encoding="utf-8")
+patched_start = patched.index("function runShell(userId, args) {")
+patched_end = patched.index("\\nfunction readFile", patched_start)
+patched_shell = patched[patched_start:patched_end]
+if "dockerArgs" not in patched_shell or '"run"' not in patched_shell or "bwrap" in patched_shell:
+    raise SystemExit("Docker shell patch verification failed: extracted runtime still has the old executor")
+print("Verified extracted Linux shell executor uses Docker, not Bubblewrap.")
+
 test_path = root / "tests" / "run.js"
 if test_path.exists():
     test = test_path.read_text(encoding="utf-8")
