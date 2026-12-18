@@ -97,6 +97,7 @@ jobs:
           cp patches/mills-runtime.patch.gz.b64 "$APP_DIR/patches/mills-runtime.patch.gz.b64"
           cp .github/workflows/mills-session.yml "$APP_DIR/.github/workflows/mills-session.yml"
           cp scripts/upgrade-runtime.py "$APP_DIR/scripts/upgrade-runtime.py"
+          cp scripts/validate-skill-system.py "$APP_DIR/scripts/validate-skill-system.py"
           cp scripts/upgrade-response-adapter.py "$APP_DIR/scripts/upgrade-response-adapter.py"
           cp scripts/task-heartbeat.js "$APP_DIR/scripts/task-heartbeat.js"
           cp runtime-overrides/ms365_mcp.js "$APP_DIR/src/ms365_mcp.js"
@@ -107,6 +108,7 @@ jobs:
           node --check scripts/patch-upgrade.js
           node scripts/patch-upgrade.js
           python scripts/upgrade-runtime.py .
+          python scripts/validate-skill-system.py .
           node --check start.js
           node --check src/device_tools.js
           node --check src/telegram.js
