@@ -18,3 +18,11 @@ Chats and memory are encrypted and saved to the `bot-data` branch every 10 minut
 
 
 Source inspection workflow is available under Actions as “Mills Source Inspection”.
+
+## Dynamic agent skills
+
+Mills and Favour can create reusable, versioned skills from natural-language requests such as “create a Forex analysis skill.” The skill workflow researches the subject, maps required capabilities to the actual registered tools, identifies missing integrations, writes a reusable `SKILL.md`, records references and validation cases, and indexes the skill for later use.
+
+Each skill is stored in the agent's persistent workspace under `skills/<skill-slug>/`, with a workspace-level `skills/INDEX.md`. Tool requirements are labelled as available, discovered-but-not-connected, requiring operator approval, or not found. An integration is never reported as connected until it passes a real check. Skill updates preserve versions and rerun relevant checks.
+
+To create one, message either agent with: **Create a [subject] skill.** To use an existing one, say: **Use my [subject] skill.**
