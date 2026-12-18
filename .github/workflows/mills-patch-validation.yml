@@ -7,6 +7,8 @@ on:
       - "scripts/patch-upgrade.js"
       - "scripts/upgrade-runtime.py"
       - "scripts/upgrade-runtime-followups.py"
+      - "scripts/upgrade-runtime-docker.py"
+      - "runtime/Dockerfile"
       - "scripts/upgrade-response-adapter.py"
       - "scripts/validate-skill-system.py"
       - "scripts/task-heartbeat.js"
@@ -39,6 +41,7 @@ jobs:
           python -m py_compile upgrade-runtime.py scripts/validate-skill-system.py
           python upgrade-runtime.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
           python scripts/validate-skill-system.py "$GITHUB_WORKSPACE"
       - name: Syntax checks and tests
         run: |
