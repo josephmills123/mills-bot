@@ -35,4 +35,7 @@ if (!worker.includes("!String(current.task||'').startsWith('DEVICE_TASK_JSON:')"
 need("src/users.js", /row\.platforms/, "User registry must record platform membership");
 need("start.js", /Telegram users .*admin-only/, "Stats must show Telegram access scope");
 need("start.js", /allowed WhatsApp numbers/, "Stats must show WhatsApp allowlist count");
+if (!worker.includes("/runner/get_task")) throw new Error("MCP worker cancellation status endpoint is missing");
+need("src/mcp_queue.js", /cancelToken|runner\/get_task/, "Worker must observe task cancellation");
+need("runtime-overrides/device_tools.js", /AbortController|cancelToken/, "Device subprocesses must be cancellable");
 console.log("Task-control smoke passed: Telegram callbacks, pause/continue/stop, remote cancellation, device progress, duplicate suppression, safe device retries and RSS search fallback.");

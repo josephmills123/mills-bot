@@ -305,7 +305,68 @@ replace_once("src/tools.js",
 '''    return await handler(userId, args, options);''',
 "forward task control options to tool handler")
 
+# Device subprocesses receive an AbortSignal so Stop can terminate an in-flight ADB/PowerShell action.
+replace_once("runtime-overrides/device_tools.js",
+'''function run(file, args, timeout = TIMEOUT) {''',
+'''function run(file, args, timeout = TIMEOUT, options = {}) {''',
+"accept cancellation in device subprocess runner")
+replace_once("runtime-overrides/device_tools.js",
+'''  return new Promise((resolve) => execFile(file, args, { timeout, maxBuffer: 12 * 1024 * 1024, encoding: "utf8", windowsHide: true }, (err, stdout, stderr) => {
+    const out = [stdout, stderr].filter(Boolean).join("\\n").trim();''',
+'''  if (options.cancelToken && options.cancelToken.cancelled) return Promise.resolve("error: cancelled by operator");
+  const controller = options.cancelToken ? new AbortController() : null;
+  const cancelPoll = controller ? setInterval(() => { if (options.cancelToken.cancelled) controller.abort(); }, 250) : null;
+  return new Promise((resolve) => execFile(file, args, { timeout, maxBuffer: 12 * 1024 * 1024, encoding: "utf8", windowsHide: true, signal: controller ? controller.signal : undefined }, (err, stdout, stderr) => {
+    if (cancelPoll) clearInterval(cancelPoll);
+    if (options.cancelToken && options.cancelToken.cancelled) return resolve("error: cancelled by operator");
+    const out = [stdout, stderr].filter(Boolean).join("\\n").trim();''',
+"abort device subprocesses when the operator stops the task")
+replace_once("runtime-overrides/device_tools.js",
+'''async function android(userId, args = {}) {''',
+'''async function android(userId, args = {}, options = {}) {''',
+"accept cancellation in Android actions")
+replace_once("runtime-overrides/device_tools.js",
+'''  const call = async (...argv) => run(adb, argv);''',
+'''  const call = async (...argv) => run(adb, argv, TIMEOUT, options);''',
+"pass cancellation to ADB commands")
+replace_once("runtime-overrides/device_tools.js",
+'''    const opened = await cmd("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", url.href);
+    if (String(opened).startsWith("error:")) return capture("error: Android could not open " + url.href + ": " + opened);''',
+'''    const opened = await cmd("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", url.href);
+    if (String(opened).startsWith("error:")) return capture("error: Android could not open " + url.href + ": " + opened);
+    if (typeof options.progress === "function") await options.progress("📱 Android opened " + url.href + "; checking the page and screenshot.");''',
+"report successful Android app/browser launch")
+replace_once("runtime-overrides/device_tools.js",
+'''async function windows(userId, args = {}) {''',
+'''async function windows(userId, args = {}, options = {}) {''',
+"accept cancellation in Windows actions")
+replace_once("runtime-overrides/device_tools.js",
+'''  const result = await new Promise((resolve) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", PS], {
+    env, windowsHide: true, timeout: action === "install" ? 300000 : TIMEOUT, maxBuffer: 12 * 1024 * 1024, encoding: "utf8",
+  }, (err, stdout, stderr) => {
+    const out = [stdout, stderr].filter(Boolean).join("\\n").trim();''',
+'''  const controller = options.cancelToken ? new AbortController() : null;
+  const cancelPoll = controller ? setInterval(() => { if (options.cancelToken.cancelled) controller.abort(); }, 250) : null;
+  const result = await new Promise((resolve) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", PS], {
+    env, windowsHide: true, timeout: action === "install" ? 300000 : TIMEOUT, maxBuffer: 12 * 1024 * 1024, encoding: "utf8",
+    signal: controller ? controller.signal : undefined
+  }, (err, stdout, stderr) => {
+    if (cancelPoll) clearInterval(cancelPoll);
+    if (options.cancelToken && options.cancelToken.cancelled) return resolve("error: cancelled by operator");
+    const out = [stdout, stderr].filter(Boolean).join("\\n").trim();''',
+"abort Windows PowerShell actions when stopped")
+replace_once("runtime-overrides/device_tools.js",
+'''  if (["screenshot", "open_url"].includes(action) && fs.existsSync(file)) {''',
+'''  if (action === "open_url" && !String(result).startsWith("error:") && typeof options.progress === "function") await options.progress("🌐 Windows opened " + String(env.MILLS_DEVICE_URL || "the requested page") + ".");
+  if (action === "install" && !String(result).startsWith("error:") && typeof options.progress === "function") await options.progress("📦 Windows installer result: " + String(result).slice(0, 220));
+  if (["screenshot", "open_url"].includes(action) && fs.existsSync(file)) {''',
+"report verified Windows open and install progress")
 # Remote device task: relay progress, wait for installs, and cancel the real MCP task.
+bt = chr(96)
+old_install_return = "    return " + bt + "Successfully installed ${path.basename(apk)} on ${id}." + bt + ";"
+new_install_return = '    if (typeof options.progress === "function") await options.progress("📦 Successfully installed " + path.basename(apk) + " on Android.");' + chr(10) + old_install_return
+replace_once("runtime-overrides/device_tools.js", old_install_return, new_install_return, "report verified Android app installation")
+
 replace_once("runtime-overrides/device_tools.js",
 '''async function remoteDeviceTask(userId, target, args = {}) {''',
 '''async function remoteDeviceTask(userId, target, args = {}, options = {}) {''',
@@ -370,12 +431,12 @@ replace_once("runtime-overrides/device_tools.js",
   return windows(userId, args);''',
 '''  if (target === "android") {
     if (typeof options.progress === "function") await options.progress("📱 Android worker started: " + String(args.action || "status") + ".");
-    const result = await android(userId, args);
+    const result = await android(userId, args, options);
     if (typeof options.progress === "function") await options.progress("📱 Android worker finished: " + String(args.action || "status") + ".");
     return result;
   }
   if (typeof options.progress === "function") await options.progress("🖥️ Windows worker started: " + String(args.action || "status") + ".");
-  const result = await windows(userId, args);
+  const result = await windows(userId, args, options);
   if (typeof options.progress === "function") await options.progress("🖥️ Windows worker finished: " + String(args.action || "status") + ".");
   return result;''',
 "report device worker start and finish")
@@ -395,7 +456,14 @@ replace_once("src/mcp_queue.js",
               await this.request("/runner/checkpoint", { method: "POST", body: JSON.stringify({ id: task.id, worker, worker_id: workerId, checkpoint }) }).catch((error) => console.error("[mcp] device progress save failed:", error.message));
             };
             await reportDeviceProgress("Worker started " + payload.target + " " + action + ".");
-            const actionPromise = tools.run(userId, { name: "device", arguments: { ...(payload.args || {}), target: payload.target } }, { progress: reportDeviceProgress });''',
+            const cancelToken = { cancelled: false };
+            const cancelPoll = setInterval(async () => {
+              try {
+                const currentTask = await this.request("/runner/get_task?id=" + encodeURIComponent(task.id) + "&agent=" + encodeURIComponent(agentName));
+                if (!currentTask || currentTask.status !== "running") cancelToken.cancelled = true;
+              } catch (error) { console.error("[mcp] cancellation status poll failed:", error.message); }
+            }, 2000);
+            const actionPromise = tools.run(userId, { name: "device", arguments: { ...(payload.args || {}), target: payload.target } }, { progress: reportDeviceProgress, cancelToken });''',
 "persist live device worker progress")
 replace_once("src/mcp_queue.js",
 '''            output = await Promise.race([actionPromise, timeoutPromise]);''',
