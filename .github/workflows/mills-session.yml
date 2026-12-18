@@ -1,4 +1,5 @@
 name: Mills Bot - All Device Environments
+# Queue the latest shared agent identity, resilient tool-call parser and device-network diagnostics.
 # Telegram priority-lane patch: deployed after the current controller releases its lease.
 # Universal response-only contract and provider response adapter deployment: restart on this revision.
 # Provider-error visibility patch: run the controller with fail-fast diagnostics.
