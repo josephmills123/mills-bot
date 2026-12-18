@@ -2,10 +2,10 @@
 
 (async () => {
   const key = String(process.env.DEEPSEEK_API_KEY || "").trim();
-  const base = String(process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com").replace(/\\/+$/, "");
+  const base = String(process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com").replace(/\/+$/, "");
   const model = String(process.env.DEEPSEEK_MODEL || "deepseek-chat").trim();
   if (!key) throw new Error("Mills remote model is not configured: DEEPSEEK_API_KEY secret is missing");
-  if (!/^https:\\/\\//i.test(base)) throw new Error("DEEPSEEK_BASE_URL must be an HTTPS URL");
+  if (!/^https:\/\//i.test(base)) throw new Error("DEEPSEEK_BASE_URL must be an HTTPS URL");
 
   const payload = {
     messages: [
@@ -41,12 +41,12 @@
     remoteFailure = new Error("Mills remote model returned HTTP " + response.status + " from " + new URL(base).host + ": " + raw.slice(0, 500));
   } catch (error) {
     const message = String(error && error.message || error);
-    if (/authentication\\/permission failed/.test(message)) throw error;
+    if (/authentication\/permission failed/.test(message)) throw error;
     remoteFailure = error;
   }
 
   console.warn("MILLS REMOTE MODEL UNAVAILABLE; checking local Qwen fallback:", String(remoteFailure && remoteFailure.message || remoteFailure).slice(0, 500));
-  const localBase = String(process.env.FAVOUR_LOCAL_BASE_URL || "http://127.0.0.1:11434/v1").replace(/\\/+$/, "");
+  const localBase = String(process.env.FAVOUR_LOCAL_BASE_URL || "http://127.0.0.1:11434/v1").replace(/\/+$/, "");
   const localModel = String(process.env.FAVOUR_LOCAL_MODEL || "qwen3-vl:4b-instruct").trim();
   const localResponse = await fetch(localBase + "/chat/completions", {
     method: "POST",
