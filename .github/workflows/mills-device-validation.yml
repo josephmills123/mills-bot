@@ -66,6 +66,15 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -netdelay none -netspeed full -dns-server 8.8.8.8,1.1.1.1
           disable-animations: true
           script: node scripts/android-device-smoke.js
+      - name: Upload Android navigation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-navigation-diagnostics
+          path: |
+            mills-android-smoke/users/android-device-smoke/workspace/device/*.png
+            mills-android-smoke/users/android-device-smoke/workspace/device/*.xml
+          if-no-files-found: warn
 
   windows:
     name: Windows desktop and app installation test
