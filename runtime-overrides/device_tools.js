@@ -290,7 +290,8 @@ async function android(userId, args = {}) {
             const pageReport = (metaPromptDismissed
               ? " Dismissed the optional Meta app sign-in prompt using Cancel; no account was signed in."
               : "") + " Rendered page text: " + renderedText.slice(0, 240).replace(/\s+/g, " ");
-            return capture("VERIFIED: " + details.url + " is fully rendered in Android Chrome on " + id + ". Page title: " + String(details.title || lastPage.title).slice(0, 180) + ". Verification: Chrome DevTools DOM and rendered text." + pageReport);
+            const onboardingReport = " Chrome onboarding: " + (onboardingActions.join(" -> ") || "none required") + ".";
+            return capture("VERIFIED: " + details.url + " is fully rendered in Android Chrome on " + id + ". Page title: " + String(details.title || lastPage.title).slice(0, 180) + ". Verification: Chrome DevTools DOM and rendered text." + onboardingReport + pageReport);
           }
           cdpError = metaPromptStillVisible
             ? "optional Meta sign-in prompt remains visible"
