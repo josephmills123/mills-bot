@@ -1,8 +1,22 @@
 """Apply cross-platform shell, browser and deterministic device-task runtime fixes."""
 from pathlib import Path
+import json
 import sys
 
 root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path.cwd()
+
+
+def patch_websocket_dependency():
+    package_path = root / "package.json"
+    lock_path = root / "package-lock.json"
+    package = json.loads(package_path.read_text(encoding="utf-8"))
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    package.setdefault("dependencies", {})["ws"] = "^8.23.2"
+    lock.setdefault("packages", {}).setdefault("", {}).setdefault("dependencies", {})["ws"] = "^8.23.2"
+    if "node_modules/ws" not in lock.get("packages", {}):
+        raise SystemExit("ws package is missing from package-lock; cannot enable Chrome DevTools WebSocket")
+    package_path.write_text(json.dumps(package, indent=2) + "\\n", encoding="utf-8")
+    lock_path.write_text(json.dumps(lock, indent=2) + "\\n", encoding="utf-8")
 
 
 def replace_file(path, transform, label):
@@ -175,6 +189,7 @@ def patch_browser_libs(source):
     return source.replace(old, new, 1)
 
 
+patch_websocket_dependency()
 replace_file("src/tools.js", patch_shell, "cross-platform isolated workspace shell")
 replace_file("start.js", patch_direct_device_route, "deterministic cross-agent website and screenshot execution")
 replace_file("src/tools.js", patch_windows_self_guard, "Windows workspace traversal guard")
@@ -194,6 +209,8 @@ if test_path.exists():
     test = test.replace('if (!deviceSource.includes("uiautomator") || !deviceSource.includes("VERIFIED:") || !deviceSource.includes("Visible page text")) throw new Error("Android website navigation must verify rendered page content before reporting success");', 'if (!deviceSource.includes("chrome_devtools_remote") || !deviceSource.includes("VERIFIED:") || !deviceSource.includes("captureAndroidScreenshot")) throw new Error("Android website navigation must verify the actual Chrome tab and capture the resulting screen");')
     if 'Chrome first-run onboarding must be dismissed without adding an account' not in test:
         test += '\nif (!deviceSource.includes("onboardingButtons") || !deviceSource.includes("use without an? account") || !manual.includes("first-run account/sync setup")) throw new Error("Chrome first-run onboarding must be dismissed without adding an account");\n'
+    if 'WebSocket package must be a direct dependency for Chrome DevTools on Node 20' not in test:
+        test += '\\nconst packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));\\nif (!packageJson.dependencies || packageJson.dependencies.ws !== "^8.23.2") throw new Error("WebSocket package must be a direct dependency for Chrome DevTools on Node 20");\\n'
     if 'Meta web sign-in interstitial must be dismissed without signing in' not in test:
         test += '\nif (!deviceSource.includes("evaluateChromePage") || !deviceSource.includes("Already logged in on another Meta app") || !deviceSource.includes("Dismissed the optional Meta app sign-in prompt")) throw new Error("Meta web sign-in interstitial must be dismissed without signing in");\n'
     test = test.replace('if (!startSource.includes("delivered to Telegram") || !startSource.includes("delivery was not confirmed")) throw new Error("Screenshot fast path must distinguish capture from verified Telegram delivery");', 'if (!startSource.includes("websiteIntent && websiteMatch") || !deviceSource.includes("sendTelegramPhoto") || !deviceSource.includes("captureAndroidScreenshot")) throw new Error("Website navigation must capture and deliver the device screenshot as one task");')
