@@ -12,6 +12,7 @@ on:
       - "patches/**"
       - "scripts/patch-upgrade.js"
       - "scripts/upgrade-runtime.py"
+      - "scripts/validate-skill-system.py"
       - "scripts/upgrade-response-adapter.py"
       - "scripts/task-heartbeat.js"
       - "runtime-overrides/**"
@@ -107,6 +108,7 @@ jobs:
           npm ci
           node --check scripts/patch-upgrade.js
           node scripts/patch-upgrade.js
+          python -m py_compile scripts/upgrade-runtime.py scripts/validate-skill-system.py
           python scripts/upgrade-runtime.py .
           python scripts/validate-skill-system.py .
           node --check start.js
