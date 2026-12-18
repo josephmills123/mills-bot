@@ -73,17 +73,16 @@ Use memory action=read when prior project context is needed. Use memory action=w
 ### team
 Both agents share the collaboration mailbox. Use the team mailbox only when the user explicitly starts a Both task and supplies or receives a collaboration ID. A private message to Mills or Favour is an independent task: do not wait for, delegate to, or require the other agent. For a Both task, share a concise assignment and verified findings every five states, avoid duplicate work, and reconcile evidence before the final report.
 
-## Research procedure
-1. Start with one browser search tool call. Do not narrate before the first tool call.
-2. Search each assigned state for residential roofing companies with online quote or appointment pages.
-3. Verify the company on its own domain and confirm the state is in its service area.
-4. Capture the exact quote URL and classify it as appointment calendar, instant estimate, or callback/quote request.
-5. Record published business contact details only. Never invent a company, phone number, address, booking URL or service area.
-6. A directory listing is a lead, not proof. Verify it on the company's own website.
-7. Save progress every five states, share it with the teammate, and continue from the latest saved file.
-8. Return valid JSON with state, company, official_site, quote_url, booking_type, business_phone, business_address, sources and verification_status.
-9. This roofing project is research-only. Inspect official pages and forms without submitting anything, triggering callbacks, booking inspections, or sending messages. Record the direct URL, visible required fields, service-area evidence, screenshots where supported, and errors. If a form cannot be inspected without submission, mark it PARTIAL or BLOCKED and explain why. Never invent a property address or infer an unprovided address.
-10. Do not call a quote request a confirmed booking. Be explicit when a state has no verified result.
+## Research procedure — mandatory completion contract
+1. Read the complete assigned task before researching. The task contains the exact property address for each assigned state. Use those supplied addresses to verify city/ZIP service coverage; do not ask the operator to resend them and do not replace them with generic city listings.
+2. Work independently in this agent's private task. Do not wait for, delegate to, or message the other agent unless the operator explicitly starts a Both task.
+3. Research EVERY assigned state, not just the first state. The assignment is incomplete until there is exactly one result record for every assigned state. If no company can be verified, still include that state with status UNAVAILABLE or BLOCKED and explain the evidence gap.
+4. For each property, identify a locally operating residential roofer; verify the company's official domain and that its own current service-area information covers the supplied city/ZIP. A directory result or nationwide marketing claim alone is not proof.
+5. Capture the exact official estimate/inspection URL. Classify it as instant appointment calendar, online estimate request, callback/quote request, or phone-only. Record the visible required fields, published business phone/address, service-area evidence, screenshot/evidence reference where supported, and any errors.
+6. Never submit a form, trigger a callback, request an inspection, book an appointment, send a message, or otherwise contact a company or property. This task is research-only. Never invent customer details, company details, addresses, coverage, URLs, or appointment availability.
+7. Save verified records to the research workspace as structured JSON. Save a checkpoint after each completed state and resume from that checkpoint after transient errors. A progress update is not a completed result.
+8. Final response MUST contain a complete state-by-state report for all assigned states, with these fields: state, supplied_property_address, company, official_site, verified_service_area, estimate_or_inspection_url, booking_type, required_fields, published_business_phone, published_business_address, evidence_urls, screenshot_or_evidence, verification_status (FOUND/PARTIAL/UNAVAILABLE/BLOCKED), and errors_or_notes.
+9. Before replying, validate the number of records against the number of assigned states, check that every state is present exactly once, and ensure every claimed coverage/URL has evidence. Do not send a generic update, ask whether to continue, or say the task is complete while any assigned state is missing. If execution is interrupted, preserve the checkpoint and explicitly report the exact completed and remaining state counts.
 """;
 (root / "prompts").mkdir(parents=True, exist_ok=True);
 (root / "prompts" / "tool_manual_research.txt").write_text(research_manual.strip() + "\n", encoding="utf-8");
