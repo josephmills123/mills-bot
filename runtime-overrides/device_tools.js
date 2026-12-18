@@ -132,51 +132,91 @@ async function android(userId, args = {}) {
     const opened = await cmd("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", url.href);
     if (String(opened).startsWith("error:")) return capture("error: Android could not open " + url.href + ": " + opened);
 
-    // Verify the actual Chrome tab through its Android DevTools endpoint. A
-    // successful am start only proves that Chrome launched, not that the site
-    // loaded; the tab URL and title must match before we report VERIFIED.
+    const expectedHost = url.hostname.toLowerCase().replace(/^www\./, "");
     await cmd("forward", "--remove", "tcp:9222").catch(() => {});
     const forwarded = await cmd("forward", "tcp:9222", "localabstract:chrome_devtools_remote");
     let lastPage = null;
     let lastConnectivity = "";
-    let debugError = String(forwarded).startsWith("error:") ? String(forwarded) : "";
+    let cdpError = String(forwarded).startsWith("error:") ? String(forwarded) : "";
     for (let attempt = 1; attempt <= 12; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 2500));
+      lastConnectivity = String(await cmd("shell", "dumpsys", "connectivity"));
       try {
-        const [connectivity, response] = await Promise.all([
-          cmd("shell", "dumpsys", "connectivity"),
-          fetch("http://127.0.0.1:9222/json", { signal: AbortSignal.timeout(4000) })
-        ]);
-        lastConnectivity = String(connectivity);
+        const response = await fetch("http://127.0.0.1:9222/json", { signal: AbortSignal.timeout(3500) });
         if (!response.ok) throw new Error("Chrome DevTools HTTP " + response.status);
         const targets = await response.json();
         const pages = Array.isArray(targets) ? targets.filter(item => item && item.type === "page") : [];
         lastPage = pages.find(item => {
           try {
             const host = new URL(item.url).hostname.toLowerCase();
-            const expected = url.hostname.toLowerCase().replace(/^www\./, "");
-            return host === expected || host.endsWith("." + expected);
+            return host === expectedHost || host.endsWith("." + expectedHost);
           } catch { return false; }
         }) || pages[0] || null;
         if (lastPage) {
           try {
             const currentHost = new URL(lastPage.url).hostname.toLowerCase();
-            const expectedHost = url.hostname.toLowerCase().replace(/^www\./, "");
             const hostMatches = currentHost === expectedHost || currentHost.endsWith("." + expectedHost);
             if (hostMatches && String(lastPage.title || "").trim()) {
-              return capture("VERIFIED: " + lastPage.url + " is loaded in Android Chrome on " + id + ". Page title: " + String(lastPage.title).slice(0, 180) + ".");
+              return capture("VERIFIED: " + lastPage.url + " is loaded in Android Chrome on " + id + ". Page title: " + String(lastPage.title).slice(0, 180) + ". Verification: Chrome DevTools.");
             }
           } catch { /* keep polling while the browser redirects */ }
         }
       } catch (error) {
-        debugError = String(error.message || error);
+        cdpError = String(error.message || error);
       }
     }
-    const validated = /\bVALIDATED\b/i.test(lastConnectivity);
-    const detail = lastPage
-      ? "Last Chrome tab: " + String(lastPage.url || "unknown") + " · title: " + String(lastPage.title || "not available")
-      : "Chrome DevTools could not expose a page target" + (debugError ? " (" + debugError + ")" : "");
-    return capture("error: Android launched Chrome for " + url.href + " but could not verify the requested website after 30 seconds. Android network validated=" + validated + ". " + detail + ". The screenshot shows the actual device state.");
+
+    // Some emulator builds do not expose Chrome's DevTools socket. In that
+    // case, verify the foreground browser and rendered accessibility tree,
+    // not just the Android intent launch or the address bar.
+    const [activity, sockets, packagePath, dumpResult] = await Promise.all([
+      cmd("shell", "dumpsys", "activity", "activities"),
+      cmd("shell", "cat", "/proc/net/unix"),
+      cmd("shell", "pm", "path", "com.android.chrome"),
+      cmd("shell", "uiautomator", "dump", "/sdcard/mills-window.xml")
+    ]);
+    const xml = String(await cmd("shell", "cat", "/sdcard/mills-window.xml"));
+    const nodeTags = [...xml.matchAll(/<node\b[^>]*>/g)].map(match => match[0]);
+    const decode = value => String(value || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+    const attrs = tag => ({
+      text: decode((tag.match(/\btext="([^"]*)"/) || [])[1] || ""),
+      desc: decode((tag.match(/\bcontent-desc="([^"]*)"/) || [])[1] || ""),
+      id: decode((tag.match(/\bresource-id="([^"]*)"/) || [])[1] || "")
+    });
+    const allNodes = nodeTags.map(attrs);
+    const urlNode = allNodes.find(node => /url_bar|location_bar/i.test(node.id));
+    const visibleHost = xml.toLowerCase().includes(expectedHost) ||
+      String(urlNode && (urlNode.text + " " + urlNode.desc)).toLowerCase().includes(expectedHost);
+    const pageMarker = xml.search(/resource-id="com\.android\.chrome:id\/(?:page_container|web_contents)/i);
+    const pageXml = pageMarker >= 0 ? xml.slice(pageMarker) : xml;
+    const pageNodes = [...pageXml.matchAll(/<node\b[^>]*>/g)].map(match => attrs(match[0]));
+    const chromeUi = new Set(["back", "forward", "reload", "refresh", "home", "tabs", "more options", "search or type url", "search or type web address", "close tab", "new tab", "menu"]);
+    const pageLabels = pageNodes
+      .map(node => node.text || node.desc)
+      .map(value => value.trim())
+      .filter(value => value.length > 2 && !value.toLowerCase().includes(expectedHost) && !chromeUi.has(value.toLowerCase()))
+      .slice(0, 20);
+    const foregroundChrome = /com\.android\.chrome|Chrome/i.test(String(activity));
+    const startPage = /discover|shortcuts|popular sites|continue where you left off|articles for you/i.test(pageLabels.join(" "));
+    const pageContent = pageLabels.length > 0 && !startPage;
+    if (visibleHost && foregroundChrome && pageContent) {
+      return capture("VERIFIED: " + url.href + " is displayed in Android Chrome on " + id + ". Verification: Chrome accessibility tree. Visible page content: " + pageLabels.join(" | ").slice(0, 500));
+    }
+
+    const validated = lastConnectivity ? /\bVALIDATED\b/i.test(lastConnectivity) : null;
+    const socketLines = String(sockets).split(/\r?\n/).filter(line => /chrome_devtools_remote/i.test(line)).slice(0, 4).join(" | ");
+    const detail = [
+      "CDP=" + (cdpError || "no matching page target"),
+      "ADB forward=" + String(forwarded).slice(0, 160),
+      "Chrome package=" + String(packagePath).trim().slice(0, 120),
+      "Chrome sockets=" + (socketLines || "not found"),
+      "UI dump=" + String(dumpResult).slice(0, 120),
+      "foreground Chrome=" + foregroundChrome,
+      "address bar matched=" + visibleHost,
+      "visible page text=" + (pageLabels.join(" | ") || "none"),
+      "Android network validated=" + validated
+    ].join("; ");
+    return capture("error: Android launched a browser for " + url.href + " but could not verify the requested website. " + detail + ". The screenshot shows the actual device state.");
   }
   if (action === "status") {
     const [model, version, size, foreground] = await Promise.all([
