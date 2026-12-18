@@ -1,4 +1,5 @@
 name: Mills Device Validation
+# Validate per-runner network access and Android ConnectivityService state on every diagnostic revision.
 
 on:
   push:
