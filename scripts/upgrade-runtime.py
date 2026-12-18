@@ -1342,8 +1342,8 @@ replace_once("src/agent.js", '''      pending = prompt.toolResult(results) + ste
       pending = prompt.toolResult(results) + (hadToolFailure ? "\n\n[Recovery rule: a tool step failed. Preserve all successful work. Diagnose the failed step, choose a corrected or alternate method, and continue from the last completed checkpoint. Do not restart the task or repeat successful side effects. If a step may have completed before interruption, inspect its output before retrying.]" : "") + steer;
       this.save();
 ''', "instruct model to continue after individual tool failures")
-const agentSourceForContinuation = (root / "src/agent.js").read_text();
-if (!agentSourceForContinuation.includes("this.autoContinueDepth < 24")) {
+agent_source_for_continuation = (root / "src/agent.js").read_text()
+if "this.autoContinueDepth < 24" not in agent_source_for_continuation:
   replace_once("src/agent.js", '''    if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }''', '''    // Automatically chain bounded tool-call batches from the durable checkpoint.
     this.autoContinueDepth = Number(this.autoContinueDepth || 0);
     if (this.autoContinueDepth < 24 && this.state.active_task) {
