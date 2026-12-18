@@ -603,7 +603,7 @@ manual = manual.replace(
 )
 manual = manual.replace(
     "Windows actions: `status`, `screenshot`, `click`, `type`, `key`, `launch`, `processes`.",
-    "Windows actions: `status`, `screenshot`, `click`, `type`, `key`, `launch`, `install`, `apps`, `processes`. For `install`, provide the exact Winget package ID in `package`; Mills verifies the install result. `apps` lists installed applications."
+    "Windows actions: `status`, `screenshot`, `click`, `type`, `key`, `launch`, `install`, `apps`, `processes`. For `launch`, provide the executable or app name in `app` (for example `notepad.exe`); `target` is reserved for the device type (`windows` or `android`). For `install`, provide the exact Winget package ID in `package`; Mills verifies the install result. `apps` lists installed applications."
 )
 manual_path.write_text(manual)
 
