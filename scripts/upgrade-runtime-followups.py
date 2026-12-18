@@ -109,7 +109,9 @@ def patch_direct_device_route(source):
             ? (/^https?:\/\//i.test(websiteMatch[0]) ? websiteMatch[0] : "https://" + websiteMatch[0])
             : "";
           await telegram.sendText(chatId, url
-            ? "Opening the requested website on the " + target + " device, verifying the page and capturing its screen."
+            ? (target === "android"
+              ? "Opening the requested website on Android, clearing first-run browser setup if needed, verifying the page and sending a screenshot."
+              : "Opening the requested website on Windows, checking browser/network response and sending a desktop screenshot.")
             : "Capturing the " + target + " device screen and sending the image.");
           const deviceArgs = url
             ? { target, action: "open_url", url, filename: "website-task.png" }
@@ -130,6 +132,19 @@ def patch_windows_self_guard(source):
     if old not in source:
         raise SystemExit("Windows path guard anchor missing")
     return source.replace(old, new, 1)
+
+
+def patch_device_manual(source):
+    old_android = "For website screenshots, call `device` with `target=android`, `action=open_url`, and the complete `url`. The tool must return `VERIFIED` before you describe the page as opened. If it returns an error or cannot verify the page, still capture a screenshot, inspect the visible blocker, and report the exact state; never claim success from the browser launch alone."
+    new_android = "For website navigation, call `device` with `target=android`, `action=open_url`, and the complete `url`. This single action handles Chrome first-run account/sync setup without adding an account, reopens the requested URL, verifies the actual page, captures the screen, and sends the screenshot to the originating Telegram chat. Do not call screenshot separately unless another image is requested. If verification fails, inspect the attached screenshot and report the exact blocker; never claim success from a Chrome launch alone."
+    old_windows = "For website screenshots, call `device` with `target=windows`, `action=open_url`, and the complete `url`; verify the browser actually displays the destination before reporting success. If verification fails, capture a screenshot and report the visible blocker."
+    new_windows = "For website navigation, call `device` with `target=windows`, `action=open_url`, and the complete `url`. The action checks HTTP reachability and browser-window state, captures the desktop, and delivers the screenshot to Telegram. Report the HTTP/browser evidence accurately; do not claim the URL was visually verified unless the screenshot confirms it."
+    if new_android in source and new_windows in source:
+        return source
+    if old_android not in source or old_windows not in source:
+        raise SystemExit("device tool manual navigation instructions not found")
+    return source.replace(old_android, new_android, 1).replace(old_windows, new_windows, 1)
+
 
 
 def patch_favour_budget(source):
@@ -167,6 +182,7 @@ replace_file("start.js", patch_favour_budget, "Favour local model output budget"
 replace_file("src/browser_tools.js", patch_browser_libs, "browser runtime library path")
 replace_file("src/browser_session.js", patch_browser_libs, "browser daemon runtime library path")
 replace_file("src/browser_session.js", patch_windows_browser_session, "Windows one-shot browser fallback")
+replace_file("prompts/tool_manual.txt", patch_device_manual, "automatic website screenshot and onboarding instructions")
 
 # Keep static tests aligned with the expanded local model budget and fast path.
 test_path = root / "tests" / "run.js"
