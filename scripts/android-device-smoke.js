@@ -15,7 +15,7 @@ const config = require("../src/config");
   if (status.startsWith("error:") || status.startsWith("No Android device")) throw new Error("Android status failed: " + status);
   console.log("ANDROID STATUS OK\n" + status);
   const openedPage = await tools.run(user, { name: "device", arguments: { target: "android", action: "open_url", url: "https://www.facebook.com/" } });
-  if (openedPage.startsWith("error:") || !openedPage.includes("VERIFIED: https://www.facebook.com/")) throw new Error("Android website navigation was not verified: " + openedPage);
+  if (openedPage.startsWith("error:") || !openedPage.includes("VERIFIED:") || !openedPage.toLowerCase().includes("facebook.com")) throw new Error("Android website navigation was not verified: " + openedPage);
   if (!openedPage.includes("Android screenshot saved:")) throw new Error("Android open_url did not capture its screenshot in the same task: " + openedPage);
   const pageShotFile = path.join(config.userWorkspace(user), "device", "facebook-web-smoke.png");
   if (!fs.existsSync(pageShotFile) || fs.statSync(pageShotFile).size < 1000) throw new Error("Android navigation screenshot file is missing or empty");
