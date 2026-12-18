@@ -104,6 +104,15 @@ async function android(userId, args = {}) {
     const wifiLines = String(wifi).split(/\r?\n/).filter((line) => /Wi-Fi is|mWifiInfo|SSID|Supplicant state|WifiInfo|ConnectedState|NetworkInfo/i.test(line)).slice(0, 12).join("\n");
     return "Android network check · " + id + "\nAirplane mode: " + String(airplane).trim() + "\nDNS servers: " + (String(dnsServer).trim() || "none") + ", " + (String(dnsServer2).trim() || "none") + "\nConnectivity flag: " + active + "\nDNS ping: " + (dnsOk ? "PASS" : "NO REPLY") + "\nIP ping: " + (ipOk ? "PASS" : "NO REPLY") + "\nRoutes: " + String(route).trim().slice(0, 700) + "\nInterfaces: " + String(address).trim().slice(0, 700) + "\nDNS properties: " + String(dnsProps).trim().slice(0, 500) + "\nConnectivity detail:\n" + connLines + "\nWi-Fi detail:\n" + wifiLines + "\nAndroid curl: " + String(curlPath).trim() + "\nAndroid wget: " + String(wgetPath).trim() + "\nANDROID_CONNECTIVITY_ACTIVE=" + active + "\nANDROID_DEFAULT_ROUTE=" + routeOk + "\nANDROID_INTERNET_CAPABILITY=" + /\bINTERNET\b/i.test(String(connectivity)) + "\nANDROID_SYSTEM_VALIDATED=" + /\bVALIDATED\b/i.test(String(connectivity)) + "\nDNS from Android: " + ((String(connectivity).match(/DnsAddresses: \[([^\]]*)\]/i) || [])[1] || "not reported");
   }
+  if (action === "open_url") {
+    let url;
+    try { url = new URL(String(args.url || "")); } catch { return "error: provide a valid website URL"; }
+    if (!["http:", "https:"].includes(url.protocol)) return "error: website URL must use HTTP or HTTPS";
+    const opened = await cmd("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", url.toString());
+    if (String(opened).startsWith("error:")) return opened;
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    return "Opened " + url.href + " on Android " + id + ". Take a screenshot now to capture the loaded page.";
+  }
   if (action === "status") {
     const [model, version, size, foreground] = await Promise.all([
       cmd("shell", "getprop", "ro.product.model"), cmd("shell", "getprop", "ro.build.version.release"),
@@ -165,6 +174,13 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $action = $env:MILLS_DEVICE_ACTION
 switch ($action) {
+  'open_url' {
+    $url = [uri]$env:MILLS_DEVICE_URL
+    if ($url.Scheme -notin @('http','https')) { throw 'Only HTTP and HTTPS URLs are supported.' }
+    Start-Process -FilePath $url.AbsoluteUri
+    Start-Sleep -Seconds 5
+    Write-Output ('Opened website ' + $url.AbsoluteUri)
+  }
   'network' {
     $targets = @('https://example.com/','https://www.facebook.com/','https://api.telegram.org/','https://mills-favour-mcp.josephego95.workers.dev/health')
     $reachable = 0
@@ -257,11 +273,17 @@ public class Mouse { [DllImport("user32.dll")] public static extern void SetCurs
 
 async function windows(userId, args = {}) {
   const action = String(args.action || "status").toLowerCase();
-  const allowed = ["status", "network", "screenshot", "click", "type", "key", "launch", "install", "apps", "processes"];
+  const allowed = ["status", "network", "screenshot", "open_url", "click", "type", "key", "launch", "install", "apps", "processes"];
   if (!allowed.includes(action)) return `unknown Windows action. use ${allowed.join(", ")}`;
   const { dir } = workspace(userId);
   const file = path.join(dir, safeName(args.filename, `windows-${Date.now()}.png`));
   const env = { ...process.env, MILLS_DEVICE_ACTION: action, MILLS_DEVICE_FILE: file };
+  if (action === "open_url") {
+    let url;
+    try { url = new URL(String(args.url || "")); } catch { return "error: provide a valid website URL"; }
+    if (!["http:", "https:"].includes(url.protocol)) return "error: website URL must use HTTP or HTTPS";
+    env.MILLS_DEVICE_URL = url.href;
+  }
   if (action === "click") { env.MILLS_DEVICE_X = number(args.x, "x"); env.MILLS_DEVICE_Y = number(args.y, "y"); }
   if (action === "type") env.MILLS_DEVICE_TEXT = String(args.text || "").slice(0, 1500);
   if (action === "key") env.MILLS_DEVICE_KEY = String(args.key || "");
