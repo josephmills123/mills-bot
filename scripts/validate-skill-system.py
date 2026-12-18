@@ -31,4 +31,33 @@ if "Never submit a form" in text or "research-only" in text:
 system_prompt = root / "prompts" / "system_prompt.txt"
 if not system_prompt.is_file() or "## dynamic skill creation and use" not in system_prompt.read_text(encoding="utf-8"):
     raise SystemExit("FAIL: the primary Mills/Favour system prompt does not enable skill creation and use")
-print("PASS: both agents receive dynamic skill creation, tool discovery, versioning, validation and authorized form workflow instructions.")
+forex_skill = root / "skills" / "forex-analysis" / "SKILL.md"
+forex_sources = root / "skills" / "forex-analysis" / "references" / "SOURCES.md"
+forex_cases = root / "skills" / "forex-analysis" / "tests" / "CASES.md"
+for required_file in (forex_skill, forex_sources, forex_cases):
+    if not required_file.is_file():
+        raise SystemExit(f"FAIL: researched Forex skill asset missing: {required_file.relative_to(root)}")
+skill_text = forex_skill.read_text(encoding="utf-8")
+source_text = forex_sources.read_text(encoding="utf-8")
+case_text = forex_cases.read_text(encoding="utf-8")
+skill_sections = [
+    "## 3. Tool and data discovery",
+    "## 4. Research and macro context",
+    "## 5. Multi-timeframe technical workflow",
+    "## 7. Risk and position-size calculations",
+    "## 9. Backtesting and strategy validation",
+    "## 11. Required output format",
+    "## 12. Failure and escalation rules",
+]
+missing_sections = [section for section in skill_sections if section not in skill_text]
+if missing_sections:
+    raise SystemExit("FAIL: Forex skill missing sections: " + ", ".join(missing_sections))
+for marker in ("bis.org", "cftc.gov", "cmegroup.com", "federalreserve.gov"):
+    if marker not in source_text:
+        raise SystemExit("FAIL: Forex research references missing authoritative source: " + marker)
+if len([line for line in case_text.splitlines() if line[:1].isdigit() and ". **" in line]) < 10:
+    raise SystemExit("FAIL: Forex skill must include at least 10 validation cases")
+if "status: research-backed; runtime integrations unverified" not in skill_text:
+    raise SystemExit("FAIL: Forex skill must disclose that runtime data integrations are not yet verified")
+
+print("PASS: dynamic skill creation is enabled and the Forex skill has research references, workflow sections and test cases.")
