@@ -389,4 +389,49 @@ if system.exists():
         system.write_text(text.rstrip() + addition, encoding="utf-8")
 
 # Static smoke tests are intentionally run after all source transformations.
+
+# Track which channel registered each user, so /stats can distinguish Telegram and WhatsApp.
+replace_once("src/users.js",
+'''function touch(userId, username = null, firstName = null) {''',
+'''function touch(userId, username = null, firstName = null, platform = null) {''',
+"track user registration platform")
+replace_once("src/users.js",
+'''  if (firstName) row.first_name = firstName;
+  if (!row.joined_at) row.joined_at = Date.now() / 1000;''',
+'''  if (firstName) row.first_name = firstName;
+  if (platform) {
+    row.platforms = Array.isArray(row.platforms) ? row.platforms : [];
+    if (!row.platforms.includes(String(platform))) row.platforms.push(String(platform));
+    row.last_platform = String(platform);
+  }
+  if (!row.joined_at) row.joined_at = Date.now() / 1000;''',
+"persist user platform metadata")
+replace_once("start.js",
+'''users.touch(userId, null, message.pushName);''',
+'''users.touch(userId, null, message.pushName, "whatsapp");''',
+"label WhatsApp registrations")
+replace_once("start.js",
+'''users.touch(userId, null, message.firstName || message.username);''',
+'''users.touch(userId, null, message.firstName || message.username, "telegram");''',
+"label Telegram registrations")
+replace_once("start.js",
+'''          lines.push(\`\`\${row.id}\`\` \${handle} · \${spent.toLocaleString()} tok\${flag}\`);''',
+'''          const platforms = Array.isArray(row.platforms) && row.platforms.length ? row.platforms.join("/") : "legacy";
+          lines.push(\`\`\${row.id}\`\` \${handle} · \${platforms} · \${spent.toLocaleString()} tok\${flag}\`);''',
+"show user platform in /users")
+replace_once("start.js",
+'''        const active = ids.filter((id) => (book[id].last_seen || 0) > dayAgo).length;
+        await this.control.notify(
+          \`*bot stats*\\nusers · \${ids.length}\\nactive today · \${active}\\ntokens this hour · \${total.toLocaleString()}\`
+        );''',
+'''        const active = ids.filter((id) => (book[id].last_seen || 0) > dayAgo).length;
+        const telegramUsers = ids.filter((id) => Array.isArray(book[id].platforms) && book[id].platforms.includes("telegram")).length;
+        const whatsappUsers = ids.filter((id) => Array.isArray(book[id].platforms) && book[id].platforms.includes("whatsapp")).length;
+        const legacyUsers = ids.filter((id) => !Array.isArray(book[id].platforms) || !book[id].platforms.length).length;
+        const allowedWhatsApp = this.allowed.list().length;
+        await this.control.notify(
+          \`*bot stats*\\nregistered users · \${ids.length}\\nactive last 24h · \${active}\\nTelegram users · \${telegramUsers} (admin-only)\\nWhatsApp users · \${whatsappUsers}\\nlegacy platform unknown · \${legacyUsers}\\nallowed WhatsApp numbers · \${allowedWhatsApp}\\ntokens this hour · \${total.toLocaleString()}\`
+        );''',
+"report registered users and channel split")
+
 print("Applied Telegram callback controls, cooperative pause/stop, device progress, duplicate-action suppression and CAPTCHA-safe research fallback.")

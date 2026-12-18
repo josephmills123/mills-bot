@@ -32,4 +32,7 @@ if (/handles \*\*Cloudflare Turnstile\*\*/i.test(manual) || /click each one by \
 const worker = read("cloudflare/mills-favour-mcp.js");
 if (!worker.includes("status IN ('queued','running')")) throw new Error("MCP cancellation must include running tasks");
 if (!worker.includes("!String(current.task||'').startsWith('DEVICE_TASK_JSON:')")) throw new Error("Device tasks must not be automatically retried after ambiguous failures");
+need("src/users.js", /row\.platforms/, "User registry must record platform membership");
+need("start.js", /Telegram users .*admin-only/, "Stats must show Telegram access scope");
+need("start.js", /allowed WhatsApp numbers/, "Stats must show WhatsApp allowlist count");
 console.log("Task-control smoke passed: Telegram callbacks, pause/continue/stop, remote cancellation, device progress, duplicate suppression, safe device retries and RSS search fallback.");
