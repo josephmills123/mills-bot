@@ -77,8 +77,8 @@ jobs:
       FAVOUR_LOCAL_BASE_URL: http://127.0.0.1:11434/v1
       FAVOUR_LOCAL_API_KEY: ollama
       OLLAMA_HOST: 127.0.0.1:11434
-      OLLAMA_CONTEXT_LENGTH: "4096"
-      OLLAMA_NUM_PARALLEL: "2"
+      OLLAMA_CONTEXT_LENGTH: "8192"
+      OLLAMA_NUM_PARALLEL: "1"
       OLLAMA_MAX_LOADED_MODELS: "1"
       OLLAMA_KEEP_ALIVE: 24h
     steps:
@@ -106,6 +106,12 @@ jobs:
           node --check start.js
           node --check src/model_switch.js
           node --check src/device_tools.js
+          python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
+          node --check start.js
+          node --check src/tools.js
+          node --check src/device_tools.js
+          node --check src/browser_tools.js
+          node --check src/browser_session.js
           node --check src/telegram.js
       - name: Restore npm dependency cache
         uses: actions/cache@v4
@@ -125,10 +131,13 @@ jobs:
       - name: Install system and Node dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg blender imagemagick build-essential python3-venv python3-dev zip unzip
+          sudo apt-get install -y ffmpeg blender imagemagick build-essential python3-venv python3-dev zip unzip bubblewrap xvfb
           python -m pip install --cache-dir ~/.cache/pip --upgrade yt-dlp
           npm ci --prefer-offline --no-audit --no-fund
+          npx playwright install --with-deps chromium
           npm test
+          node scripts/shell-smoke.js
+          node scripts/browser-smoke.js
       - name: Verify controller outbound DNS and HTTPS
         run: node scripts/network-diagnostics.js
       - name: Restore Favour local model cache
@@ -144,7 +153,7 @@ jobs:
           set -euo pipefail
           curl -fsSL https://ollama.com/install.sh | sh
           sudo systemctl stop ollama >/dev/null 2>&1 || true
-          nohup env OLLAMA_HOST=127.0.0.1:11434 OLLAMA_CONTEXT_LENGTH=4096 OLLAMA_NUM_PARALLEL=2 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_KEEP_ALIVE=24h ollama serve > "$RUNNER_TEMP/favour-ollama.log" 2>&1 &
+          nohup env OLLAMA_HOST=127.0.0.1:11434 OLLAMA_CONTEXT_LENGTH=8192 OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_KEEP_ALIVE=24h ollama serve > "$RUNNER_TEMP/favour-ollama.log" 2>&1 &
           # Never hold the Telegram controller behind model downloads. Start the
           # model pull asynchronously; Favour has a bounded remote fallback until ready.
           nohup bash -c '
@@ -194,6 +203,12 @@ jobs:
           python upgrade-runtime.py "$GITHUB_WORKSPACE"
           node --check start.js
           node --check src/device_tools.js
+          python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
+          node --check start.js
+          node --check src/tools.js
+          node --check src/device_tools.js
+          node --check src/browser_tools.js
+          node --check src/browser_session.js
           node --check src/telegram.js
       - name: Restore npm dependency cache
         uses: actions/cache@v4
@@ -205,10 +220,13 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg bubblewrap xvfb
           python -m pip install --cache-dir ~/.cache/pip --upgrade yt-dlp
           npm ci --prefer-offline --no-audit --no-fund
+          npx playwright install --with-deps chromium
           npm test
+          node scripts/shell-smoke.js
+          node scripts/browser-smoke.js
       - name: Verify Android worker outbound DNS and HTTPS
         run: node scripts/network-diagnostics.js
       - name: Enable KVM acceleration
@@ -264,6 +282,12 @@ jobs:
           python upgrade-runtime.py $env:GITHUB_WORKSPACE
           node --check start.js
           node --check src/device_tools.js
+          python scripts/upgrade-runtime-followups.py $env:GITHUB_WORKSPACE
+          node --check start.js
+          node --check src/tools.js
+          node --check src/device_tools.js
+          node --check src/browser_tools.js
+          node --check src/browser_session.js
           node --check src/telegram.js
       - name: Restore npm dependency cache
         uses: actions/cache@v4
@@ -274,7 +298,11 @@ jobs:
             npm-${{ runner.os }}-
       - name: Install dependencies
         shell: pwsh
-        run: npm ci --prefer-offline --no-audit --no-fund
+        run: |
+          npm ci --prefer-offline --no-audit --no-fund
+          npx playwright install chromium
+          node scripts/shell-smoke.js
+          node scripts/browser-smoke.js
       - name: Verify Windows worker outbound DNS and HTTPS
         run: node scripts/network-diagnostics.js
       - name: Verify Windows desktop and app installation
