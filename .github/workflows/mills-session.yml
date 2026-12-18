@@ -28,7 +28,7 @@ permissions:
 
 concurrency:
   group: mills-bot-controller-v10
-  # A corrected deployment supersedes the older controller; saved checkpoints and workspace data remain available.
+  # The companion workflow retires only older controller runs, preserving this build and its checkpoints.
   cancel-in-progress: true
 
 env:
