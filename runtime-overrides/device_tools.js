@@ -241,7 +241,6 @@ async function android(userId, args = {}) {
         const response = await fetch("http://127.0.0.1:9222/json", { signal: AbortSignal.timeout(3500) });
         if (!response.ok) throw new Error("Chrome DevTools HTTP " + response.status);
         const targets = await response.json();
-        cdpFailures = 0;
         const pages = Array.isArray(targets) ? targets.filter(item => item && item.type === "page") : [];
         lastPage = pages.find(item => {
           try {
