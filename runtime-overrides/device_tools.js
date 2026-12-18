@@ -201,25 +201,30 @@ async function android(userId, args = {}) {
       const xml = await readUi();
       const nodes = [...xml.matchAll(/<node\b[^>]*>/g)].map(match => match[0]);
       let tapped = false;
-      for (const pattern of onboardingButtons) {
-        const node = nodes.find(tag => {
-          const text = decodeUi((tag.match(/\btext="([^"]*)"/) || [])[1] || "");
-          const desc = decodeUi((tag.match(/\bcontent-desc="([^"]*)"/) || [])[1] || "");
-          return pattern.test(text || desc);
-        });
-        if (!node) continue;
-        const label = decodeUi((node.match(/\btext="([^"]*)"/) || [])[1] || (node.match(/\bcontent-desc="([^"]*)"/) || [])[1] || "");
+      let node = nodes.find(tag => tag.includes('resource-id="com.android.chrome:id/signin_fre_dismiss_button"'));
+      if (!node) {
+        for (const pattern of onboardingButtons) {
+          node = nodes.find(tag => {
+            const text = decodeUi((tag.match(/\btext="([^"]*)"/) || [])[1] || "");
+            const desc = decodeUi((tag.match(/\bcontent-desc="([^"]*)"/) || [])[1] || "");
+            return pattern.test(text || desc);
+          });
+          if (node) break;
+        }
+      }
+      if (node) {
+        const label = decodeUi((node.match(/\btext="([^"]*)"/) || [])[1] || (node.match(/\bcontent-desc="([^"]*)"/) || [])[1] || "Chrome account setup skipped");
         const bounds = node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-        if (!bounds) continue;
-        const x = Math.round((Number(bounds[1]) + Number(bounds[3])) / 2);
-        const y = Math.round((Number(bounds[2]) + Number(bounds[4])) / 2);
-        await cmd("shell", "input", "tap", String(x), String(y));
-        onboardingActions.push(label);
-        tapped = true;
-        await new Promise(resolve => setTimeout(resolve, 1400));
-        await cmd("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", url.href);
-        await new Promise(resolve => setTimeout(resolve, 1200));
-        break;
+        if (bounds) {
+          const x = Math.round((Number(bounds[1]) + Number(bounds[3])) / 2);
+          const y = Math.round((Number(bounds[2]) + Number(bounds[4])) / 2);
+          await cmd("shell", "input", "tap", String(x), String(y));
+          onboardingActions.push(label);
+          tapped = true;
+          await new Promise(resolve => setTimeout(resolve, 1400));
+          await cmd("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", url.href);
+          await new Promise(resolve => setTimeout(resolve, 1200));
+        }
       }
       if (!tapped) break;
     }
