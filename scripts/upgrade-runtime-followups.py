@@ -120,7 +120,7 @@ def patch_direct_device_route(source):
         if (directScreenshot || (websiteIntent && websiteMatch)) {
           const target = /\b(?:windows|pc|computer|laptop)\b/i.test(messageText) ? "windows" : "android";
           const url = (websiteIntent || (directScreenshot && websiteMatch)) && websiteMatch
-            ? (/^https?:\\/\\//i.test(websiteMatch[0]) ? websiteMatch[0] : "https://" + websiteMatch[0])
+            ? (/^https?:/i.test(websiteMatch[0]) ? websiteMatch[0] : "https://" + websiteMatch[0])
             : "";
           await telegram.sendText(chatId, url
             ? (target === "android"
