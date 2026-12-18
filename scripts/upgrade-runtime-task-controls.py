@@ -91,7 +91,7 @@ replace_once("src/telegram.js",
 
 # Wire callback updates into the existing Mills/Favour Telegram clients.
 start_path = root / "start.js"
-start_source = start_read_text_smart(path)
+start_source = read_text_smart(start_path)
 if "onCallbackUpdate:" not in start_source:
     callback_pattern = re.compile(r'(?m)^(\s*onControlUpdate:\s*\(update\)\s*=>.*?,?)$')
     callback_match = callback_pattern.search(start_source)
@@ -447,7 +447,7 @@ replace_once("start.js",
 '''users.touch(userId, null, message.firstName || message.username, "telegram");''',
 "label Telegram registrations")
 stats_path = root / "start.js"
-stats_source = stats_read_text_smart(path)
+stats_source = read_text_smart(stats_path)
 active_anchor = "        const active = ids.filter((id) => (book[id].last_seen || 0) > dayAgo).length;"
 active_at = stats_source.find(active_anchor)
 if active_at < 0:
