@@ -141,7 +141,7 @@ jobs:
           npm ci --prefer-offline --no-audit --no-fund
           npx playwright install --with-deps chromium
           docker info
-          docker build --pull=false -t mills-shell-sandbox:latest -f runtime/Dockerfile .
+          docker build --pull=false --build-arg HOST_UID=$(id -u) --build-arg HOST_GID=$(id -g) -t mills-shell-sandbox:latest -f runtime/Dockerfile .
           npm test
           node scripts/shell-smoke.js
           node scripts/browser-smoke.js
@@ -232,7 +232,7 @@ jobs:
           npm ci --prefer-offline --no-audit --no-fund
           npx playwright install --with-deps chromium
           docker info
-          docker build --pull=false -t mills-shell-sandbox:latest -f runtime/Dockerfile .
+          docker build --pull=false --build-arg HOST_UID=$(id -u) --build-arg HOST_GID=$(id -g) -t mills-shell-sandbox:latest -f runtime/Dockerfile .
           npm test
           node scripts/shell-smoke.js
           node scripts/browser-smoke.js
