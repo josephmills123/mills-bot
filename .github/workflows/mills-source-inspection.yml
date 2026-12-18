@@ -99,6 +99,7 @@ jobs:
           cp scripts/upgrade-runtime.py "$APP_DIR/scripts/upgrade-runtime.py"
           cp scripts/upgrade-response-adapter.py "$APP_DIR/scripts/upgrade-response-adapter.py"
           cp scripts/task-heartbeat.js "$APP_DIR/scripts/task-heartbeat.js"
+          cp scripts/agent-capability-smoke.js "$APP_DIR/scripts/agent-capability-smoke.js"
           cp runtime-overrides/ms365_mcp.js "$APP_DIR/src/ms365_mcp.js"
           cp runtime-overrides/device_tools.js "$APP_DIR/src/device_tools.js"
           cp runtime-overrides/team.js "$APP_DIR/src/team.js"
@@ -111,6 +112,7 @@ jobs:
           node --check src/device_tools.js
           node --check src/telegram.js
           npm test
+          node scripts/agent-capability-smoke.js
           tar -czf "$RUNNER_TEMP/mills-patched-source.tar.gz" .
           echo "=== PATCHED TELEGRAM QUEUE HELPERS ==="
           grep -n -E "holdMidTurn\\(|drain\\(|pushSteer\\(|takeSteer\\(|incomingTelegram\\(" start.js | head -100 || true
