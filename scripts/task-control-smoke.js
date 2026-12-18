@@ -2,7 +2,11 @@
 const fs = require("fs");
 const path = require("path");
 const root = process.cwd();
-function read(file) { return fs.readFileSync(path.join(root, file), "utf8"); }
+function read(file) {
+  const local = path.join(root, file);
+  const workspace = path.join(process.env.GITHUB_WORKSPACE || root, file);
+  return fs.readFileSync(fs.existsSync(local) ? local : workspace, "utf8");
+}
 function need(file, pattern, message) {
   const source = read(file);
   if (!pattern.test(source)) throw new Error(message);
