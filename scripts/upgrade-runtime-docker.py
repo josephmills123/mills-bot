@@ -77,7 +77,7 @@ tools_path.write_text(source[:start] + replacement + source[end:], encoding="utf
 test_path = root / "tests" / "run.js"
 if test_path.exists():
     test = test_path.read_text(encoding="utf-8")
-    test = test.replace('if (!shellSource.includes("cross-platform isolated workspace shell") || !shellSource.includes("bubblewrap") || !shellSource.includes("win32")) throw new Error("Linux workspace sandbox and Windows shell execution must both be configured");', 'if (!shellSource.includes("cross-platform isolated workspace shell") || !shellSource.includes("docker") || !shellSource.includes("--cap-drop") || !shellSource.includes("win32")) throw new Error("Docker Linux sandbox and Windows shell execution must both be configured");')
+    test = test.replace('if (!shellSource.includes("cross-platform isolated workspace shell") || !shellSource.includes("bubblewrap") || !shellSource.includes("win32")) throw new Error("Linux workspace sandbox and Windows shell execution must both be configured");', 'if (!shellSource.includes("cross-platform isolated workspace shell") || !shellSource.includes("docker") || !shellSource.includes("--cap-drop") || !shellSource.includes("win32")) throw new Error("Docker Linux sandbox and Windows shell execution must both be configured");\\nif (!shellSource.includes("\\\"--volume\\\"") || !shellSource.includes(\'ws + ":/work:rw"\') || !shellSource.includes("\\\"--read-only\\\"")) throw new Error("Docker container must expose only the writable workspace");')
     test_path.write_text(test, encoding="utf-8")
 
 print("Linux shell execution now uses the provisioned Docker sandbox.")
