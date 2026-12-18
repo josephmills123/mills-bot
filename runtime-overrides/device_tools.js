@@ -82,21 +82,26 @@ async function android(userId, args = {}) {
     await cmd("shell", "svc", "wifi", "enable");
     await cmd("shell", "svc", "data", "enable");
     await new Promise((resolve) => setTimeout(resolve, 2500));
-    const [dns, ip, dnsServer, connectivity, route, httpsExample, httpsFacebook] = await Promise.all([
+    const [airplane, dnsServer, dnsServer2, connectivity, wifi, route, address, dnsProps, dnsPing, ipPing, curlPath, wgetPath] = await Promise.all([
+      cmd("shell", "settings", "get", "global", "airplane_mode_on"),
+      cmd("shell", "getprop", "net.dns1"),
+      cmd("shell", "getprop", "net.dns2"),
+      cmd("shell", "dumpsys", "connectivity"),
+      cmd("shell", "dumpsys", "wifi"),
+      cmd("shell", "ip", "route"),
+      cmd("shell", "ip", "addr"),
+      cmd("shell", "sh", "-c", "getprop | grep -i dns"),
       cmd("shell", "ping", "-c", "1", "-W", "5", "facebook.com"),
       cmd("shell", "ping", "-c", "1", "-W", "5", "1.1.1.1"),
-      cmd("shell", "getprop", "net.dns1"),
-      cmd("shell", "dumpsys", "connectivity"),
-      cmd("shell", "ip", "route"),
-      cmd("shell", "toybox", "wget", "-q", "-O", "/dev/null", "-T", "10", "https://example.com/"),
-      cmd("shell", "toybox", "wget", "-q", "-O", "/dev/null", "-T", "10", "https://www.facebook.com/")
+      cmd("shell", "sh", "-c", "command -v curl"),
+      cmd("shell", "sh", "-c", "command -v wget")
     ]);
-    const active = /\bCONNECTED\b|\bVALIDATED\b/i.test(String(connectivity));
-    const dnsOk = !String(dns).startsWith("error:") && /1 received|bytes from/i.test(String(dns));
-    const ipOk = !String(ip).startsWith("error:") && /1 received|bytes from/i.test(String(ip));
-    const exampleOk = !String(httpsExample).startsWith("error:");
-    const facebookOk = !String(httpsFacebook).startsWith("error:");
-    return "Android network check · " + id + "\\nConnectivity validated: " + active + "\\nDNS server: " + (String(dnsServer).trim() || "not reported") + "\\nIP route: " + String(route).trim().slice(0, 600) + "\\nDNS/hostname ping: " + (dnsOk ? "PASS" : "NO REPLY") + "\\nPublic IP ping: " + (ipOk ? "PASS" : "NO REPLY") + "\\nHTTPS example.com: " + (exampleOk ? "PASS" : httpsExample) + "\\nHTTPS facebook.com: " + (facebookOk ? "PASS" : httpsFacebook) + "\\nANDROID_HTTPS_PASS=" + (exampleOk || facebookOk);
+    const active = /\\bCONNECTED\\b|\\bVALIDATED\\b/i.test(String(connectivity));
+    const dnsOk = !String(dnsPing).startsWith("error:") && /1 received|bytes from/i.test(String(dnsPing));
+    const ipOk = !String(ipPing).startsWith("error:") && /1 received|bytes from/i.test(String(ipPing));
+    const connLines = String(connectivity).split(/\\r?\\n/).filter((line) => /Active default network|NetworkAgentInfo|VALIDATED|CONNECTED|DISCONNECTED|TRANSPORT_WIFI|TRANSPORT_CELLULAR|INTERNET|LinkProperties|DnsAddresses|Routes/i.test(line)).slice(0, 18).join("\\n");
+    const wifiLines = String(wifi).split(/\\r?\\n/).filter((line) => /Wi-Fi is|mWifiInfo|SSID|Supplicant state|WifiInfo|ConnectedState|NetworkInfo/i.test(line)).slice(0, 12).join("\\n");
+    return "Android network check · " + id + "\\nAirplane mode: " + String(airplane).trim() + "\\nDNS servers: " + (String(dnsServer).trim() || "none") + ", " + (String(dnsServer2).trim() || "none") + "\\nConnectivity flag: " + active + "\\nDNS ping: " + (dnsOk ? "PASS" : "NO REPLY") + "\\nIP ping: " + (ipOk ? "PASS" : "NO REPLY") + "\\nRoutes: " + String(route).trim().slice(0, 700) + "\\nInterfaces: " + String(address).trim().slice(0, 700) + "\\nDNS properties: " + String(dnsProps).trim().slice(0, 500) + "\\nConnectivity detail:\\n" + connLines + "\\nWi-Fi detail:\\n" + wifiLines + "\\nAndroid curl: " + String(curlPath).trim() + "\\nAndroid wget: " + String(wgetPath).trim();
   }
   if (action === "status") {
     const [model, version, size, foreground] = await Promise.all([
