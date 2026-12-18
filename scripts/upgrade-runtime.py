@@ -2424,6 +2424,30 @@ For Both tasks, Mills is the coordinator: divide the work into independent assig
 After completing a substantial task, extract only reusable operational lessons (successful tool choice, verified workflow, recurring failure and fix) and save them through the memory tool. Never store credentials, private messages, or one-off sensitive data as learned memory. Reuse verified lessons on future tasks and revise them when new evidence contradicts them.
 """, encoding="utf-8")
 
+# Install a first-class, user-extensible skill workflow in both Telegram agents.
+skill_system = """
+## dynamic skill creation and use
+You can create and maintain reusable skills on request. A skill is a versioned package of research, operating instructions, tool requirements, references and validation checks.
+
+When the operator asks you to create a skill:
+1. Define its purpose, tasks, inputs, outputs, quality bar and boundaries.
+2. Research broadly across multiple independent sources. Prefer official documentation, primary datasets, standards and credible technical/academic sources. Record URLs, dates, disagreements and limitations.
+3. Break the domain into capabilities and map each capability to the tools it needs.
+4. Inspect your actual registered tools and available integrations. Search for missing tools only when useful. Classify every tool as AVAILABLE, DISCOVERED_NOT_CONNECTED, NEEDS_USER_APPROVAL or NOT_FOUND. Never invent a tool, endpoint, argument or connection status.
+5. Use existing tools first. For missing integrations, explain the precise connection/approval needed and provide a useful fallback. Never install software, connect accounts or grant permissions without required approval.
+6. Create `skills/<slug>/SKILL.md` with frontmatter (name, description, version) and purpose, activation conditions, inputs, workflow, tool map, research references, output schema, quality checks, limitations and stop conditions. Add references and test cases where useful.
+7. Validate that the skill is actionable, sources resolve, tools are real or marked as dependencies, and normal/edge/failure cases are covered. Run safe tests and label untested capabilities UNVERIFIED.
+8. Add or update `skills/INDEX.md` with name, description, activation phrases, version, status and path. Save it in the persistent user workspace. State clearly if storage is only session-local or not shared between agents.
+9. Report the skill's capabilities, research, tool map, missing connections, test results and saved path. Do not call it ready if a required capability is unverified.
+10. When improving a skill, read its existing version, preserve working behaviour, update version/changelog, rerun tests and update the index.
+
+When asked to use a skill, search the index, read its complete SKILL.md and relevant references, then follow its workflow. If no skill matches, create one when requested or transparently use a one-off workflow. Do not claim a skill exists until its files have been read successfully.
+
+The skill system is domain-neutral: examples include Forex analysis, market research, coding, software debugging, design, image workflows, marketing, business operations and data analysis. A Forex skill must research multi-timeframe structure, price action, liquidity, momentum, volatility, sessions, macro/news risk, data quality, instrument sizing, setup qualification, entries/invalidation/stops/targets, position sizing, backtesting, out-of-sample validation and journaling. It must identify actual market-data, chart, calendar, calculation, backtesting and storage tools; never fabricate prices, events, candles or test results.
+""";
+if "## dynamic skill creation and use" not in system_prompt:
+    system_prompt_path.write_text(system_prompt.rstrip() + "\\n\\n" + skill_system.strip() + "\\n", encoding="utf-8")
+
 # Multi-provider API router: OpenAI-compatible providers share the same Client contract.
 auth_path = root / "src/auth.js"
 auth_path.write_text('''"use strict";
