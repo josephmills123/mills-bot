@@ -10,6 +10,8 @@ on:
     paths:
       - "scripts/upgrade-runtime.py"
       - "scripts/upgrade-runtime-followups.py"
+      - "scripts/task-control-smoke.js"
+      - "scripts/upgrade-runtime-task-controls.py"
       - "scripts/upgrade-runtime-docker.py"
       - "runtime/Dockerfile"
       - "scripts/upgrade-response-adapter.py"
@@ -122,6 +124,7 @@ jobs:
           node --check src/model_switch.js
           node --check src/device_tools.js
           python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-task-controls.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-response-adapter.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
           node --check start.js
@@ -130,6 +133,7 @@ jobs:
           node --check src/browser_tools.js
           node --check src/browser_session.js
           node --check src/telegram.js
+          node scripts/task-control-smoke.js
       - name: Restore npm dependency cache
         uses: actions/cache@v4
         with:
@@ -223,6 +227,7 @@ jobs:
           node --check start.js
           node --check src/device_tools.js
           python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-task-controls.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-response-adapter.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
           node --check start.js
@@ -231,6 +236,7 @@ jobs:
           node --check src/browser_tools.js
           node --check src/browser_session.js
           node --check src/telegram.js
+          node scripts/task-control-smoke.js
       - name: Restore npm dependency cache
         uses: actions/cache@v4
         with:
@@ -307,7 +313,7 @@ jobs:
           node --check src/device_tools.js
           python scripts/upgrade-runtime-followups.py $env:GITHUB_WORKSPACE
           python scripts/upgrade-runtime-task-controls.py $env:GITHUB_WORKSPACE
-          python scripts/upgrade-response-adapter.py $env:GITHUB_WORKSPACE
+                    python scripts/upgrade-response-adapter.py $env:GITHUB_WORKSPACE
           python scripts/upgrade-runtime-docker.py $env:GITHUB_WORKSPACE
           node --check start.js
           node --check src/tools.js
@@ -315,6 +321,7 @@ jobs:
           node --check src/browser_tools.js
           node --check src/browser_session.js
           node --check src/telegram.js
+          node scripts/task-control-smoke.js
       - name: Restore npm dependency cache
         uses: actions/cache@v4
         with:

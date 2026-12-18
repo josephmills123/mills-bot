@@ -300,7 +300,7 @@ replace_once("runtime-overrides/device_tools.js",
     if (typeof options.progress === "function") await options.progress("📡 " + (botName === "favour" ? "Favour" : "Mills") + " queued the " + target + " " + action + " action. Worker task: " + taskId + ".");
     while (Date.now() < deadline) {
       if (options.cancelToken && options.cancelToken.cancelled) {
-        await call("cancel_task", { task_id: taskId, agent: botName }).catch(() => {});
+        await call("cancel_task", { task_id: taskId }).catch(() => {});
         return "Task cancelled by the operator. Remote task " + taskId + " was sent a cancellation request.";
       }
       await new Promise(resolve => setTimeout(resolve, 2000));
@@ -324,7 +324,7 @@ replace_once("runtime-overrides/device_tools.js",
         return "error: device worker failed: " + String(state.error || "unknown error");
       }
     }
-    await call("cancel_task", { task_id: taskId, agent: botName }).catch(() => {});
+    await call("cancel_task", { task_id: taskId }).catch(() => {});
     return "error: remote device task " + taskId + " exceeded its " + Math.round(timeoutMs / 60000) + " minute limit and was cancelled to prevent duplicate execution.";''',
 "poll remote device task with progress and cooperative cancellation")
 replace_once("runtime-overrides/device_tools.js",

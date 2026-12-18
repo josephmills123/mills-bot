@@ -12,6 +12,8 @@ on:
       - "mills-bot-upgrade.zip"
       - "scripts/upgrade-runtime.py"
       - "scripts/upgrade-runtime-followups.py"
+      - "scripts/task-control-smoke.js"
+      - "scripts/upgrade-runtime-task-controls.py"
       - "scripts/upgrade-runtime-docker.py"
       - "scripts/favour-local-smoke.js"
       - "data/**"
@@ -44,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/mills-package" "$RUNNER_TEMP/mills-patch-assets/scripts" "$RUNNER_TEMP/mills-patch-assets/runtime-overrides" "$RUNNER_TEMP/mills-patch-assets/runtime"
-          for file in patch-upgrade.js upgrade-runtime.py upgrade-runtime-followups.py upgrade-runtime-task-controls.py upgrade-runtime-docker.py upgrade-response-adapter.py validate-skill-system.py task-heartbeat.js shell-smoke.js browser-smoke.js android-device-smoke.js windows-device-smoke.js favour-local-smoke.js network-diagnostics.js; do
+          for file in patch-upgrade.js upgrade-runtime.py upgrade-runtime-followups.py upgrade-runtime-task-controls.py upgrade-runtime-docker.py upgrade-response-adapter.py validate-skill-system.py task-heartbeat.js shell-smoke.js browser-smoke.js android-device-smoke.js windows-device-smoke.js favour-local-smoke.js network-diagnostics.js task-control-smoke.js; do
             cp "scripts/$file" "$RUNNER_TEMP/mills-patch-assets/scripts/$file"
           done
           cp runtime-overrides/*.js "$RUNNER_TEMP/mills-patch-assets/runtime-overrides/"
@@ -57,9 +59,10 @@ jobs:
           cp -a "$RUNNER_TEMP/mills-patch-assets/scripts/." scripts/
           cp -a "$RUNNER_TEMP/mills-patch-assets/runtime-overrides/." runtime-overrides/
           cp -a "$RUNNER_TEMP/mills-patch-assets/runtime/." runtime/
-          python -m py_compile scripts/upgrade-runtime.py scripts/upgrade-runtime-followups.py scripts/upgrade-response-adapter.py scripts/upgrade-runtime-docker.py
+          python -m py_compile scripts/upgrade-runtime.py scripts/upgrade-runtime-followups.py scripts/upgrade-runtime-task-controls.py scripts/upgrade-response-adapter.py scripts/upgrade-runtime-docker.py
           python scripts/upgrade-runtime.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-task-controls.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-response-adapter.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
           npm ci --prefer-offline --no-audit --no-fund
@@ -68,6 +71,7 @@ jobs:
           cp runtime-overrides/team.js src/team.js
           node --check src/tools.js
           node --check src/device_tools.js
+          node scripts/task-control-smoke.js
       - name: Enable KVM acceleration
         shell: bash
         run: |
@@ -117,7 +121,7 @@ jobs:
           $patchOverrides = Join-Path $patchDir "runtime-overrides"
           $patchRuntime = Join-Path $patchDir "runtime"
           New-Item -ItemType Directory -Force -Path $destination, $patchScripts, $patchOverrides, $patchRuntime | Out-Null
-          $files = @("patch-upgrade.js","upgrade-runtime.py","upgrade-runtime-followups.py","upgrade-runtime-task-controls.py","upgrade-runtime-docker.py","upgrade-response-adapter.py","validate-skill-system.py","task-heartbeat.js","shell-smoke.js","browser-smoke.js","android-device-smoke.js","windows-device-smoke.js","favour-local-smoke.js","network-diagnostics.js")
+          $files = @("patch-upgrade.js","upgrade-runtime.py","upgrade-runtime-followups.py","upgrade-runtime-task-controls.py","upgrade-runtime-docker.py","upgrade-response-adapter.py","validate-skill-system.py","task-heartbeat.js","shell-smoke.js","browser-smoke.js","android-device-smoke.js","windows-device-smoke.js","favour-local-smoke.js","network-diagnostics.js","task-control-smoke.js")
           foreach ($file in $files) { Copy-Item -Path (Join-Path "scripts" $file) -Destination (Join-Path $patchScripts $file) -Force }
           Copy-Item -Path "runtime-overrides/*.js" -Destination $patchOverrides -Force
           Copy-Item -Path "runtime/Dockerfile" -Destination (Join-Path $patchRuntime "Dockerfile") -Force
@@ -133,7 +137,7 @@ jobs:
           python scripts/upgrade-runtime.py $env:GITHUB_WORKSPACE
           python scripts/upgrade-runtime-followups.py $env:GITHUB_WORKSPACE
           python scripts/upgrade-runtime-task-controls.py $env:GITHUB_WORKSPACE
-          python scripts/upgrade-response-adapter.py $env:GITHUB_WORKSPACE
+                    python scripts/upgrade-response-adapter.py $env:GITHUB_WORKSPACE
           python scripts/upgrade-runtime-docker.py $env:GITHUB_WORKSPACE
           npm ci --prefer-offline --no-audit --no-fund
           Copy-Item -Path "runtime-overrides/device_tools.js" -Destination "src/device_tools.js" -Force
@@ -141,6 +145,7 @@ jobs:
           Copy-Item -Path "runtime-overrides/team.js" -Destination "src/team.js" -Force
           node --check src/tools.js
           node --check src/device_tools.js
+          node scripts/task-control-smoke.js
       - name: Test Windows apps, installation, launch and screenshot
         shell: pwsh
         run: node scripts/windows-device-smoke.js
