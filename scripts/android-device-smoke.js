@@ -9,7 +9,7 @@ const tools = require("../src/tools");
 (async () => {
   const user = "android-device-smoke";
   const network = await tools.run(user, { name: "device", arguments: { target: "android", action: "network" } });
-  if (network.startsWith("error:") || !network.includes("ANDROID_CONNECTIVITY_ACTIVE=true") || !network.includes("ANDROID_DEFAULT_ROUTE=true")) throw new Error("Android emulator network is not fully connected: " + network);
+  if (network.startsWith("error:") || !network.includes("ANDROID_CONNECTIVITY_ACTIVE=true") || !network.includes("ANDROID_DEFAULT_ROUTE=true") || !network.includes("ANDROID_INTERNET_CAPABILITY=true") || !network.includes("ANDROID_SYSTEM_VALIDATED=true")) throw new Error("Android emulator network is not fully connected: " + network);
   console.log("ANDROID DEVICE NETWORK DIAGNOSTICS\n" + network);
   const status = await tools.run(user, { name: "device", arguments: { target: "android", action: "status" } });
   if (status.startsWith("error:") || status.startsWith("No Android device")) throw new Error("Android status failed: " + status);
