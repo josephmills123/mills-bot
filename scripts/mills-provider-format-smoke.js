@@ -20,6 +20,8 @@ async function main() {
   if (!auth.providers.length) throw new Error("No configured AI providers were found.");
 
   let failures = 0;
+  let passed = 0;
+  let skipped = 0;
   for (const provider of auth.providers) {
     const client = new Client(provider);
     client.timeoutMs = 60000;
@@ -45,24 +47,29 @@ async function main() {
         parsed_calls: parsed.map((call) => ({ name: call.name, arguments: call.arguments })),
         response_preview: String(reply).slice(0, 700)
       }));
-      if (!matched) failures += 1;
+      if (matched) passed += 1;
+      else failures += 1;
     } catch (error) {
+      const message = String(error && error.message || error);
+      const temporarilyUnavailable = /(?:HTTP\\s*)?(?:402|408|410|425|429|5\\d\\d)|payment or quota|deprecated|rate.?limit|quota exhausted/i.test(message);
       console.log("MILLS_PROVIDER_FORMAT_TEST " + JSON.stringify({
         provider: provider.providerName,
         model: provider.model,
-        result: "REQUEST_ERROR",
-        error: String(error && error.message || error).slice(0, 700)
+        result: temporarilyUnavailable ? "SKIPPED_UNAVAILABLE" : "REQUEST_ERROR",
+        error: message.slice(0, 700)
       }));
-      failures += 1;
+      if (temporarilyUnavailable) skipped += 1;
+      else failures += 1;
     }
   }
 
   console.log("MILLS_PROVIDER_FORMAT_SUMMARY " + JSON.stringify({
     configured: auth.providers.length,
-    passed: auth.providers.length - failures,
+    passed,
+    skipped,
     failed: failures
   }));
-  if (failures) process.exitCode = 1;
+  if (failures || passed === 0) process.exitCode = 1;
 }
 
 main().catch((error) => {
