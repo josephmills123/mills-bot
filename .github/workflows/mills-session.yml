@@ -96,11 +96,21 @@ jobs:
         run: |
           set -euo pipefail
           DEST="$RUNNER_TEMP/mills-package"
-          mkdir -p "$DEST"
+          PATCH_DIR="$RUNNER_TEMP/mills-patch-assets"
+          mkdir -p "$DEST" "$PATCH_DIR/scripts" "$PATCH_DIR/runtime-overrides" "$PATCH_DIR/runtime"
+          for file in patch-upgrade.js upgrade-runtime.py upgrade-runtime-followups.py upgrade-runtime-docker.py upgrade-response-adapter.py validate-skill-system.py task-heartbeat.js shell-smoke.js browser-smoke.js android-device-smoke.js windows-device-smoke.js favour-local-smoke.js network-diagnostics.js; do
+            cp "scripts/$file" "$PATCH_DIR/scripts/$file"
+          done
+          cp runtime-overrides/*.js "$PATCH_DIR/runtime-overrides/"
+          cp runtime/Dockerfile "$PATCH_DIR/runtime/Dockerfile"
           unzip -q mills-bot-upgrade.zip -d "$DEST"
           PACKAGE_JSON="$(find "$DEST" -path "*/node_modules" -prune -o -name package.json -type f -print -quit)"
           test -n "$PACKAGE_JSON"
           cp -a "$(dirname "$PACKAGE_JSON")/." "$GITHUB_WORKSPACE/"
+          mkdir -p scripts runtime-overrides runtime
+          cp -a "$PATCH_DIR/scripts/." "$GITHUB_WORKSPACE/scripts/"
+          cp -a "$PATCH_DIR/runtime-overrides/." "$GITHUB_WORKSPACE/runtime-overrides/"
+          cp -a "$PATCH_DIR/runtime/." "$GITHUB_WORKSPACE/runtime/"
           node scripts/patch-upgrade.js
           mkdir -p src
           cp runtime-overrides/ms365_mcp.js src/ms365_mcp.js
