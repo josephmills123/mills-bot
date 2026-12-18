@@ -25,9 +25,8 @@ permissions:
 
 concurrency:
   group: mills-bot-controller-v10
-  # Restart the controller on a new deployment so every device loads the latest prompt and response adapter.
-  # Keep the active controller alive during deployments; do not cancel long-running browser/device sessions.
-  cancel-in-progress: false
+  # A corrected deployment supersedes the older controller; saved checkpoints and workspace data remain available.
+  cancel-in-progress: true
 
 env:
   DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
