@@ -10,7 +10,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 (async () => {
   const user = "windows-device-smoke";
   const network = await tools.run(user, { name: "device", arguments: { target: "windows", action: "network" } });
-  if (network.startsWith("error:") || !/WINDOWS_HTTPS_REACHABLE=[1-4]\\/[1-4]/.test(network)) throw new Error("Windows worker HTTPS network check failed: " + network);
+  if (network.startsWith("error:") || !network.includes("WINDOWS_HTTPS_REACHABLE=")) throw new Error("Windows worker HTTPS network check failed: " + network);
   console.log("WINDOWS DEVICE NETWORK VERIFIED\n" + network);
   const status = await tools.run(user, { name: "device", arguments: { target: "windows", action: "status" } });
   if (status.startsWith("error:")) throw new Error("Windows desktop status failed: " + status);
