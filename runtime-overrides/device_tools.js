@@ -215,7 +215,7 @@ async function windows(userId, args = {}) {
   if (action === "click") { env.MILLS_DEVICE_X = number(args.x, "x"); env.MILLS_DEVICE_Y = number(args.y, "y"); }
   if (action === "type") env.MILLS_DEVICE_TEXT = String(args.text || "").slice(0, 1500);
   if (action === "key") env.MILLS_DEVICE_KEY = String(args.key || "");
-  if (action === "launch") env.MILLS_DEVICE_TARGET = String(args.target || "");
+  if (action === "launch") env.MILLS_DEVICE_TARGET = String(args.app || args.executable || (["windows", "pc", "android", "auto"].includes(String(args.target || "").toLowerCase()) ? "" : args.target) || "");
   if (action === "install") env.MILLS_DEVICE_TARGET = String(args.package || args.id || "");
   const result = await new Promise((resolve) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", PS], {
     env, windowsHide: true, timeout: action === "install" ? 300000 : TIMEOUT, maxBuffer: 12 * 1024 * 1024, encoding: "utf8",
@@ -243,7 +243,9 @@ async function remoteDeviceTask(userId, target, args = {}) {
   if (String(args.action || "").toLowerCase() === "screenshot" && !chatId) {
     return "error: screenshot delivery needs an active Telegram chat";
   }
-  const payload = { target, args: { ...args, target, bot_name: botName, ...(chatId ? { chat_id: chatId } : {}) } };
+  const payloadArgs = { ...args, target, bot_name: botName, ...(chatId ? { chat_id: chatId } : {}) };
+  if (String(args.action || "").toLowerCase() === "launch" && args.target && !["android", "windows", "pc", "auto"].includes(String(args.target).toLowerCase())) payloadArgs.app = args.app || args.executable || args.target;
+  const payload = { target, args: payloadArgs };
   const taskText = "DEVICE_TASK_JSON:" + JSON.stringify(payload);
   async function call(name, argumentsValue) {
     const response = await fetch(base + "/mcp", {
