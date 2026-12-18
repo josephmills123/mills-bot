@@ -35,6 +35,20 @@ function normaliseToolCall(call) {
   return String.fromCharCode(96).repeat(3) + "tool_call\n" + JSON.stringify({ name, arguments: args }) + "\n" + String.fromCharCode(96).repeat(3);
 }
 
+function normaliseBareToolCallText(value) {
+  const raw = String(value || "").trim().replace(/^Tool:\s*/i, "");
+  if (!raw.startsWith("{") || !raw.endsWith("}")) return String(value || "");
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.name === "string" &&
+        parsed.arguments && typeof parsed.arguments === "object" &&
+        !Array.isArray(parsed.arguments)) {
+      return normaliseToolCall(parsed);
+    }
+  } catch {}
+  return String(value || "");
+}
+
 function normaliseCompletion(data) {
   if (!data || typeof data !== "object") return "";
   const parts = [];
@@ -42,7 +56,7 @@ function normaliseCompletion(data) {
   const choice = choices[0] || {};
   const message = choice.message || choice.delta || {};
   const content = normaliseMessageContent(message.content ?? message.output_text ?? choice.text);
-  if (content.trim()) parts.push(content.trim());
+  if (content.trim()) parts.push(normaliseBareToolCallText(content.trim()));
   if (message.refusal && !content.trim()) parts.push(String(message.refusal));
   const nativeCalls = Array.isArray(message.tool_calls) ? message.tool_calls : [];
   const contentCalls = Array.isArray(message.content)
@@ -157,6 +171,12 @@ const nativeToolFixture = normaliseCompletion({ choices: [{ message: { content: 
 if (!nativeToolFixture.includes('"name":"browser"') || !nativeToolFixture.includes('"action":"goto"')) throw new Error("native OpenAI tool calls were not converted into Mills tool-call fences");
 const nativeToolParsed = require("../src/toolcalls").parse(nativeToolFixture);
 if (nativeToolParsed.length !== 1 || nativeToolParsed[0].name !== "browser" || nativeToolParsed[0].arguments.action !== "goto") throw new Error("Mills Agent tool parser could not consume the normalized native tool call");
+const bareJsonFixture = normaliseCompletion({ choices: [{ message: { content: '{"name":"device","arguments":{"target":"android","action":"screenshot"}}' } }] });
+const bareJsonParsed = require("../src/toolcalls").parse(bareJsonFixture);
+if (bareJsonParsed.length !== 1 || bareJsonParsed[0].name !== "device" || bareJsonParsed[0].arguments.action !== "screenshot") throw new Error("bare JSON device tool call was not normalized into an executable tool call");
+const labelledJsonFixture = normaliseCompletion({ choices: [{ message: { content: 'Tool: {"name":"device","arguments":{"target":"android","action":"screenshot"}}' } }] });
+const labelledJsonParsed = require("../src/toolcalls").parse(labelledJsonFixture);
+if (labelledJsonParsed.length !== 1 || labelledJsonParsed[0].name !== "device") throw new Error("Telegram-style Tool: JSON output was not normalized");
 const legacyFunctionFixture = normaliseCompletion({ choices: [{ message: { function_call: { name: "run_shell", arguments: { command: "echo ok" } } } }] });
 if (!legacyFunctionFixture.includes('"name":"run_shell"')) throw new Error("legacy function_call was not converted into Mills tool-call fences");
 const responsesFixture = normaliseCompletion({ output: [{ type: "message", content: [{ type: "output_text", text: "Responses API text" }] }, { type: "function_call", name: "list_files", arguments: "{}" }] });
