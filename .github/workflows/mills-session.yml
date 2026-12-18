@@ -9,7 +9,10 @@ on:
     branches: [main]
     paths:
       - "scripts/upgrade-runtime.py"
+      - "scripts/upgrade-runtime-followups.py"
       - "scripts/upgrade-response-adapter.py"
+      - "scripts/browser-smoke.js"
+      - "scripts/shell-smoke.js"
       - "scripts/task-heartbeat.js"
       - ".github/workflows/mills-session.yml"
       - "data/us-roofing-booking-platforms.json"
