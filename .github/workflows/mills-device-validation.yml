@@ -57,9 +57,10 @@ jobs:
           cp -a "$RUNNER_TEMP/mills-patch-assets/scripts/." scripts/
           cp -a "$RUNNER_TEMP/mills-patch-assets/runtime-overrides/." runtime-overrides/
           cp -a "$RUNNER_TEMP/mills-patch-assets/runtime/." runtime/
-          python -m py_compile scripts/upgrade-runtime.py scripts/upgrade-runtime-followups.py scripts/upgrade-runtime-docker.py
+          python -m py_compile scripts/upgrade-runtime.py scripts/upgrade-runtime-followups.py scripts/upgrade-response-adapter.py scripts/upgrade-runtime-docker.py
           python scripts/upgrade-runtime.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-response-adapter.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
           npm ci --prefer-offline --no-audit --no-fund
           cp runtime-overrides/device_tools.js src/device_tools.js
@@ -131,6 +132,7 @@ jobs:
           python -m py_compile scripts/upgrade-runtime.py scripts/upgrade-runtime-followups.py scripts/upgrade-runtime-docker.py
           python scripts/upgrade-runtime.py $env:GITHUB_WORKSPACE
           python scripts/upgrade-runtime-followups.py $env:GITHUB_WORKSPACE
+          python scripts/upgrade-response-adapter.py $env:GITHUB_WORKSPACE
           python scripts/upgrade-runtime-docker.py $env:GITHUB_WORKSPACE
           npm ci --prefer-offline --no-audit --no-fund
           Copy-Item -Path "runtime-overrides/device_tools.js" -Destination "src/device_tools.js" -Force
