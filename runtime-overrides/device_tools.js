@@ -270,6 +270,9 @@ async function android(userId, args = {}) {
               } catch (error) {
                 pageReport = " Page URL/title verified; DOM inspection detail: " + String(error.message || error).slice(0, 160);
               }
+              if (pageReport.includes("Meta app sign-in prompt is still visible") || pageReport.includes("DOM inspection detail:")) {
+                return capture("error: Facebook loaded in Android Chrome, but the optional sign-in interstitial could not be fully cleared or inspected. " + pageReport);
+              }
               return capture("VERIFIED: " + lastPage.url + " is loaded in Android Chrome on " + id + ". Page title: " + String(lastPage.title).slice(0, 180) + ". Verification: Chrome DevTools." + pageReport);
             }
           } catch { /* keep polling while the browser redirects */ }
