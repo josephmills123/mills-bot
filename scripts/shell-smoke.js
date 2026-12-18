@@ -7,7 +7,7 @@ async function run() {
   const windows = process.platform === "win32";
   const command = windows
     ? "Write-Output MILLS_WINDOWS_WORKSPACE_SHELL_OK; (Get-Location).Path"
-    : "printf 'MILLS_LINUX_SANDBOX_OK\\n'; pwd; test -d /work && test ! -e /root && test ! -e /home && curl -fsS --max-time 20 https://example.com/ >/dev/null && echo SANDBOX_NETWORK_OK";
+    : "printf 'MILLS_LINUX_SANDBOX_OK\\n'; pwd; test -d /work && test \\"$HOME\\" = /work && test ! -e /root && test ! -e /home/runner && touch .mills-sandbox-test && test -f .mills-sandbox-test && rm .mills-sandbox-test && node -v >/dev/null && echo NODE_RUNTIME_OK && curl -fsS --max-time 20 https://example.com/ >/dev/null && echo SANDBOX_NETWORK_OK";
   const result = String(await tools.run(user, { name: "run_shell", arguments: { command, timeout: 45000 } }));
   if (/^(?:error:|shell error:)/i.test(result)) throw new Error("workspace shell failed: " + result);
   if (windows) {
