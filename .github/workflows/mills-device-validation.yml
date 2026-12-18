@@ -11,6 +11,8 @@ on:
       - "scripts/network-diagnostics.js"
       - "mills-bot-upgrade.zip"
       - "scripts/upgrade-runtime.py"
+      - "scripts/upgrade-runtime-followups.py"
+      - "scripts/upgrade-runtime-docker.py"
       - "scripts/favour-local-smoke.js"
       - "data/**"
       - ".github/workflows/mills-device-validation.yml"
@@ -45,7 +47,13 @@ jobs:
           PACKAGE_JSON="$(find "$RUNNER_TEMP/mills-package" -path "*/node_modules" -prune -o -name package.json -type f -print -quit)"
           test -n "$PACKAGE_JSON"
           cp -a "$(dirname "$PACKAGE_JSON")/." "$GITHUB_WORKSPACE/"
+          python -m py_compile scripts/upgrade-runtime.py scripts/upgrade-runtime-followups.py scripts/upgrade-runtime-docker.py
+          python scripts/upgrade-runtime.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
+          npm ci --prefer-offline --no-audit --no-fund
           cp runtime-overrides/device_tools.js src/device_tools.js
+          node --check src/tools.js
           node --check src/device_tools.js
       - name: Enable KVM acceleration
         shell: bash
@@ -96,7 +104,13 @@ jobs:
           $package = Get-ChildItem -Path $destination -Filter package.json -Recurse -File | Select-Object -First 1
           if (!$package) { throw "No package.json found in upgrade archive" }
           Copy-Item -Path (Join-Path $package.Directory.FullName "*") -Destination $env:GITHUB_WORKSPACE -Recurse -Force
+          python -m py_compile scripts/upgrade-runtime.py scripts/upgrade-runtime-followups.py scripts/upgrade-runtime-docker.py
+          python scripts/upgrade-runtime.py $env:GITHUB_WORKSPACE
+          python scripts/upgrade-runtime-followups.py $env:GITHUB_WORKSPACE
+          python scripts/upgrade-runtime-docker.py $env:GITHUB_WORKSPACE
+          npm ci --prefer-offline --no-audit --no-fund
           Copy-Item -Path "runtime-overrides/device_tools.js" -Destination "src/device_tools.js" -Force
+          node --check src/tools.js
           node --check src/device_tools.js
       - name: Test Windows apps, installation, launch and screenshot
         shell: pwsh
