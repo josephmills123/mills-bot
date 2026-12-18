@@ -430,7 +430,21 @@ replace_once("src/mcp_queue.js", '''    let task = null;
         if (String(task.task || "").startsWith(devicePrefix)) {
           const payload = JSON.parse(String(task.task).slice(devicePrefix.length));
           if (!payload || !["android", "windows"].includes(payload.target)) throw new Error("invalid deterministic device task");
-          const output = await tools.run(userId, { name: "device", arguments: { ...(payload.args || {}), target: payload.target } });
+          const action = String(payload.args && payload.args.action || "status").toLowerCase();
+          const timeoutMs = action === "install" ? 300000 : action === "screenshot" ? 120000 : 90000;
+          console.log("[mcp] device action started: " + payload.target + "/" + action + " (" + timeoutMs + "ms limit)");
+          let timeoutHandle;
+          let output;
+          try {
+            const actionPromise = tools.run(userId, { name: "device", arguments: { ...(payload.args || {}), target: payload.target } });
+            const timeoutPromise = new Promise((_, reject) => {
+              timeoutHandle = setTimeout(() => reject(new Error("device action " + action + " timed out after " + timeoutMs + "ms")), timeoutMs);
+            });
+            output = await Promise.race([actionPromise, timeoutPromise]);
+          } finally {
+            if (timeoutHandle) clearTimeout(timeoutHandle);
+          }
+          console.log("[mcp] device action completed: " + payload.target + "/" + action);
           result = { text: String(output || "") };
         } else {
           const agentClient = typeof this.client === "function" ? this.client(agentName) : this.client;
