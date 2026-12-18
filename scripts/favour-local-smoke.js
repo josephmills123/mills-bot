@@ -6,7 +6,7 @@ const toolcalls = require("../src/toolcalls");
     method: "POST",
     headers: { "content-type": "application/json", authorization: "Bearer ollama" },
     body: JSON.stringify({
-      model: process.env.FAVOUR_LOCAL_MODEL || "qwen3-vl:4b-instruct",
+      model: process.env.FAVOUR_LOCAL_MODEL || "huihui_ai/qwen3-vl-abliterated:4b-instruct",
       temperature: 0,
       max_tokens: 128,
       messages: [
@@ -27,14 +27,14 @@ const toolcalls = require("../src/toolcalls");
   if (calls.length !== 1 || calls[0].name !== "list_files") {
     throw new Error("Favour local model failed the tool-call format test. Output: " + answer.slice(0, 1000));
   }
-  console.log("FAVOUR LOCAL MODEL READY: qwen3-vl:4b-instruct");
+  console.log("FAVOUR LOCAL MODEL READY: huihui_ai/qwen3-vl-abliterated:4b-instruct");
   console.log("FAVOUR TOOL-CALL FORMAT VERIFIED: list_files");
 
   const imageResponse = await fetch("http://127.0.0.1:11434/api/chat", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      model: process.env.FAVOUR_LOCAL_MODEL || "qwen3-vl:4b-instruct",
+      model: process.env.FAVOUR_LOCAL_MODEL || "huihui_ai/qwen3-vl-abliterated:4b-instruct",
       stream: false,
       think: false,
       options: { temperature: 0, num_predict: 32 },
