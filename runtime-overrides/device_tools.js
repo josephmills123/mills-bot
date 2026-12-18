@@ -45,6 +45,20 @@ function adbDevices(output) {
     .filter((parts) => parts.length >= 2).map((parts) => ({ id: parts[0], state: parts[1] }));
 }
 
+async function captureAndroidScreenshot(userId, id, args = {}) {
+  const { dir } = workspace(userId);
+  const file = path.join(dir, safeName(args.filename, "android-" + Date.now() + ".png"));
+  const adb = process.env.ADB_PATH || "adb";
+  const binary = await new Promise((resolve) => execFile(adb, ["-s", id, "exec-out", "screencap", "-p"], {
+    encoding: "buffer", timeout: TIMEOUT, maxBuffer: 20 * 1024 * 1024,
+  }, (err, stdout, stderr) => resolve(err ? "error: " + String(stderr || err.message || "screenshot failed") : stdout)));
+  if (typeof binary === "string") return binary;
+  if (!binary || !binary.length) return "error: Android returned an empty screenshot";
+  fs.writeFileSync(file, binary);
+  if (args.chat_id) return sendTelegramPhoto(file, { ...args, target: "android" });
+  return "Android screenshot saved: " + path.relative(config.userWorkspace(userId), file);
+}
+
 async function sendTelegramPhoto(file, args = {}) {
   const chatId = String(args.chat_id || "").trim();
   if (!chatId) return "Screenshot saved locally, but no Telegram chat was supplied for delivery.";
@@ -108,39 +122,61 @@ async function android(userId, args = {}) {
     let url;
     try { url = new URL(String(args.url || "")); } catch { return "error: provide a valid website URL"; }
     if (!["http:", "https:"].includes(url.protocol)) return "error: website URL must use HTTP or HTTPS";
+    const capture = async (report) => {
+      const shot = await captureAndroidScreenshot(userId, id, {
+        ...args,
+        filename: args.filename || ("website-" + Date.now() + ".png")
+      });
+      return String(report) + "\n" + String(shot);
+    };
     const opened = await cmd("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", url.href);
-    if (String(opened).startsWith("error:")) return opened;
-    const targetHost = url.hostname.toLowerCase().replace(/^www\\./, "");
-    let lastLabels = "";
-    let lastActivity = "";
+    if (String(opened).startsWith("error:")) return capture("error: Android could not open " + url.href + ": " + opened);
+
+    // Verify the actual Chrome tab through its Android DevTools endpoint. A
+    // successful am start only proves that Chrome launched, not that the site
+    // loaded; the tab URL and title must match before we report VERIFIED.
+    await cmd("forward", "--remove", "tcp:9222").catch(() => {});
+    const forwarded = await cmd("forward", "tcp:9222", "localabstract:chrome_devtools_remote");
+    let lastPage = null;
     let lastConnectivity = "";
+    let debugError = String(forwarded).startsWith("error:") ? String(forwarded) : "";
     for (let attempt = 1; attempt <= 12; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 2500));
-      const [activity, connectivity, dump] = await Promise.all([
-        cmd("shell", "dumpsys", "activity", "activities"),
-        cmd("shell", "dumpsys", "connectivity"),
-        cmd("shell", "uiautomator", "dump", "/sdcard/mills-window.xml")
-      ]);
-      lastActivity = String(activity);
-      lastConnectivity = String(connectivity);
-      const xml = await cmd("shell", "cat", "/sdcard/mills-window.xml");
-      const labels = [...String(xml).matchAll(/(?:text|content-desc)="([^"]*)"/g)]
-        .map(match => match[1].replace(/&amp;/g, "&").trim()).filter(Boolean);
-      lastLabels = labels.join(" | ").slice(0, 1400);
-      const visibleHost = String(xml).toLowerCase().includes(targetHost);
-      const pageText = labels.some(label => label.length > 2 && !label.toLowerCase().includes(targetHost));
-      const offline = /ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|no internet connection|check your connection|you are offline|signing in without data/i.test(lastLabels);
-      if (offline) {
-        return "error: Chrome opened " + url.href + " but the page reports a network/sign-in blocker. Android network validated=" + /\\bVALIDATED\\b/i.test(lastConnectivity) + ". Visible screen text: " + lastLabels;
-      }
-      if (visibleHost && pageText) {
-        const top = lastActivity.match(/mResumedActivity[^\\n]*/)?.[0] || "browser activity active";
-        return "VERIFIED: " + url.href + " is displayed in the Android browser on " + id + ". " + top + ". Visible page text: " + lastLabels;
+      try {
+        const [connectivity, response] = await Promise.all([
+          cmd("shell", "dumpsys", "connectivity"),
+          fetch("http://127.0.0.1:9222/json", { signal: AbortSignal.timeout(4000) })
+        ]);
+        lastConnectivity = String(connectivity);
+        if (!response.ok) throw new Error("Chrome DevTools HTTP " + response.status);
+        const targets = await response.json();
+        const pages = Array.isArray(targets) ? targets.filter(item => item && item.type === "page") : [];
+        lastPage = pages.find(item => {
+          try {
+            const host = new URL(item.url).hostname.toLowerCase();
+            const expected = url.hostname.toLowerCase().replace(/^www\./, "");
+            return host === expected || host.endsWith("." + expected);
+          } catch { return false; }
+        }) || pages[0] || null;
+        if (lastPage) {
+          try {
+            const currentHost = new URL(lastPage.url).hostname.toLowerCase();
+            const expectedHost = url.hostname.toLowerCase().replace(/^www\./, "");
+            const hostMatches = currentHost === expectedHost || currentHost.endsWith("." + expectedHost);
+            if (hostMatches && String(lastPage.title || "").trim()) {
+              return capture("VERIFIED: " + lastPage.url + " is loaded in Android Chrome on " + id + ". Page title: " + String(lastPage.title).slice(0, 180) + ".");
+            }
+          } catch { /* keep polling while the browser redirects */ }
+        }
+      } catch (error) {
+        debugError = String(error.message || error);
       }
     }
-    const validated = /\\bVALIDATED\\b/i.test(lastConnectivity);
-    const top = lastActivity.match(/mResumedActivity[^\\n]*/)?.[0] || "foreground activity unavailable";
-    return "error: Android opened the browser for " + url.href + " but could not verify that the website rendered after 30 seconds. Android network validated=" + validated + ". " + top + ". Visible screen text: " + (lastLabels || "unavailable") + ". Capture a screenshot now to inspect the exact blocker.";
+    const validated = /\bVALIDATED\b/i.test(lastConnectivity);
+    const detail = lastPage
+      ? "Last Chrome tab: " + String(lastPage.url || "unknown") + " · title: " + String(lastPage.title || "not available")
+      : "Chrome DevTools could not expose a page target" + (debugError ? " (" + debugError + ")" : "");
+    return capture("error: Android launched Chrome for " + url.href + " but could not verify the requested website after 30 seconds. Android network validated=" + validated + ". " + detail + ". The screenshot shows the actual device state.");
   }
   if (action === "status") {
     const [model, version, size, foreground] = await Promise.all([
@@ -152,18 +188,7 @@ async function android(userId, args = {}) {
     const top = String(foreground).match(/mResumedActivity[^\n]*/)?.[0] || "foreground app unavailable";
     return `Android device: ${id}\nModel: ${String(model).trim()}\nAndroid: ${String(version).trim()}\nDisplay: ${String(size).trim()}\n${top}`;
   }
-  if (action === "screenshot") {
-    const { dir } = workspace(userId);
-    const file = path.join(dir, safeName(args.filename, `android-${Date.now()}.png`));
-    const binary = await new Promise((resolve) => execFile(adb, ["-s", id, "exec-out", "screencap", "-p"], {
-      encoding: "buffer", timeout: TIMEOUT, maxBuffer: 20 * 1024 * 1024,
-    }, (err, stdout, stderr) => resolve(err ? `error: ${String(stderr || err.message || "screenshot failed")}` : stdout)));
-    if (typeof binary === "string") return binary;
-    if (!binary || !binary.length) return "error: Android returned an empty screenshot";
-    fs.writeFileSync(file, binary);
-    if (args.chat_id) return sendTelegramPhoto(file, args);
-    return `Android screenshot saved: ${path.relative(config.userWorkspace(userId), file)}`;
-  }
+  if (action === "screenshot") return captureAndroidScreenshot(userId, id, args);
   if (action === "install") {
     const apk = localFile(userId, args.file || args.path, ".apk");
     const result = await cmd("install", "-r", apk);
