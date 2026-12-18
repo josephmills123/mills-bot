@@ -1589,7 +1589,9 @@ replace_once("src/tools.js", '''  ms365: ms365Tool,
   team: teamTool,
 };''', "expose team mailbox tool")
 replace_once("src/toolcalls.js", '''  "ms365",
+  "device",
 ];''', '''  "ms365",
+  "device",
   "team",
 ];''', "allow team tool calls")
 
