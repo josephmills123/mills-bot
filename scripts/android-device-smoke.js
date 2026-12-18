@@ -14,7 +14,7 @@ const config = require("../src/config");
   const status = await tools.run(user, { name: "device", arguments: { target: "android", action: "status" } });
   if (status.startsWith("error:") || status.startsWith("No Android device")) throw new Error("Android status failed: " + status);
   console.log("ANDROID STATUS OK\n" + status);
-  const openedPage = await tools.run(user, { name: "device", arguments: { target: "android", action: "open_url", url: "https://www.facebook.com/" } });
+  const openedPage = await tools.run(user, { name: "device", arguments: { target: "android", action: "open_url", url: "https://www.facebook.com/", filename: "facebook-web-smoke.png" } });
   if (openedPage.startsWith("error:") || !openedPage.includes("VERIFIED:") || !openedPage.toLowerCase().includes("facebook.com")) throw new Error("Android website navigation was not verified: " + openedPage);
   if (openedPage.includes("Meta app sign-in prompt is still visible") || openedPage.includes("DOM inspection detail:")) throw new Error("Android browser did not dismiss or inspect the optional Meta sign-in prompt: " + openedPage);
   if (!openedPage.includes("Android screenshot saved:")) throw new Error("Android open_url did not capture its screenshot in the same task: " + openedPage);
