@@ -155,6 +155,7 @@ async function android(userId, args = {}) {
     ];
     // Chrome's first-run account screen consumes the first URL intent. Dismiss
     // only account/sync onboarding choices, never the Add account/sign-in option.
+    await new Promise(resolve => setTimeout(resolve, 1800));
     for (let step = 0; step < 5; step++) {
       const xml = await readUi();
       const nodes = [...xml.matchAll(/<node\b[^>]*>/g)].map(match => match[0]);
@@ -224,7 +225,7 @@ async function android(userId, args = {}) {
       cmd("shell", "cat", "/proc/net/unix"),
       cmd("shell", "pm", "path", "com.android.chrome")
     ]);
-    const xml = lastXml || await readUi();
+    const xml = await readUi();
     const dumpResult = lastDumpResult;
     const nodeTags = [...xml.matchAll(/<node\b[^>]*>/g)].map(match => match[0]);
     const decode = value => String(value || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">");
