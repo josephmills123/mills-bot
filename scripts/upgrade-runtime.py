@@ -2656,7 +2656,7 @@ replace_once("start.js", """      const quickIntent = incoming.length <= 220 && 
 
 # Favour quick-image sessions must upload image references through the same provider
 # that will consume them. Chat-scoped IDs include suffixes after the agent name.
-replace_once("start.js", 'const agentName = /:tg:favour$/.test(userId) ? "favour" : "mills";', 'const agentName = /:tg:favour(?:$|:)/.test(userId) ? "favour" : "mills";', "recognise Favour chat-scoped image sessions")
+# Favour chat-scoped identity is already patched in the Telegram image handler above.
 replace_once("start.js", 'const refs = await vision.uploadForClient(this.getClient(), target);', 'const refs = await vision.uploadForClient(imageClient, target);', "upload Telegram images with the owning agent provider")
 
 replace_once("tests/run.js", """if (!telegramHandler.includes("queued this new request")) throw new Error("heavy Telegram requests must be queued behind active work");""", """if (!telegramHandler.includes("queued this new request")) throw new Error("new Telegram requests must be queued behind active work");
