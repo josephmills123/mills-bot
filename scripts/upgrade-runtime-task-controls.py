@@ -91,7 +91,14 @@ replace_once("src/telegram.js",
 start_source_path = root / "start.js"
 start_source = start_source_path.read_text(encoding="utf-8")
 if "onCallbackUpdate:" not in start_source:
-    callback_pattern = re.compile(r'(?m)^(\s*onControlUpdate:\s*\(update\)\s*=>\s*[^\n]+,?)
+    callback_pattern = re.compile(r'(?m)^(\s*onControlUpdate:\s*\(update\)\s*=>.*?,?)$')
+    callback_match = callback_pattern.search(start_source)
+    if not callback_match:
+        raise SystemExit("Telegram callback wiring: onControlUpdate source anchor not found in start.js")
+    indent = re.match(r"\s*", callback_match.group(1)).group(0)
+    callback_line = indent + 'onCallbackUpdate: (query) => this.incomingTelegramCallback(entry.name, query),'
+    start_source = start_source[:callback_match.end()] + chr(10) + callback_line + start_source[callback_match.end():]
+    start_source_path.write_text(start_source, encoding="utf-8")
 replace_once("start.js",
 '''    this.locks.set(userId, true);
     this.stats.in += 1;''',
