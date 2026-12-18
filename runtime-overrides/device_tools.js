@@ -230,8 +230,11 @@ async function android(userId, args = {}) {
     let lastPage = null;
     let lastConnectivity = "";
     let cdpError = String(forwarded).startsWith("error:") ? String(forwarded) : "";
-    for (let attempt = 1; attempt <= 12; attempt++) {
-      await new Promise(resolve => setTimeout(resolve, 2500));
+    let lastDom = null;
+    let metaPromptDismissed = false;
+    const inspectExpression = "(() => { const bodyText=(document.body&&document.body.innerText||'').trim(); return {url:location.href,title:document.title,readyState:document.readyState,text:bodyText.slice(0,5000),buttons:Array.from(document.querySelectorAll('button,[role=button],input[type=button],input[type=submit]')).map(el=>({text:String(el.innerText||el.value||el.getAttribute('aria-label')||'').trim()}))}; })()";
+    for (let attempt = 1; attempt <= 20; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 3000));
       lastConnectivity = String(await cmd("shell", "dumpsys", "connectivity"));
       try {
         const response = await fetch("http://127.0.0.1:9222/json", { signal: AbortSignal.timeout(3500) });
@@ -243,45 +246,56 @@ async function android(userId, args = {}) {
             const host = new URL(item.url).hostname.toLowerCase();
             return host === expectedHost || host.endsWith("." + expectedHost);
           } catch { return false; }
-        }) || pages[0] || null;
-        if (lastPage) {
-          try {
-            const currentHost = new URL(lastPage.url).hostname.toLowerCase();
-            const hostMatches = currentHost === expectedHost || currentHost.endsWith("." + expectedHost);
-            if (hostMatches && String(lastPage.title || "").trim()) {
-              let pageReport = "";
-              try {
-                const inspect = "() => ({url:location.href,title:document.title,text:(document.body&&document.body.innerText||'').slice(0,5000),buttons:Array.from(document.querySelectorAll('button,[role=button],input[type=button],input[type=submit]')).map(el=>({text:String(el.innerText||el.value||el.getAttribute('aria-label')||'').trim()}))})";
-                let details = await evaluateChromePage(lastPage.webSocketDebuggerUrl.replace(/^ws:\/\/localhost(?=:)/, "ws://127.0.0.1"), "(" + inspect + ")()");
-                if (details && /Already logged in on another Meta app\?/i.test(details.text || "")) {
-                  const hasCancel = Array.isArray(details.buttons) && details.buttons.some(button => /^cancel$/i.test(button.text || ""));
-                  if (hasCancel) {
-                    const clicked = await evaluateChromePage(lastPage.webSocketDebuggerUrl.replace(/^ws:\/\/localhost(?=:)/, "ws://127.0.0.1"), "(() => { const el = Array.from(document.querySelectorAll('button,[role=button],input[type=button],input[type=submit]')).find(node => /^cancel$/i.test(String(node.innerText||node.value||node.getAttribute('aria-label')||'').trim())); if (!el) return false; el.click(); return true; })()");
-                    if (clicked) {
-                      await new Promise(resolve => setTimeout(resolve, 1600));
-                      details = await evaluateChromePage(lastPage.webSocketDebuggerUrl.replace(/^ws:\/\/localhost(?=:)/, "ws://127.0.0.1"), "(" + inspect + ")()");
-                      pageReport = " Dismissed the optional Meta app sign-in prompt using Cancel; no account was signed in.";
-                    }
-                  }
-                }
-                if (details && /Already logged in on another Meta app\?/i.test(details.text || "")) {
-                  pageReport += " Meta app sign-in prompt is still visible.";
-                }
-              } catch (error) {
-                pageReport = " Page URL/title verified; DOM inspection detail: " + String(error.message || error).slice(0, 160);
+        }) || null;
+        if (!lastPage) continue;
+        const currentHost = new URL(lastPage.url).hostname.toLowerCase();
+        const hostMatches = currentHost === expectedHost || currentHost.endsWith("." + expectedHost);
+        if (!hostMatches || !String(lastPage.title || "").trim() || !lastPage.webSocketDebuggerUrl) continue;
+
+        try {
+          let details = await evaluateChromePage(
+            lastPage.webSocketDebuggerUrl.replace(/^ws:\/\/localhost(?=:)/, "ws://127.0.0.1"),
+            inspectExpression
+          );
+          lastDom = details || null;
+          if (details && /Already logged in on another Meta app\?/i.test(details.text || "")) {
+            const hasCancel = Array.isArray(details.buttons) && details.buttons.some(button => /^cancel$/i.test(button.text || ""));
+            if (hasCancel) {
+              const clicked = await evaluateChromePage(
+                lastPage.webSocketDebuggerUrl.replace(/^ws:\/\/localhost(?=:)/, "ws://127.0.0.1"),
+                "(() => { const el = Array.from(document.querySelectorAll('button,[role=button],input[type=button],input[type=submit]')).find(node => /^cancel$/i.test(String(node.innerText||node.value||node.getAttribute('aria-label')||'').trim())); if (!el) return false; el.click(); return true; })()"
+              );
+              if (clicked) {
+                metaPromptDismissed = true;
+                await new Promise(resolve => setTimeout(resolve, 1800));
+                details = await evaluateChromePage(
+                  lastPage.webSocketDebuggerUrl.replace(/^ws:\/\/localhost(?=:)/, "ws://127.0.0.1"),
+                  inspectExpression
+                );
+                lastDom = details || null;
               }
-              if (pageReport.includes("Meta app sign-in prompt is still visible") || pageReport.includes("DOM inspection detail:")) {
-                return capture("error: Facebook loaded in Android Chrome, but the optional sign-in interstitial could not be fully cleared or inspected. " + pageReport);
-              }
-              return capture("VERIFIED: " + lastPage.url + " is loaded in Android Chrome on " + id + ". Page title: " + String(lastPage.title).slice(0, 180) + ". Verification: Chrome DevTools." + pageReport);
             }
-          } catch { /* keep polling while the browser redirects */ }
+          }
+
+          const metaPromptStillVisible = Boolean(details && /Already logged in on another Meta app\?/i.test(details.text || ""));
+          const renderedText = String(details && details.text || "").trim();
+          const pageReady = Boolean(details && details.readyState === "complete" && renderedText.length >= 30);
+          if (pageReady && !metaPromptStillVisible) {
+            const pageReport = (metaPromptDismissed
+              ? " Dismissed the optional Meta app sign-in prompt using Cancel; no account was signed in."
+              : "") + " Rendered page text: " + renderedText.slice(0, 240).replace(/\s+/g, " ");
+            return capture("VERIFIED: " + details.url + " is fully rendered in Android Chrome on " + id + ". Page title: " + String(details.title || lastPage.title).slice(0, 180) + ". Verification: Chrome DevTools DOM and rendered text." + pageReport);
+          }
+          cdpError = metaPromptStillVisible
+            ? "optional Meta sign-in prompt remains visible"
+            : "website is still rendering (readyState=" + String(details && details.readyState) + ", visibleTextLength=" + renderedText.length + ")";
+        } catch (error) {
+          cdpError = "Chrome DOM verification: " + String(error.message || error);
         }
       } catch (error) {
         cdpError = String(error.message || error);
       }
     }
-
     // Some emulator builds do not expose Chrome's DevTools socket. In that
     // case, verify the foreground browser and rendered accessibility tree,
     // not just the Android intent launch or the address bar.
