@@ -59,6 +59,47 @@ async function captureAndroidScreenshot(userId, id, args = {}) {
   return "Android screenshot saved: " + path.relative(config.userWorkspace(userId), file);
 }
 
+async function evaluateChromePage(webSocketUrl, expression) {
+  const WebSocketImpl = globalThis.WebSocket || require("ws");
+  const socket = new WebSocketImpl(webSocketUrl);
+  const add = (name, handler, once = false) => {
+    if (typeof socket.addEventListener === "function") socket.addEventListener(name, handler, once ? { once: true } : undefined);
+    else if (once && typeof socket.once === "function") socket.once(name, handler);
+    else socket.on(name, handler);
+  };
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Chrome DevTools WebSocket open timed out")), 5000);
+    add("open", () => { clearTimeout(timer); resolve(); }, true);
+    add("error", error => { clearTimeout(timer); reject(new Error(error && error.message || "Chrome DevTools WebSocket failed")); }, true);
+  });
+  const response = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      try { socket.close(); } catch {}
+      reject(new Error("Chrome DevTools evaluation timed out"));
+    }, 5000);
+    add("message", event => {
+      const raw = event && typeof event === "object" && "data" in event ? event.data : event;
+      const messageText = Buffer.isBuffer(raw) ? raw.toString("utf8") : String(raw);
+      let message;
+      try { message = JSON.parse(messageText); } catch { return; }
+      if (message.id !== 1) return;
+      clearTimeout(timer);
+      resolve(message);
+    });
+    socket.send(JSON.stringify({
+      id: 1,
+      method: "Runtime.evaluate",
+      params: { expression, returnByValue: true, awaitPromise: true }
+    }));
+  });
+  try { socket.close(); } catch {}
+  if (response.error) throw new Error(response.error.message || "Chrome DevTools evaluation failed");
+  if (response.result && response.result.exceptionDetails) {
+    throw new Error(response.result.exceptionDetails.text || "Chrome page evaluation failed");
+  }
+  return response.result && response.result.result ? response.result.result.value : undefined;
+}
+
 async function sendTelegramPhoto(file, args = {}) {
   const chatId = String(args.chat_id || "").trim();
   if (!chatId) return "Screenshot saved locally, but no Telegram chat was supplied for delivery.";
@@ -208,7 +249,28 @@ async function android(userId, args = {}) {
             const currentHost = new URL(lastPage.url).hostname.toLowerCase();
             const hostMatches = currentHost === expectedHost || currentHost.endsWith("." + expectedHost);
             if (hostMatches && String(lastPage.title || "").trim()) {
-              return capture("VERIFIED: " + lastPage.url + " is loaded in Android Chrome on " + id + ". Page title: " + String(lastPage.title).slice(0, 180) + ". Verification: Chrome DevTools.");
+              let pageReport = "";
+              try {
+                const inspect = "() => ({url:location.href,title:document.title,text:(document.body&&document.body.innerText||'').slice(0,5000),buttons:Array.from(document.querySelectorAll('button,[role=button],input[type=button],input[type=submit]')).map(el=>({text:String(el.innerText||el.value||el.getAttribute('aria-label')||'').trim()}))})";
+                let details = await evaluateChromePage(lastPage.webSocketDebuggerUrl, "(" + inspect + ")()");
+                if (details && /Already logged in on another Meta app\\?/i.test(details.text || "")) {
+                  const hasCancel = Array.isArray(details.buttons) && details.buttons.some(button => /^cancel$/i.test(button.text || ""));
+                  if (hasCancel) {
+                    const clicked = await evaluateChromePage(lastPage.webSocketDebuggerUrl, "(() => { const el = Array.from(document.querySelectorAll('button,[role=button],input[type=button],input[type=submit]')).find(node => /^cancel$/i.test(String(node.innerText||node.value||node.getAttribute('aria-label')||'').trim())); if (!el) return false; el.click(); return true; })()");
+                    if (clicked) {
+                      await new Promise(resolve => setTimeout(resolve, 1600));
+                      details = await evaluateChromePage(lastPage.webSocketDebuggerUrl, "(" + inspect + ")()");
+                      pageReport = " Dismissed the optional Meta app sign-in prompt using Cancel; no account was signed in.";
+                    }
+                  }
+                }
+                if (details && /Already logged in on another Meta app\\?/i.test(details.text || "")) {
+                  pageReport += " Meta app sign-in prompt is still visible.";
+                }
+              } catch (error) {
+                pageReport = " Page URL/title verified; DOM inspection detail: " + String(error.message || error).slice(0, 160);
+              }
+              return capture("VERIFIED: " + lastPage.url + " is loaded in Android Chrome on " + id + ". Page title: " + String(lastPage.title).slice(0, 180) + ". Verification: Chrome DevTools." + pageReport);
             }
           } catch { /* keep polling while the browser redirects */ }
         }
