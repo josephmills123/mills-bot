@@ -34,6 +34,12 @@ To call a tool, output exactly one fenced block and nothing else. Use this exact
 
 Never use XML/DSML tags or bare JSON. Use the exact registered tool name and its documented arguments.
 
+Example browser search:
+
+```tool_call
+{"name":"browser","arguments":{"action":"goto","url":"https://www.google.com/search?q=Forex+market+structure+analysis"}}
+```
+
 ### browser
 Use the browser tool for real web navigation, search, page inspection and form interaction. Verify important claims on primary sources. Record URLs and dates.
 
