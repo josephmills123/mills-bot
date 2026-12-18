@@ -140,6 +140,16 @@ def patch_favour_budget(source):
     return source.replace("client.maxTokens = 400;", "client.maxTokens = 1200;", 1)
 
 
+def patch_windows_browser_session(source):
+    old = 'async function run(userId, command, options) {\\n  markUsed(userId);'
+    new = 'async function run(userId, command, options) {\\n  if (process.platform === "win32") throw Object.assign(new Error("Persistent browser daemon uses Unix sockets; use the one-shot browser runner on Windows."), { code: "ENOTSUP" });\\n  markUsed(userId);'
+    if new in source:
+        return source
+    if old not in source:
+        raise SystemExit("Windows browser daemon guard anchor missing")
+    return source.replace(old, new, 1)
+
+
 def patch_browser_libs(source):
     old = 'const LIBDIR = path.join(ROOT, ".libs", "usr", "lib", "aarch64-linux-gnu");'
     new = 'const LIBDIR = process.env.MILLS_BROWSER_LIBDIR && fs.existsSync(process.env.MILLS_BROWSER_LIBDIR) ? process.env.MILLS_BROWSER_LIBDIR : "";'
@@ -156,6 +166,7 @@ replace_file("src/tools.js", patch_windows_self_guard, "Windows workspace traver
 replace_file("start.js", patch_favour_budget, "Favour local model output budget")
 replace_file("src/browser_tools.js", patch_browser_libs, "browser runtime library path")
 replace_file("src/browser_session.js", patch_browser_libs, "browser daemon runtime library path")
+replace_file("src/browser_session.js", patch_windows_browser_session, "Windows one-shot browser fallback")
 
 # Keep static tests aligned with the expanded local model budget and fast path.
 test_path = root / "tests" / "run.js"
