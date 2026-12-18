@@ -230,6 +230,7 @@ async function android(userId, args = {}) {
     let lastPage = null;
     let lastConnectivity = "";
     let cdpError = String(forwarded).startsWith("error:") ? String(forwarded) : "";
+    let cdpFailures = 0;
     let lastDom = null;
     let metaPromptDismissed = false;
     const inspectExpression = "(() => { const bodyText=(document.body&&document.body.innerText||'').trim(); return {url:location.href,title:document.title,readyState:document.readyState,text:bodyText.slice(0,5000),buttons:Array.from(document.querySelectorAll('button,[role=button],input[type=button],input[type=submit]')).map(el=>({text:String(el.innerText||el.value||el.getAttribute('aria-label')||'').trim()}))}; })()";
@@ -240,6 +241,7 @@ async function android(userId, args = {}) {
         const response = await fetch("http://127.0.0.1:9222/json", { signal: AbortSignal.timeout(3500) });
         if (!response.ok) throw new Error("Chrome DevTools HTTP " + response.status);
         const targets = await response.json();
+        cdpFailures = 0;
         const pages = Array.isArray(targets) ? targets.filter(item => item && item.type === "page") : [];
         lastPage = pages.find(item => {
           try {
@@ -291,9 +293,13 @@ async function android(userId, args = {}) {
             : "website is still rendering (readyState=" + String(details && details.readyState) + ", visibleTextLength=" + renderedText.length + ")";
         } catch (error) {
           cdpError = "Chrome DOM verification: " + String(error.message || error);
+          cdpFailures += 1;
+          if (cdpFailures >= 3) break;
         }
       } catch (error) {
         cdpError = String(error.message || error);
+        cdpFailures += 1;
+        if (cdpFailures >= 3) break;
       }
     }
     // Some emulator builds do not expose Chrome's DevTools socket. In that
