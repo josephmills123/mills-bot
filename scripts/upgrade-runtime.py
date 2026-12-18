@@ -557,6 +557,13 @@ replace_once("src/toolcalls.js", """  "connector",
   "ms365",
 ];""", "Outlook MCP parser registration")
 
+replace_once("src/toolcalls.js", """  "connector",
+  "ms365",
+];""", """  "connector",
+  "ms365",
+  "device",
+];""", "register remote device tool in parser allowlist")
+
 manual_path = root / "prompts/tool_manual.txt"
 manual = manual_path.read_text()
 if "### ms365" not in manual:
