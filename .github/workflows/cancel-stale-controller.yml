@@ -33,9 +33,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          CURRENT_CREATED_AT="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)"
+          export CURRENT_CREATED_AT
           mapfile -t stale_runs < <(
             gh api "repos/$GITHUB_REPOSITORY/actions/workflows/mills-session.yml/runs?per_page=50" \
-              --jq '.workflow_runs[] | select(.head_sha != env.GITHUB_SHA and (.status == "in_progress" or .status == "queued" or .status == "pending" or .status == "waiting" or .status == "requested")) | .id'
+              --jq '.workflow_runs[] | select(.head_sha != env.GITHUB_SHA and .created_at < env.CURRENT_CREATED_AT and (.status == "in_progress" or .status == "queued" or .status == "pending" or .status == "waiting" or .status == "requested")) | .id'
           )
           for run_id in "${stale_runs[@]}"; do
             [[ -z "$run_id" ]] && continue
