@@ -231,9 +231,31 @@ switch ($action) {
   'open_url' {
     $url = [uri]$env:MILLS_DEVICE_URL
     if ($url.Scheme -notin @('http','https')) { throw 'Only HTTP and HTTPS URLs are supported.' }
+    $httpStatus = 0
+    $httpError = ''
+    try {
+      $response = Invoke-WebRequest -Uri $url.AbsoluteUri -UseBasicParsing -MaximumRedirection 8 -TimeoutSec 30
+      $httpStatus = [int]$response.StatusCode
+    } catch {
+      try { $httpStatus = [int]$_.Exception.Response.StatusCode } catch {}
+      $httpError = $_.Exception.Message
+    }
     Start-Process -FilePath $url.AbsoluteUri
-    Start-Sleep -Seconds 5
-    Write-Output ('Opened website ' + $url.AbsoluteUri)
+    Start-Sleep -Seconds 6
+    $browserWindow = Get-Process chrome,msedge,firefox -ErrorAction SilentlyContinue |
+      Where-Object {$_.MainWindowHandle -ne 0} |
+      Select-Object -First 1 ProcessName,MainWindowTitle
+    $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $bmp = New-Object System.Drawing.Bitmap($bounds.Width,$bounds.Height)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.CopyFromScreen($bounds.Location,[System.Drawing.Point]::Empty,$bounds.Size)
+    $bmp.Save($env:MILLS_DEVICE_FILE,[System.Drawing.Imaging.ImageFormat]::Png)
+    $g.Dispose(); $bmp.Dispose()
+    if ($httpStatus -ge 200 -and $httpStatus -lt 500 -and $browserWindow) {
+      Write-Output ('WINDOWS_NAVIGATION_CHECK: HTTP=' + $httpStatus + '; browser=' + $browserWindow.ProcessName + '; title=' + $browserWindow.MainWindowTitle + '; screenshot=' + $env:MILLS_DEVICE_FILE)
+    } else {
+      Write-Output ('WINDOWS_NAVIGATION_NOT_VERIFIED: HTTP=' + $httpStatus + '; browser=' + [string]$browserWindow + '; detail=' + $httpError + '; screenshot=' + $env:MILLS_DEVICE_FILE)
+    }
   }
   'network' {
     $targets = @('https://example.com/','https://www.facebook.com/','https://api.telegram.org/','https://mills-favour-mcp.josephego95.workers.dev/health')
@@ -350,9 +372,12 @@ async function windows(userId, args = {}) {
     if (err) return resolve(`error: ${err.message}${out ? `\n${out}` : ""}`);
     resolve(out || "(command completed with no output)");
   }));
-  if (action === "screenshot" && fs.existsSync(file)) {
-    if (args.chat_id) return sendTelegramPhoto(file, args);
-    return `Windows desktop screenshot saved: ${path.relative(config.userWorkspace(userId), file)}`;
+  if (["screenshot", "open_url"].includes(action) && fs.existsSync(file)) {
+    if (args.chat_id) {
+      const delivery = await sendTelegramPhoto(file, { ...args, target: "windows" });
+      return String(result) + "\n" + delivery;
+    }
+    return String(result) + "\nWindows desktop screenshot saved: " + path.relative(config.userWorkspace(userId), file);
   }
   return result;
 }
