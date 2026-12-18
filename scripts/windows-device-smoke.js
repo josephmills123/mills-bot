@@ -32,4 +32,4 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const image = path.join(config.userWorkspace(user), "device", "windows-smoke.png");
   if (!fs.existsSync(image) || fs.statSync(image).size < 1000) throw new Error("Windows screenshot file missing or empty");
   console.log(screenshot);
-})().catch((error) => { console.error(error); process.exitCode = 1; } });
+})().catch((error) => { console.error(error); process.exitCode = 1; });
