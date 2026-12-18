@@ -12,6 +12,9 @@ on:
       - "patches/**"
       - "scripts/patch-upgrade.js"
       - "scripts/upgrade-runtime.py"
+      - "scripts/upgrade-runtime-followups.py"
+      - "scripts/upgrade-runtime-docker.py"
+      - "runtime/Dockerfile"
       - "scripts/validate-skill-system.py"
       - ".github/workflows/mills-source-inspection.yml"
       - "scripts/upgrade-response-adapter.py"
@@ -99,6 +102,9 @@ jobs:
           cp patches/mills-runtime.patch.gz.b64 "$APP_DIR/patches/mills-runtime.patch.gz.b64"
           cp .github/workflows/mills-session.yml "$APP_DIR/.github/workflows/mills-session.yml"
           cp scripts/upgrade-runtime.py "$APP_DIR/scripts/upgrade-runtime.py"
+          cp scripts/upgrade-runtime-followups.py "$APP_DIR/scripts/upgrade-runtime-followups.py"
+          cp scripts/upgrade-runtime-docker.py "$APP_DIR/scripts/upgrade-runtime-docker.py"
+          cp runtime/Dockerfile "$APP_DIR/runtime/Dockerfile"
           cp scripts/validate-skill-system.py "$APP_DIR/scripts/validate-skill-system.py"
           mkdir -p "$APP_DIR/skills"
           cp -a skills/. "$APP_DIR/skills/"
@@ -106,16 +112,23 @@ jobs:
           cp scripts/task-heartbeat.js "$APP_DIR/scripts/task-heartbeat.js"
           cp runtime-overrides/ms365_mcp.js "$APP_DIR/src/ms365_mcp.js"
           cp runtime-overrides/device_tools.js "$APP_DIR/src/device_tools.js"
+          mkdir -p "$APP_DIR/runtime-overrides"
+          cp runtime-overrides/device_tools.js "$APP_DIR/runtime-overrides/device_tools.js"
           cp runtime-overrides/team.js "$APP_DIR/src/team.js"
           cd "$APP_DIR"
           npm ci
           node --check scripts/patch-upgrade.js
           node scripts/patch-upgrade.js
-          python -m py_compile scripts/upgrade-runtime.py scripts/validate-skill-system.py
+          python -m py_compile scripts/upgrade-runtime.py scripts/upgrade-runtime-followups.py scripts/upgrade-runtime-docker.py scripts/validate-skill-system.py
           python scripts/upgrade-runtime.py .
+          python scripts/upgrade-runtime-followups.py .
+          python scripts/upgrade-runtime-docker.py .
           python scripts/validate-skill-system.py .
           node --check start.js
           node --check src/device_tools.js
+          node --check src/tools.js
+          node --check src/browser_tools.js
+          node --check src/browser_session.js
           node --check src/telegram.js
           npm test
           tar -czf "$RUNNER_TEMP/mills-patched-source.tar.gz" .
