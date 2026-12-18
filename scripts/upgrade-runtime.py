@@ -56,7 +56,7 @@ Use scrape with mode=text or mode=links and the exact page URL.
 Prefer official company pages over directory snippets. Extract service areas, residential roofing coverage, published business phone/address, and exact quote or booking links.
 
 ### http
-Use http with method=GET and url for public pages or APIs. Use POST only when explicitly required and authorized. For the explicitly authorized 26-property roofing task, submit only free roof-inspection requests or the earliest available FREE inspection using the supplied addresses and contact details. Never submit paid services, deposits, contracts, financing, or optional add-ons; leave promotional SMS/marketing consent unchecked. If required consent or a fee is involved, stop that property's submission and report it.
+Use http with method=GET and url for public pages or APIs. Use POST only for read-only retrieval where applicable. Never submit a form, send a lead, request an inspection, book an appointment, or otherwise contact a company/property. This roofing project is research-only unless the operator explicitly approves a specific external action in a later message.
 
 ### wget
 Use wget with url and output path when a public file needs downloading.
@@ -71,11 +71,7 @@ Use run_shell for safe local data processing, JSON validation, deduplication and
 Use memory action=read when prior project context is needed. Use memory action=write only for durable project facts.
 
 ### team
-Both agents share the collaboration mailbox. Use the exact collaboration ID supplied in the task.
-- Read: action=read, collab_id.
-- Send: action=send, collab_id, to, message.
-- Status: action=status, collab_id.
-Recipients can be mills, favour or both. Share a concise plan first, then verified findings every five states. Read the other agent's findings before finalizing.
+Both agents share the collaboration mailbox. Use the team mailbox only when the user explicitly starts a Both task and supplies or receives a collaboration ID. A private message to Mills or Favour is an independent task: do not wait for, delegate to, or require the other agent. For a Both task, share a concise assignment and verified findings every five states, avoid duplicate work, and reconcile evidence before the final report.
 
 ## Research procedure
 1. Start with one browser search tool call. Do not narrate before the first tool call.
@@ -86,12 +82,12 @@ Recipients can be mills, favour or both. Share a concise plan first, then verifi
 6. A directory listing is a lead, not proof. Verify it on the company's own website.
 7. Save progress every five states, share it with the teammate, and continue from the latest saved file.
 8. Return valid JSON with state, company, official_site, quote_url, booking_type, business_phone, business_address, sources and verification_status.
-9. For the explicitly authorized 26-property roofing task, submit a free roof-inspection request or book the earliest available FREE inspection using only the exact supplied address and supplied contact details. Do not use sudo, apt, npm, pip, install packages, or attempt to launch/install Playwright. If the existing browser tool is unavailable, use the existing HTTP/scrape tools and inspect the official form endpoint; if a JavaScript-only calendar cannot be completed with existing tools, mark it as blocked and provide the direct link rather than pretending it was booked. Before retrying any submission, check for a prior confirmation to avoid duplicates. A callback form is only a request submitted, not a confirmed appointment.
+9. This roofing project is research-only. Inspect official pages and forms without submitting anything, triggering callbacks, booking inspections, or sending messages. Record the direct URL, visible required fields, service-area evidence, screenshots where supported, and errors. If a form cannot be inspected without submission, mark it PARTIAL or BLOCKED and explain why. Never invent a property address or infer an unprovided address.
 10. Do not call a quote request a confirmed booking. Be explicit when a state has no verified result.
 """;
 (root / "prompts").mkdir(parents=True, exist_ok=True);
 (root / "prompts" / "tool_manual_research.txt").write_text(research_manual.strip() + "\n", encoding="utf-8");
-if "Do not submit live quote or booking forms" in research_manual or "26-property roofing task" not in research_manual:
+if "Never submit a form" not in research_manual or "research-only" not in research_manual:
     raise SystemExit("Roofing submission authorization manual is missing or contradictory")
 replace_once("src/config.js", '''  const ids = raw.split(/[,\s]+/).filter(Boolean);
   if (ids.includes(String(userId))) return true;
@@ -471,7 +467,7 @@ replace_once("src/mcp_queue.js", '''    let task = null;
             /connection paused before the next step|send continue.*resume from the checkpoint|saved (?:the )?completed work and paused|paused before the next action|send continue and i'll inspect the checkpoint|no unfinished task to resume/i.test(finalText);
           // Never burn eight continuation batches when the provider failed before any tool ran.
           const hasToolExecution = () => (agent.state.history || []).some((entry) => entry && entry.role === "tool");
-          while (isPaused() && continuationCount < 8 && hasToolExecution()) {
+          while (isPaused() && continuationCount < 24 && hasToolExecution()) {
             const activeTask = agent.state && agent.state.active_task;
             if (activeTask) {
               await this.request("/runner/checkpoint", { method: "POST", body: JSON.stringify({ id: task.id, worker, worker_id: workerId, checkpoint: JSON.stringify({ prompt: task.task, status: activeTask.status, updated_at: Date.now(), active_task: activeTask, history_tail: (agent.state.history || []).slice(-4).map((entry) => ({ role: entry.role, content: String(entry.content || "").slice(0, 1200) })) }).slice(0, 30000) }) })
@@ -681,7 +677,7 @@ replace_once("src/agent.js", """        const answer = gaveUp
 
 replace_once("src/agent.js", """    const rounds = config.maxRounds(this.userId);
 """, """    const rounds = config.maxRounds(this.userId);
-    const persona = /:tg:favour$/.test(this.userId) ? "Favour" : "Mills";
+    const persona = /:tg:favour(?:$|:)/i.test(this.userId) ? "Favour" : "Mills";
 """, "agent persona label")
 
 replace_once("src/agent.js", """      if (!calls.length && toolcalls.looksLikeAttempt(reply) && repairs < MAX_REPAIRS) {
@@ -1078,7 +1074,7 @@ replace_once("start.js", """      if (media.kind === "image") {
         message.refFileIds = refs;
       }
 """, """      if (media.kind === "image") {
-        const agentName = /:tg:favour$/.test(userId) ? "favour" : "mills";
+        const agentName = /:tg:favour(?:$|:)/i.test(userId) ? "favour" : "mills";
         const imageClient = this.getAgentClient(agentName);
         if (typeof imageClient.describeImage === "function") {
           const description = await imageClient.describeImage(target, "Describe the user's attached image accurately. Read visible text and identify relevant objects or interface controls.");
@@ -1348,7 +1344,7 @@ replace_once("src/agent.js", '''      pending = prompt.toolResult(results) + ste
 ''', "instruct model to continue after individual tool failures")
 replace_once("src/agent.js", '''    if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }''', '''    // Automatically chain bounded tool-call batches from the durable checkpoint.
     this.autoContinueDepth = Number(this.autoContinueDepth || 0);
-    if (this.autoContinueDepth < 8 && this.state.active_task) {
+    if (this.autoContinueDepth < 24 && this.state.active_task) {
       this.autoContinueDepth += 1;
       this.state.active_task.status = "running";
       this.state.active_task.updated_at = Date.now();
@@ -1375,7 +1371,7 @@ replace_once("tests/run.js", '''if (!patchedAgent.includes("Successfully ") || p
 ''', '''if (!patchedAgent.includes("Successfully ") || patchedAgent.includes("Chat → Planning") || patchedAgent.includes("progressForTool")) throw new Error("meaningful outcome-only progress policy missing");
 if (!patchedAgent.includes("pending_tool") || !patchedAgent.includes("last completed checkpoint") || !patchedAgent.includes("Recovery rule") || !patchedAgent.includes("retryableTools") || !patchedAgent.includes("MAX_REPAIRS = 4")) throw new Error("durable checkpoint and recovery policy missing");
 if (!patchedAgent.includes("autoContinueDepth") || !patchedAgent.includes('this.turn("continue", refFileIds)')) throw new Error("automatic checkpoint continuation missing");
-if (!patchedAgent.includes("this.autoContinueDepth < 8")) throw new Error("long-task continuation budget missing");
+if (!patchedAgent.includes("this.autoContinueDepth < 24")) throw new Error("long-task continuation budget missing");
 if (!fs.readFileSync(path.join(root, "prompts/system_prompt.txt"), "utf8").includes("long-task execution and recovery")) throw new Error("long-task execution policy missing");
 if (!fs.readFileSync(path.join(root, "src/state.js"), "utf8").includes("active_task")) throw new Error("durable active task state missing");
 ''', "assert durable recovery checkpoints")
