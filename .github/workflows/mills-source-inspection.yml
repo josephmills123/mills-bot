@@ -13,6 +13,7 @@ on:
       - "scripts/patch-upgrade.js"
       - "scripts/upgrade-runtime.py"
       - "scripts/validate-skill-system.py"
+      - ".github/workflows/mills-source-inspection.yml"
       - "scripts/upgrade-response-adapter.py"
       - "scripts/task-heartbeat.js"
       - "runtime-overrides/**"
