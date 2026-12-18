@@ -402,7 +402,11 @@ if manual.exists():
     text = read_text_smart(manual)
     marker = "## solving bot challenges"
     if marker in text:
-        text = text[:text.index(marker)] + """## search fallback when a site blocks automation
+        start = text.index(marker)
+        end = text.find("\n## dev tools", start)
+        if end < 0:
+            raise SystemExit("search fallback patch: could not locate the next tool-manual section")
+        replacement = """## search fallback when a site blocks automation
 
 If a search engine shows a CAPTCHA, image grid, or verification wall, do not guess at image cells or keep retrying the blocked page. Report that this route is blocked and switch to another public research route.
 
@@ -413,12 +417,17 @@ Replace YOUR_ENCODED_QUERY with a URL-encoded search phrase. Read the RSS titles
 
 Do not claim a search failed just because one engine is blocked. Try the RSS route and primary sources. If those routes also fail, report the exact access error and the sources you could still verify. Never invent search results or citations.
 """
+        text = text[:start] + replacement + "\n\n" + text[end:]
         manual.write_text(text, encoding="utf-8")
 
 system = root / "prompts/system_prompt.txt"
 if system.exists():
     text = read_text_smart(system)
-    addition = """\n\n## research access fallback\nIf an automated search route presents a CAPTCHA or image-grid challenge, do not guess at the images or repeatedly retry the blocked page. Switch to public RSS feeds, official company/research blogs, release notes, documentation and primary sources. For current news, use Google News RSS through the http tool and verify important claims against primary sources. A CAPTCHA on one search engine is not a reason to abandon the research task. State a real access limitation only after alternate routes have been tried.\n"""
+    addition = """
+
+## research access fallback
+If an automated search route presents a CAPTCHA or image-grid challenge, do not guess at the images or repeatedly retry the blocked page. Switch to public RSS feeds, official company/research blogs, release notes, documentation and primary sources. For current news, use Google News RSS through the http tool and verify important claims against primary sources. A CAPTCHA on one search engine is not a reason to abandon the research task. State a real access limitation only after alternate routes have been tried.
+"""
     if "## research access fallback" not in text:
         system.write_text(text.rstrip() + addition, encoding="utf-8")
 
