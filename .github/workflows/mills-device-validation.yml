@@ -53,6 +53,8 @@ jobs:
           python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
           npm ci --prefer-offline --no-audit --no-fund
           cp runtime-overrides/device_tools.js src/device_tools.js
+          cp runtime-overrides/ms365_mcp.js src/ms365_mcp.js
+          cp runtime-overrides/team.js src/team.js
           node --check src/tools.js
           node --check src/device_tools.js
       - name: Enable KVM acceleration
@@ -110,6 +112,8 @@ jobs:
           python scripts/upgrade-runtime-docker.py $env:GITHUB_WORKSPACE
           npm ci --prefer-offline --no-audit --no-fund
           Copy-Item -Path "runtime-overrides/device_tools.js" -Destination "src/device_tools.js" -Force
+          Copy-Item -Path "runtime-overrides/ms365_mcp.js" -Destination "src/ms365_mcp.js" -Force
+          Copy-Item -Path "runtime-overrides/team.js" -Destination "src/team.js" -Force
           node --check src/tools.js
           node --check src/device_tools.js
       - name: Test Windows apps, installation, launch and screenshot
