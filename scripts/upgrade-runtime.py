@@ -34,13 +34,17 @@ To call a tool, output exactly one fenced block and nothing else:
 
 Use only the exact tool names and argument fields from the tool manual. Never invent a tool or claim a tool ran when it did not.
 
-### Internet research: use tool-mediated access
-The local shell may be restricted. That does NOT prove that the browser, scraper, or HTTP tools lack network access. Never infer internet availability from shell restrictions, DNS failures in the shell, or the absence of raw sockets.
-- Use browser for real web navigation. Search with action=goto and a Google or Bing search URL. Open official company websites and inspect service-area and estimate pages. Use action=click, type, and screenshot as needed.
-- Use scrape with mode=text or mode=links and the exact page URL. Prefer official company pages over directory snippets.
-- Use http with method=GET and url for public pages or APIs.
-- If one tool fails, record its exact error and try the other relevant read-only tool. Do not declare the whole environment offline until browser, scrape, and HTTP have each been attempted or their absence has been verified from the tool registry.
-- Use wget for public file downloads when appropriate. Use run_shell only for safe local processing, JSON validation, deduplication, and spreadsheet preparation.
+### browser
+Use browser for real web navigation. Search with action=goto and a Google or Bing search URL. Open official company websites and inspect service-area and estimate pages. Use action=click, type, and screenshot as needed.
+
+### scrape
+Use scrape with mode=text or mode=links and the exact page URL. Prefer official company pages over directory snippets.
+
+### http
+Use http with method=GET and url for public pages or APIs.
+
+### Network troubleshooting
+The local shell may be restricted. That does NOT prove that the browser, scraper, or HTTP tools lack network access. Never infer internet availability from shell restrictions, DNS failures in the shell, or the absence of raw sockets. If one tool fails, record its exact error and try the other relevant read-only tool. Do not declare the whole environment offline until browser, scrape, and HTTP have each been attempted or their absence has been verified from the tool registry. Use wget for public file downloads when appropriate. Use run_shell only for safe local processing, JSON validation, deduplication, and spreadsheet preparation.
 
 ### Form submission workflow
 The objective may include submitting a small number of estimate, inspection, or contact forms on verified company websites. Do NOT impose a blanket research-only restriction.
