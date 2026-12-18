@@ -6,6 +6,7 @@ on:
       - "patches/**"
       - "scripts/patch-upgrade.js"
       - "scripts/upgrade-runtime.py"
+      - "scripts/validate-skill-system.py"
       - "scripts/task-heartbeat.js"
       - "runtime-overrides/**"
       - ".github/workflows/mills-patch-validation.yml"
@@ -33,6 +34,7 @@ jobs:
           cp runtime-overrides/device_tools.js src/device_tools.js
           cp runtime-overrides/team.js src/team.js
           cp scripts/upgrade-runtime.py upgrade-runtime.py
+          python -m py_compile upgrade-runtime.py scripts/validate-skill-system.py
           python upgrade-runtime.py "$GITHUB_WORKSPACE"
           python scripts/validate-skill-system.py "$GITHUB_WORKSPACE"
       - name: Syntax checks and tests
