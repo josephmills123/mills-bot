@@ -119,8 +119,8 @@ def patch_direct_device_route(source):
         const websiteIntent = /\b(?:open|visit|go to|navigate to|browse to)\b/i.test(messageText);
         if (directScreenshot || (websiteIntent && websiteMatch)) {
           const target = /\b(?:windows|pc|computer|laptop)\b/i.test(messageText) ? "windows" : "android";
-          const url = websiteIntent && websiteMatch
-            ? (/^https?:\/\//i.test(websiteMatch[0]) ? websiteMatch[0] : "https://" + websiteMatch[0])
+          const url = (websiteIntent || (directScreenshot && websiteMatch)) && websiteMatch
+            ? (/^https?:\\/\\//i.test(websiteMatch[0]) ? websiteMatch[0] : "https://" + websiteMatch[0])
             : "";
           await telegram.sendText(chatId, url
             ? (target === "android"
@@ -218,7 +218,7 @@ if test_path.exists():
     if "Complete common device navigation requests deterministically" not in test:
         needle = 'if (!startSource.includes("huihui_ai/qwen3-vl-abliterated:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");'
         if needle in test:
-            test = test.replace(needle, needle + '\nif (!startSource.includes("Complete common device navigation requests deterministically") || !startSource.includes("websiteIntent && websiteMatch")) throw new Error("direct website navigation must not depend on local model tool chaining");', 1)
+            test = test.replace(needle, needle + '\nif (!startSource.includes("Complete common device navigation requests deterministically") || !startSource.includes("websiteIntent && websiteMatch") || !startSource.includes("directScreenshot && websiteMatch")) throw new Error("direct website and screenshot navigation must not depend on local model tool chaining");', 1)
     if 'const shellSource = fs.readFileSync(path.join(root, "src/tools.js")' not in test:
         test += '\nconst shellSource = fs.readFileSync(path.join(root, "src/tools.js"), "utf8");\nif (!shellSource.includes("cross-platform isolated workspace shell") || !shellSource.includes("bubblewrap") || !shellSource.includes("win32")) throw new Error("Linux workspace sandbox and Windows shell execution must both be configured");\n'
     test_path.write_text(test, encoding="utf-8")
