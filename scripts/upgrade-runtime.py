@@ -2446,7 +2446,7 @@ When asked to use a skill, search the index, read its complete SKILL.md and rele
 The skill system is domain-neutral: examples include Forex analysis, market research, coding, software debugging, design, image workflows, marketing, business operations and data analysis. A Forex skill must research multi-timeframe structure, price action, liquidity, momentum, volatility, sessions, macro/news risk, data quality, instrument sizing, setup qualification, entries/invalidation/stops/targets, position sizing, backtesting, out-of-sample validation and journaling. It must identify actual market-data, chart, calendar, calculation, backtesting and storage tools; never fabricate prices, events, candles or test results.
 """;
 if "## dynamic skill creation and use" not in system_prompt:
-    system_prompt_path.write_text(system_prompt.rstrip() + "\\n\\n" + skill_system.strip() + "\\n", encoding="utf-8")
+    system_prompt_path.write_text(system_prompt.rstrip() + "\n\n" + skill_system.strip() + "\n", encoding="utf-8")
 
 # Multi-provider API router: OpenAI-compatible providers share the same Client contract.
 auth_path = root / "src/auth.js"
