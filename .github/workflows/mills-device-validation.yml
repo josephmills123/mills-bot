@@ -43,10 +43,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/mills-package"
+          cp scripts/android-device-smoke.js "$RUNNER_TEMP/android-device-smoke.js"
           unzip -q mills-bot-upgrade.zip -d "$RUNNER_TEMP/mills-package"
           PACKAGE_JSON="$(find "$RUNNER_TEMP/mills-package" -path "*/node_modules" -prune -o -name package.json -type f -print -quit)"
           test -n "$PACKAGE_JSON"
           cp -a "$(dirname "$PACKAGE_JSON")/." "$GITHUB_WORKSPACE/"
+          cp "$RUNNER_TEMP/android-device-smoke.js" scripts/android-device-smoke.js
           python -m py_compile scripts/upgrade-runtime.py scripts/upgrade-runtime-followups.py scripts/upgrade-runtime-docker.py
           python scripts/upgrade-runtime.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
@@ -101,11 +103,13 @@ jobs:
         shell: pwsh
         run: |
           $destination = Join-Path $env:RUNNER_TEMP "mills-package"
+          Copy-Item -Path "scripts/windows-device-smoke.js" -Destination (Join-Path $env:RUNNER_TEMP "windows-device-smoke.js") -Force
           New-Item -ItemType Directory -Force -Path $destination | Out-Null
           Expand-Archive -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "mills-bot-upgrade.zip") -DestinationPath $destination -Force
           $package = Get-ChildItem -Path $destination -Filter package.json -Recurse -File | Select-Object -First 1
           if (!$package) { throw "No package.json found in upgrade archive" }
           Copy-Item -Path (Join-Path $package.Directory.FullName "*") -Destination $env:GITHUB_WORKSPACE -Recurse -Force
+          Copy-Item -Path (Join-Path $env:RUNNER_TEMP "windows-device-smoke.js") -Destination "scripts/windows-device-smoke.js" -Force
           python -m py_compile scripts/upgrade-runtime.py scripts/upgrade-runtime-followups.py scripts/upgrade-runtime-docker.py
           python scripts/upgrade-runtime.py $env:GITHUB_WORKSPACE
           python scripts/upgrade-runtime-followups.py $env:GITHUB_WORKSPACE
