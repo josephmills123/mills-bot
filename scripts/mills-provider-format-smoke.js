@@ -51,7 +51,7 @@ async function main() {
       else failures += 1;
     } catch (error) {
       const message = String(error && error.message || error);
-      const temporarilyUnavailable = /(?:HTTP\\s*)?(?:402|408|410|425|429|5\\d\\d)|payment or quota|deprecated|rate.?limit|quota exhausted/i.test(message);
+      const temporarilyUnavailable = /(?:HTTP\s*)?(?:402|408|410|425|429|5\d\d)|payment or quota|deprecated|rate.?limit|quota exhausted/i.test(message);
       console.log("MILLS_PROVIDER_FORMAT_TEST " + JSON.stringify({
         provider: provider.providerName,
         model: provider.model,
