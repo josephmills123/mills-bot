@@ -141,8 +141,8 @@ def patch_favour_budget(source):
 
 
 def patch_windows_browser_session(source):
-    old = 'async function run(userId, command, options) {\\n  markUsed(userId);'
-    new = 'async function run(userId, command, options) {\\n  if (process.platform === "win32") throw Object.assign(new Error("Persistent browser daemon uses Unix sockets; use the one-shot browser runner on Windows."), { code: "ENOTSUP" });\\n  markUsed(userId);'
+    old = "async function run(userId, command, options) {" + chr(10) + "  markUsed(userId);"
+    new = "async function run(userId, command, options) {" + chr(10) + '  if (process.platform === "win32") throw Object.assign(new Error("Persistent browser daemon uses Unix sockets; use the one-shot browser runner on Windows."), { code: "ENOTSUP" });' + chr(10) + "  markUsed(userId);"
     if new in source:
         return source
     if old not in source:
