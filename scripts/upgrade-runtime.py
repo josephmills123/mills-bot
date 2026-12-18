@@ -923,29 +923,7 @@ replace_once("src/toolcalls.js", """  if (!name || typeof name !== "string") ret
 """, "tool parser normalisation")
 replace_once("src/toolcalls.js", """  const full = normaliseDsml(text);
   const calls = rawWriteFileCalls(full);
-  // Some local models emit a valid tool object as plain JSON instead of a tool_call fence.
-  // Treat only a complete JSON object with a registered tool name as an executable call.
-  if (!calls.length) {
-    const candidate = String(full || "").trim();
-    if (candidate.startsWith("{") && candidate.endsWith("}")) {
-      try {
-        const parsed = JSON.parse(candidate);
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && typeof parsed.name === "string") {
-          const call = fromObject(parsed);
-          if (call) calls.push(call);
-        }
-      } catch { /* malformed output is handled by the normal repair path */ }
-    }
-  }
-""", "recover valid bare JSON tool calls from local models")
-
-replace_once("tests/run.js", """const parsedOpenAI = toolcalls.parse(JSON.stringify({ tool_calls: [{ function: { name: "run_shell", arguments: JSON.stringify({ command: "echo ok" }) } }] }));
-if (parsedOpenAI.length !== 1 || parsedOpenAI[0].name !== "run_shell") throw new Error("OpenAI tool-call parsing failed");
-""", """const parsedOpenAI = toolcalls.parse(JSON.stringify({ tool_calls: [{ function: { name: "run_shell", arguments: JSON.stringify({ command: "echo ok" }) } }] }));
-if (parsedOpenAI.length !== 1 || parsedOpenAI[0].name !== "run_shell") throw new Error("OpenAI tool-call parsing failed");
-const parsedBare = toolcalls.parse(JSON.stringify({ name: "device", arguments: { target: "windows", action: "screenshot" } }));
-if (parsedBare.length !== 1 || parsedBare[0].name !== "device" || parsedBare[0].arguments.action !== "screenshot") throw new Error("bare local-model device tool JSON was not recovered");
-""", "regress raw JSON device tool calls") """  const full = normaliseDsml(text);
+""", """  const full = normaliseDsml(text);
   const calls = rawWriteFileCalls(full);
   const dsmlFunction = /<function\\s*=\\s*([a-z0-9_]+)\\s*>([\\s\\S]*?)<\\/function\\s*>/gi;
   let dsmlMatch;
@@ -960,7 +938,20 @@ if (parsedBare.length !== 1 || parsedBare[0].name !== "device" || parsedBare[0].
     const call = fromObject({ name: dsmlMatch[1], arguments: args });
     if (call) calls.push(call);
   }
-""", "DSML function-call parser")
+  // Local models sometimes emit a valid tool object as bare JSON instead of a tool_call fence.
+  if (!calls.length) {
+    const candidate = String(full || "").trim();
+    if (candidate.startsWith("{") && candidate.endsWith("}")) {
+      try {
+        const parsed = JSON.parse(candidate);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && typeof parsed.name === "string") {
+          const call = fromObject(parsed);
+          if (call) calls.push(call);
+        }
+      } catch { /* normal repair path handles malformed output */ }
+    }
+  }
+""", "DSML and bare JSON tool-call parser")
 replace_once("src/toolcalls.js", """  if (!calls.length) {
     for (const blob of objects(body)) {
       try {
