@@ -337,6 +337,7 @@ async function android(userId, args = {}) {
     const socketLines = String(sockets).split(/\r?\n/).filter(line => /chrome_devtools_remote/i.test(line)).slice(0, 4).join(" | ");
     const detail = [
       "CDP=" + (cdpError || "no matching page target"),
+      "CDP last page state=" + (lastDom ? JSON.stringify({ url: lastDom.url, title: lastDom.title, readyState: lastDom.readyState, visibleTextLength: String(lastDom.text || "").length }) : "unavailable"),
       "ADB forward=" + String(forwarded).slice(0, 160),
       "Chrome package=" + String(packagePath).trim().slice(0, 120),
       "Chrome sockets=" + (socketLines || "not found"),
