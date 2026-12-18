@@ -56,7 +56,8 @@ replacement = r'''function runShell(userId, args) {
     "--volume", ws + ":/work:rw",
     "--workdir", "/work",
     "--env", "HOME=/work",
-    "--env", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    "--env", "PATH=/work/.local/bin:/work/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    "--env", "NPM_CONFIG_PREFIX=/work/.npm-global",
     "--env", "TMPDIR=/tmp",
     image,
     "/bin/bash", "-lc", command
