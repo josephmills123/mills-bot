@@ -62,7 +62,7 @@ jobs:
           profile: pixel_2
           emulator-boot-timeout: 900
           disable-linux-hw-accel: false
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -netdelay none -netspeed full -dns-server 8.8.8.8,1.1.1.1
           disable-animations: true
           script: node scripts/android-device-smoke.js
 
