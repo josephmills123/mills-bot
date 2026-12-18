@@ -9,14 +9,13 @@ def replace_file(path, transform, label):
     target = root / path
     source = target.read_text(encoding="utf-8")
     updated = transform(source)
-    if updated == source:
-        return
-    target.write_text(updated, encoding="utf-8")
+    if updated != source:
+        target.write_text(updated, encoding="utf-8")
 
 
 def patch_shell(source):
     start = source.index("function runShell(userId, args) {")
-    end = source.index("\\nfunction readFile", start)
+    end = source.index("\nfunction readFile", start)
     if "cross-platform isolated workspace shell" in source[start:end]:
         return source
     replacement = r'''function runShell(userId, args) {
@@ -41,8 +40,8 @@ def patch_shell(source):
       cwd: ws, timeout, maxBuffer, encoding: "utf8", windowsHide: true,
       env: { ...process.env, HOME: ws, USERPROFILE: ws, TEMP: path.join(ws, ".tmp"), TMP: path.join(ws, ".tmp") },
     }, (error, stdout, stderr) => {
-      const body = [stdout, stderr].filter(Boolean).join("\\n").trim();
-      if (error) return resolve(`shell error: ${error.message}${body ? "\\n" + body : ""}`);
+      const body = [stdout, stderr].filter(Boolean).join("\n").trim();
+      if (error) return resolve("shell error: " + error.message + (body ? "\n" + body : ""));
       resolve(body || "(no output)");
     }));
   }
@@ -76,8 +75,8 @@ def patch_shell(source):
     cwd: ws, timeout, maxBuffer, encoding: "utf8",
     env: { HOME: "/work", PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin", TMPDIR: "/tmp" },
   }, (error, stdout, stderr) => {
-    const body = [stdout, stderr].filter(Boolean).join("\\n").trim();
-    if (error) return resolve(`shell error: ${error.message}${body ? "\\n" + body : ""}`);
+    const body = [stdout, stderr].filter(Boolean).join("\n").trim();
+    if (error) return resolve("shell error: " + error.message + (body ? "\n" + body : ""));
     resolve(body || "(no output)");
   }));
 }
@@ -100,14 +99,14 @@ def patch_direct_device_route(source):
         // device worker navigates, verifies the destination, captures the screen
         // and delivers the photo in one call. This prevents the local model from
         // stopping between opening Chrome and entering the requested website.
-        const directScreenshot = /\\b(?:screenshot|screen shot|screen capture)\\b/i.test(messageText) &&
-          /\\b(?:send|take|get|show|capture|share)\\b/i.test(messageText);
-        const websiteMatch = messageText.match(/(?:https?:\\/\\/)?(?:www\\.)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9-]+)+(?:\\/[^\\s]*)?/i);
-        const websiteIntent = /\\b(?:open|visit|go to|navigate to|browse to)\\b/i.test(messageText);
+        const directScreenshot = /\b(?:screenshot|screen shot|screen capture)\b/i.test(messageText) &&
+          /\b(?:send|take|get|show|capture|share)\b/i.test(messageText);
+        const websiteMatch = messageText.match(/(?:https?:\/\/)?(?:www\.)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)+(?:\/[^\s]*)?/i);
+        const websiteIntent = /\b(?:open|visit|go to|navigate to|browse to)\b/i.test(messageText);
         if (directScreenshot || (websiteIntent && websiteMatch)) {
-          const target = /\\b(?:windows|pc|computer|laptop)\\b/i.test(messageText) ? "windows" : "android";
+          const target = /\b(?:windows|pc|computer|laptop)\b/i.test(messageText) ? "windows" : "android";
           const url = websiteIntent && websiteMatch
-            ? (/^https?:\\/\\//i.test(websiteMatch[0]) ? websiteMatch[0] : "https://" + websiteMatch[0])
+            ? (/^https?:\/\//i.test(websiteMatch[0]) ? websiteMatch[0] : "https://" + websiteMatch[0])
             : "";
           await telegram.sendText(chatId, url
             ? "Opening the requested website on the " + target + " device, verifying the page and capturing its screen."
@@ -169,9 +168,9 @@ if test_path.exists():
     if "Complete common device navigation requests deterministically" not in test:
         needle = 'if (!startSource.includes("huihui_ai/qwen3-vl-abliterated:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");'
         if needle in test:
-            test = test.replace(needle, needle + '\\nif (!startSource.includes("Complete common device navigation requests deterministically") || !startSource.includes("websiteIntent && websiteMatch")) throw new Error("direct website navigation must not depend on local model tool chaining");', 1)
+            test = test.replace(needle, needle + '\nif (!startSource.includes("Complete common device navigation requests deterministically") || !startSource.includes("websiteIntent && websiteMatch")) throw new Error("direct website navigation must not depend on local model tool chaining");', 1)
     if 'const shellSource = fs.readFileSync(path.join(root, "src/tools.js")' not in test:
-        test += '\\nconst shellSource = fs.readFileSync(path.join(root, "src/tools.js"), "utf8");\\nif (!shellSource.includes("cross-platform isolated workspace shell") || !shellSource.includes("bubblewrap") || !shellSource.includes("win32")) throw new Error("Linux workspace sandbox and Windows shell execution must both be configured");\\n'
+        test += '\nconst shellSource = fs.readFileSync(path.join(root, "src/tools.js"), "utf8");\nif (!shellSource.includes("cross-platform isolated workspace shell") || !shellSource.includes("bubblewrap") || !shellSource.includes("win32")) throw new Error("Linux workspace sandbox and Windows shell execution must both be configured");\n'
     test_path.write_text(test, encoding="utf-8")
 
 print("Applied cross-platform shell, browser runtime and deterministic device-navigation fixes.")
