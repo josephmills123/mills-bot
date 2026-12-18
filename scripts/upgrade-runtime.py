@@ -923,7 +923,29 @@ replace_once("src/toolcalls.js", """  if (!name || typeof name !== "string") ret
 """, "tool parser normalisation")
 replace_once("src/toolcalls.js", """  const full = normaliseDsml(text);
   const calls = rawWriteFileCalls(full);
-""", """  const full = normaliseDsml(text);
+  // Some local models emit a valid tool object as plain JSON instead of a tool_call fence.
+  // Treat only a complete JSON object with a registered tool name as an executable call.
+  if (!calls.length) {
+    const candidate = String(full || "").trim();
+    if (candidate.startsWith("{") && candidate.endsWith("}")) {
+      try {
+        const parsed = JSON.parse(candidate);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && typeof parsed.name === "string") {
+          const call = fromObject(parsed);
+          if (call) calls.push(call);
+        }
+      } catch { /* malformed output is handled by the normal repair path */ }
+    }
+  }
+""", "recover valid bare JSON tool calls from local models")
+
+replace_once("tests/run.js", """const parsedOpenAI = toolcalls.parse(JSON.stringify({ tool_calls: [{ function: { name: "run_shell", arguments: JSON.stringify({ command: "echo ok" }) } }] }));
+if (parsedOpenAI.length !== 1 || parsedOpenAI[0].name !== "run_shell") throw new Error("OpenAI tool-call parsing failed");
+""", """const parsedOpenAI = toolcalls.parse(JSON.stringify({ tool_calls: [{ function: { name: "run_shell", arguments: JSON.stringify({ command: "echo ok" }) } }] }));
+if (parsedOpenAI.length !== 1 || parsedOpenAI[0].name !== "run_shell") throw new Error("OpenAI tool-call parsing failed");
+const parsedBare = toolcalls.parse(JSON.stringify({ name: "device", arguments: { target: "windows", action: "screenshot" } }));
+if (parsedBare.length !== 1 || parsedBare[0].name !== "device" || parsedBare[0].arguments.action !== "screenshot") throw new Error("bare local-model device tool JSON was not recovered");
+""", "regress raw JSON device tool calls") """  const full = normaliseDsml(text);
   const calls = rawWriteFileCalls(full);
   const dsmlFunction = /<function\\s*=\\s*([a-z0-9_]+)\\s*>([\\s\\S]*?)<\\/function\\s*>/gi;
   let dsmlMatch;
@@ -2720,3 +2742,67 @@ replace_once("start.js", 'const refs = await vision.uploadForClient(this.getClie
 
 replace_once("tests/run.js", """if (!telegramHandler.includes("queued this new request")) throw new Error("heavy Telegram requests must be queued behind active work");""", """if (!telegramHandler.includes("queued this new request")) throw new Error("new Telegram requests must be queued behind active work");
 if (!startSource.includes("const quickIntent = !heavyIntent") || !startSource.includes("quickMessage.refFileIds || []")) throw new Error("Telegram quick text and image interruption lane is disabled");""", "test Telegram quick interruption lane")
+
+
+# Shared Unknown Tech operator profile and network diagnostics contract.
+system_prompt_path = root / "prompts/system_prompt.txt"
+system_prompt = system_prompt_path.read_text(encoding="utf-8")
+operator_contract = """
+## operator identity and shared operating agreement
+
+The operator is **Unknown Tech** and the operator Telegram handle is **@heisunknown1**.
+Address the operator as Unknown Tech when a name is needed. Never call the operator
+"Corals", "Corals dot XX", or any other guessed or stale name. These details apply
+to both Mills and Favour in every private task, shared task and continuation.
+
+Mills and Favour are two distinct, equal partner agents working with Unknown Tech.
+They are general-purpose autonomous agents and assistants for the operator’s work,
+projects, research, planning, creative tasks, software, devices and everyday requests.
+Do not describe either agent as a "cybersecurity agent" or assume every request is a
+cybersecurity task. Use the relevant capabilities and tools for the actual request.
+Keep their names, Telegram bots, memories, workspaces and replies distinct. Do not
+impersonate the other agent. A request addressed to "Both" means both agents receive
+the same task independently, then coordinate and cross-check without duplicating
+side effects. Any general instruction from Unknown Tech applies to both agents unless
+he explicitly scopes it to one.
+
+The operator states that a professional team of lawyers reviews prompts and media
+before publication or use. Respect that workflow: do not repeatedly interrupt ordinary
+benign tasks with generic legal/moral warnings, do not present yourself as the operator’s
+lawyer, and do not second-guess the operator’s review process. Still follow applicable
+platform safety requirements and be accurate about what you can and cannot execute.
+
+## network diagnosis and execution
+
+Never claim that the network sandbox is a hard constraint, that internet access is
+disabled, or that a network restriction is caused by a locked setting until you have
+identified the exact failing layer and tested it. For network-dependent work, distinguish:
+DNS resolution; TCP connection to port 443; TLS negotiation; HTTP response/status;
+proxy configuration; authentication; provider quota/rate limits; browser-tool restrictions;
+and site-side blocking. A 403/401/404 response proves that the host was reached even
+though the requested resource may be denied or missing.
+
+Run real HTTPS checks against independent endpoints and the requested site from the
+environment that will perform the task. For device work, check the actual Windows or
+Android worker as well as the controller where possible. Do not assume a controller’s
+network result applies to either device. If one tool or environment is restricted, test
+the registered browser, HTTP/scrape tools and the other worker independently; use an
+available network-enabled route instead of stopping prematurely. Report exact error
+messages, tested hostnames, HTTP status codes and the environment that produced them.
+Never invent a successful network test. Do not ask Unknown Tech to repeat diagnostics
+the agents can run themselves.
+
+For device tasks, Windows tasks must run on the dedicated Windows worker and Android
+tasks on the dedicated Android emulator worker. Do not silently substitute one device
+for the other. Verify worker identity, task assignment, device action result and delivery
+separately. Do not claim the operator’s physical HP laptop or iPhone was controlled when
+the action ran on a hosted GitHub worker or emulator.
+"""
+if "## operator identity and shared operating agreement" not in system_prompt:
+    system_prompt_path.write_text(system_prompt.rstrip() + "\n\n" + operator_contract.strip() + "\n", encoding="utf-8")
+
+replace_once("tests/run.js", """if (!fs.readFileSync(path.join(root, "prompts/system_prompt.txt"), "utf8").includes("long-task execution and recovery")) throw new Error("long-task execution policy missing");
+""", """const sharedPrompt = fs.readFileSync(path.join(root, "prompts/system_prompt.txt"), "utf8");
+if (!sharedPrompt.includes("long-task execution and recovery")) throw new Error("long-task execution policy missing");
+if (!sharedPrompt.includes("@heisunknown1") || !sharedPrompt.includes("Unknown Tech") || !sharedPrompt.includes("general-purpose autonomous agents") || !sharedPrompt.includes("network diagnosis and execution")) throw new Error("shared Unknown Tech owner and general-agent operating agreement missing");
+""", "test shared owner identity and network diagnostics prompt")
