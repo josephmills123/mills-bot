@@ -1,9 +1,22 @@
-name: Retire superseded Mills controller sessions
+name: Supersede stale Mills controller sessions
 
 on:
   push:
     branches: [main]
     paths:
+      - "start.js"
+      - "src/**"
+      - "prompts/**"
+      - "runtime-overrides/**"
+      - "runtime/Dockerfile"
+      - "scripts/upgrade-runtime.py"
+      - "scripts/upgrade-runtime-followups.py"
+      - "scripts/upgrade-runtime-docker.py"
+      - "scripts/upgrade-response-adapter.py"
+      - "scripts/browser-smoke.js"
+      - "scripts/shell-smoke.js"
+      - "scripts/task-heartbeat.js"
+      - ".github/workflows/mills-session.yml"
       - ".github/workflows/cancel-stale-controller.yml"
 
 permissions:
@@ -11,21 +24,22 @@ permissions:
   contents: read
 
 jobs:
-  cancel-stale-controller:
+  supersede-older-sessions:
     runs-on: ubuntu-latest
     steps:
-      - name: Cancel only explicitly superseded controller runs
+      - name: Cancel only older Mills controller runs
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          for run_id in 50298660234 50319045662 50321004860 50321065641; do
-            status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq .status)"
-            if [[ "$status" == "in_progress" || "$status" == "queued" || "$status" == "pending" ]]; then
-              gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/cancel"
-              echo "CANCEL_REQUESTED_FOR_STALE_RUN=$run_id"
-            else
-              echo "STALE_RUN_ALREADY_TERMINAL=$run_id status=$status"
-            fi
+          mapfile -t stale_runs < <(
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/mills-session.yml/runs?per_page=50" \
+              --jq '.workflow_runs[] | select(.head_sha != env.GITHUB_SHA and (.status == "in_progress" or .status == "queued" or .status == "pending" or .status == "waiting" or .status == "requested")) | .id'
+          )
+          for run_id in "${stale_runs[@]}"; do
+            [[ -z "$run_id" ]] && continue
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/cancel"
+            echo "SUPERSEDED_OLDER_CONTROLLER_RUN=$run_id"
           done
+          echo "CURRENT_BUILD_SHA=$GITHUB_SHA"
