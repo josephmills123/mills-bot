@@ -132,6 +132,56 @@ async function android(userId, args = {}) {
     const opened = await cmd("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", url.href);
     if (String(opened).startsWith("error:")) return capture("error: Android could not open " + url.href + ": " + opened);
 
+    let lastXml = "";
+    let lastDumpResult = "";
+    const readUi = async () => {
+      lastDumpResult = String(await cmd("shell", "uiautomator", "dump", "/sdcard/mills-window.xml"));
+      lastXml = String(await cmd("shell", "cat", "/sdcard/mills-window.xml"));
+      if (lastXml && !lastXml.startsWith("error:")) {
+        const { dir } = workspace(userId);
+        fs.writeFileSync(path.join(dir, "android-browser-ui.xml"), lastXml, "utf8");
+      }
+      return lastXml;
+    };
+    const decodeUi = value => String(value || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+    const onboardingActions = [];
+    const onboardingButtons = [
+      /use without an? account/i,
+      /continue without an? account/i,
+      /no thanks/i,
+      /not now/i,
+      /^skip$/i,
+      /accept\s*(?:&|and)\s*continue/i
+    ];
+    // Chrome's first-run account screen consumes the first URL intent. Dismiss
+    // only account/sync onboarding choices, never the Add account/sign-in option.
+    for (let step = 0; step < 5; step++) {
+      const xml = await readUi();
+      const nodes = [...xml.matchAll(/<node\b[^>]*>/g)].map(match => match[0]);
+      let tapped = false;
+      for (const pattern of onboardingButtons) {
+        const node = nodes.find(tag => {
+          const text = decodeUi((tag.match(/\btext="([^"]*)"/) || [])[1] || "");
+          const desc = decodeUi((tag.match(/\bcontent-desc="([^"]*)"/) || [])[1] || "");
+          return pattern.test(text || desc);
+        });
+        if (!node) continue;
+        const label = decodeUi((node.match(/\btext="([^"]*)"/) || [])[1] || (node.match(/\bcontent-desc="([^"]*)"/) || [])[1] || "");
+        const bounds = node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+        if (!bounds) continue;
+        const x = Math.round((Number(bounds[1]) + Number(bounds[3])) / 2);
+        const y = Math.round((Number(bounds[2]) + Number(bounds[4])) / 2);
+        await cmd("shell", "input", "tap", String(x), String(y));
+        onboardingActions.push(label);
+        tapped = true;
+        await new Promise(resolve => setTimeout(resolve, 1400));
+        await cmd("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", url.href);
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        break;
+      }
+      if (!tapped) break;
+    }
+
     const expectedHost = url.hostname.toLowerCase().replace(/^www\./, "");
     await cmd("forward", "--remove", "tcp:9222").catch(() => {});
     const forwarded = await cmd("forward", "tcp:9222", "localabstract:chrome_devtools_remote");
@@ -169,13 +219,13 @@ async function android(userId, args = {}) {
     // Some emulator builds do not expose Chrome's DevTools socket. In that
     // case, verify the foreground browser and rendered accessibility tree,
     // not just the Android intent launch or the address bar.
-    const [activity, sockets, packagePath, dumpResult] = await Promise.all([
+    const [activity, sockets, packagePath] = await Promise.all([
       cmd("shell", "dumpsys", "activity", "activities"),
       cmd("shell", "cat", "/proc/net/unix"),
-      cmd("shell", "pm", "path", "com.android.chrome"),
-      cmd("shell", "uiautomator", "dump", "/sdcard/mills-window.xml")
+      cmd("shell", "pm", "path", "com.android.chrome")
     ]);
-    const xml = String(await cmd("shell", "cat", "/sdcard/mills-window.xml"));
+    const xml = lastXml || await readUi();
+    const dumpResult = lastDumpResult;
     const nodeTags = [...xml.matchAll(/<node\b[^>]*>/g)].map(match => match[0]);
     const decode = value => String(value || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">");
     const attrs = tag => ({
@@ -210,6 +260,7 @@ async function android(userId, args = {}) {
       "ADB forward=" + String(forwarded).slice(0, 160),
       "Chrome package=" + String(packagePath).trim().slice(0, 120),
       "Chrome sockets=" + (socketLines || "not found"),
+      "Chrome onboarding actions=" + (onboardingActions.join(" -> ") || "none"),
       "UI dump=" + String(dumpResult).slice(0, 120),
       "foreground Chrome=" + foregroundChrome,
       "address bar matched=" + visibleHost,
