@@ -15,8 +15,8 @@ def patch_websocket_dependency():
     lock.setdefault("packages", {}).setdefault("", {}).setdefault("dependencies", {})["ws"] = "^8.23.2"
     if "node_modules/ws" not in lock.get("packages", {}):
         raise SystemExit("ws package is missing from package-lock; cannot enable Chrome DevTools WebSocket")
-    package_path.write_text(json.dumps(package, indent=2) + "\\n", encoding="utf-8")
-    lock_path.write_text(json.dumps(lock, indent=2) + "\\n", encoding="utf-8")
+    package_path.write_text(json.dumps(package, indent=2) + "\n", encoding="utf-8")
+    lock_path.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
 
 
 def replace_file(path, transform, label):
