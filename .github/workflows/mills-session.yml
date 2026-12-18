@@ -10,6 +10,8 @@ on:
     paths:
       - "scripts/upgrade-runtime.py"
       - "scripts/upgrade-runtime-followups.py"
+      - "scripts/upgrade-runtime-docker.py"
+      - "runtime/Dockerfile"
       - "scripts/upgrade-response-adapter.py"
       - "scripts/browser-smoke.js"
       - "scripts/shell-smoke.js"
@@ -109,6 +111,7 @@ jobs:
           node --check src/model_switch.js
           node --check src/device_tools.js
           python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
           node --check start.js
           node --check src/tools.js
           node --check src/device_tools.js
@@ -133,10 +136,12 @@ jobs:
       - name: Install system and Node dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg blender imagemagick build-essential python3-venv python3-dev zip unzip bubblewrap xvfb
+          sudo apt-get install -y ffmpeg blender imagemagick build-essential python3-venv python3-dev zip unzip xvfb
           python -m pip install --cache-dir ~/.cache/pip --upgrade yt-dlp
           npm ci --prefer-offline --no-audit --no-fund
           npx playwright install --with-deps chromium
+          docker info
+          docker build --pull=false -t mills-shell-sandbox:latest -f runtime/Dockerfile .
           npm test
           node scripts/shell-smoke.js
           node scripts/browser-smoke.js
@@ -226,6 +231,8 @@ jobs:
           python -m pip install --cache-dir ~/.cache/pip --upgrade yt-dlp
           npm ci --prefer-offline --no-audit --no-fund
           npx playwright install --with-deps chromium
+          docker info
+          docker build --pull=false -t mills-shell-sandbox:latest -f runtime/Dockerfile .
           npm test
           node scripts/shell-smoke.js
           node scripts/browser-smoke.js
@@ -285,6 +292,7 @@ jobs:
           node --check start.js
           node --check src/device_tools.js
           python scripts/upgrade-runtime-followups.py $env:GITHUB_WORKSPACE
+          python scripts/upgrade-runtime-docker.py $env:GITHUB_WORKSPACE
           node --check start.js
           node --check src/tools.js
           node --check src/device_tools.js
