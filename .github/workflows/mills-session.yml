@@ -227,7 +227,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg bubblewrap xvfb
+          sudo apt-get install -y ffmpeg xvfb
           python -m pip install --cache-dir ~/.cache/pip --upgrade yt-dlp
           npm ci --prefer-offline --no-audit --no-fund
           npx playwright install --with-deps chromium
