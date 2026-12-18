@@ -147,7 +147,7 @@ jobs:
       - name: Install system and Node dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg blender imagemagick build-essential python3-venv python3-dev zip unzip xvfb
+          sudo apt-get install -y ffmpeg blender imagemagick build-essential python3-venv python3-dev zip unzip xvfb bubblewrap
           python -m pip install --break-system-packages --cache-dir ~/.cache/pip --upgrade yt-dlp
           npm ci --prefer-offline --no-audit --no-fund
           npx playwright install --with-deps chromium
@@ -238,7 +238,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg xvfb
+          sudo apt-get install -y ffmpeg xvfb bubblewrap
           python -m pip install --cache-dir ~/.cache/pip --upgrade yt-dlp
           npm ci --prefer-offline --no-audit --no-fund
           npx playwright install --with-deps chromium
