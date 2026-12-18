@@ -1,4 +1,4 @@
-name: Retire the superseded Mills controller session
+name: Retire superseded Mills controller sessions
 
 on:
   push:
@@ -14,17 +14,18 @@ jobs:
   cancel-stale-controller:
     runs-on: ubuntu-latest
     steps:
-      - name: Cancel only the superseded controller run
+      - name: Cancel only explicitly superseded controller runs
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          run_id=50298660234
-          status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq .status)"
-          if [[ "$status" == "in_progress" || "$status" == "queued" || "$status" == "pending" ]]; then
-            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/cancel"
-            echo "CANCEL_REQUESTED_FOR_STALE_RUN=$run_id"
-          else
-            echo "STALE_RUN_ALREADY_TERMINAL=$run_id status=$status"
-          fi
+          for run_id in 50298660234 50319045662; do
+            status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq .status)"
+            if [[ "$status" == "in_progress" || "$status" == "queued" || "$status" == "pending" ]]; then
+              gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/cancel"
+              echo "CANCEL_REQUESTED_FOR_STALE_RUN=$run_id"
+            else
+              echo "STALE_RUN_ALREADY_TERMINAL=$run_id status=$status"
+            fi
+          done
