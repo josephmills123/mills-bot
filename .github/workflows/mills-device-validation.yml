@@ -16,6 +16,7 @@ on:
       - "scripts/favour-local-smoke.js"
       - "data/**"
       - ".github/workflows/mills-device-validation.yml"
+      - ".github/workflows/cancel-stale-controller.yml"
       - ".github/workflows/mills-session.yml"
   workflow_dispatch:
 
