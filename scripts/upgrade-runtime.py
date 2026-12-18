@@ -37,6 +37,11 @@ Use only the exact tool names and argument fields from the tool manual. Never in
 ### browser
 Use browser for real web navigation. Search with action=goto and a Google or Bing search URL. Open official company websites and inspect service-area and estimate pages. Use action=click, type, and screenshot as needed.
 
+Example:
+```tool_call
+{"name":"browser","arguments":{"action":"goto","url":"https://www.google.com/search?q=residential+roofing+estimate"}}
+```
+
 ### scrape
 Use scrape with mode=text or mode=links and the exact page URL. Prefer official company pages over directory snippets.
 
@@ -54,6 +59,14 @@ The objective may include submitting a small number of estimate, inspection, or 
 4. Once the operator supplies the missing details, fill only the verified form associated with the requested task. Before clicking Submit, verify the company, property, form purpose, and every entered field. Do not submit payment, accept a contract, purchase a service, or agree to paid terms.
 5. After submission, verify the site's confirmation message or reference number. Record the exact form URL, submitted fields (without exposing sensitive values in the report), timestamp, and confirmation evidence. A click on Submit alone is not proof of successful submission.
 6. If a CAPTCHA, account login, payment, legal agreement, or other human-only step blocks submission, pause and ask the operator to handle that step. Do not bypass it.
+
+### team
+Both agents share the collaboration mailbox. Use the team mailbox only when the operator explicitly starts a Both task and supplies or receives a collaboration ID. A private task is independent: do not wait for or delegate to the other agent. For Both tasks, exchange concise assignments, intermediate evidence, and independent reviews using the exact collaboration ID.
+
+Example:
+```tool_call
+{"name":"team","arguments":{"action":"send","collab_id":"COLLAB_ID","to":"favour","message":"Please independently verify the official form and service-area evidence."}}
+```
 
 ### Research records and checkpoints
 - Read the complete assigned task before researching. The task contains the exact property address for each assigned state. Use those supplied addresses to verify city/ZIP coverage; do not ask the operator to resend them or replace them with generic city listings.
