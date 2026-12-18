@@ -613,11 +613,11 @@ When the operator later asks to book or schedule a tasting/appointment, check th
 
 manual = manual.replace(
     "Android actions: `status`, `screenshot`, `tap`, `swipe`, `type`, `key`, `launch`, `apps`, `back`, `home`, `notifications`.",
-    "Android actions: `status`, `screenshot`, `install`, `tap`, `swipe`, `type`, `key`, `launch`, `apps`, `back`, `home`, `notifications`. For `install`, provide `file` with an APK already downloaded inside the Mills workspace. The worker verifies the ADB install result before reporting success."
+    "Android actions: `status`, `network`, `open_url`, `screenshot`, `install`, `tap`, `swipe`, `type`, `key`, `launch`, `apps`, `back`, `home`, `notifications`. For website screenshots, first call `device` with `target=android`, `action=open_url`, and the complete `url`; wait for the page to load, then call `screenshot`. For `install`, provide `file` with an APK already downloaded inside the Mills workspace. The worker verifies the ADB install result before reporting success."
 )
 manual = manual.replace(
     "Windows actions: `status`, `screenshot`, `click`, `type`, `key`, `launch`, `processes`.",
-    "Windows actions: `status`, `screenshot`, `click`, `type`, `key`, `launch`, `install`, `apps`, `processes`. For `launch`, provide the executable or app name in `app` (for example `notepad.exe`); `target` is reserved for the device type (`windows` or `android`). For `install`, provide the exact Winget package ID in `package`; Mills verifies the install result. `apps` lists installed applications."
+    "Windows actions: `status`, `network`, `open_url`, `screenshot`, `click`, `type`, `key`, `launch`, `install`, `apps`, `processes`. For website screenshots, first call `device` with `target=windows`, `action=open_url`, and the complete `url`; wait for the page to load, then call `screenshot`. For `launch`, provide the executable or app name in `app` (for example `notepad.exe`); `target` is reserved for the device type (`windows` or `android`). For `install`, provide the exact Winget package ID in `package`; Mills verifies the install result. `apps` lists installed applications."
 )
 manual_path.write_text(manual)
 
@@ -631,6 +631,7 @@ if (queueSource.includes("this.timer.unref")) throw new Error("MCP worker queue 
 if (!queueSource.includes("DEVICE_TASK_JSON:") || !queueSource.includes("MILLS_WORKER_TYPE") || !queueSource.includes("/runner/next?worker=") || !queueSource.includes("worker_id") || !queueSource.includes("workerId") || !queueSource.includes("process.pid") || !queueSource.includes("prompt.setActiveAgent(userId, agentName)") || !queueSource.includes('require("./prompt")')) throw new Error("device jobs must be assigned to a unique runner instance");
 const deviceSource = fs.readFileSync(path.join(root, "src/device_tools.js"), "utf8");
 if (!deviceSource.includes("sendPhoto") || !deviceSource.includes("assigned_worker")) throw new Error("device screenshot delivery or worker routing is missing");
+if (!deviceSource.includes('action === "open_url"') || !deviceSource.includes("MILLS_DEVICE_URL")) throw new Error("device workers must support opening URLs before screenshot capture");
 if (!queueSource.includes("mcp-${operator}") || queueSource.includes("mcp:${operator}")) throw new Error("MCP worker identity must be safe for Windows paths");
 const configSource = fs.readFileSync(path.join(root, "src/config.js"), "utf8");
 if (!configSource.includes("mcp[:-]")) throw new Error("MCP worker admin scope must support Windows-safe IDs");
