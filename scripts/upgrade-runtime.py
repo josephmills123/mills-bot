@@ -1342,7 +1342,9 @@ replace_once("src/agent.js", '''      pending = prompt.toolResult(results) + ste
       pending = prompt.toolResult(results) + (hadToolFailure ? "\n\n[Recovery rule: a tool step failed. Preserve all successful work. Diagnose the failed step, choose a corrected or alternate method, and continue from the last completed checkpoint. Do not restart the task or repeat successful side effects. If a step may have completed before interruption, inspect its output before retrying.]" : "") + steer;
       this.save();
 ''', "instruct model to continue after individual tool failures")
-replace_once("src/agent.js", '''    if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }''', '''    // Automatically chain bounded tool-call batches from the durable checkpoint.
+const agentSourceForContinuation = (root / "src/agent.js").read_text();
+if (!agentSourceForContinuation.includes("this.autoContinueDepth < 24")) {
+  replace_once("src/agent.js", '''    if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }''', '''    // Automatically chain bounded tool-call batches from the durable checkpoint.
     this.autoContinueDepth = Number(this.autoContinueDepth || 0);
     if (this.autoContinueDepth < 24 && this.state.active_task) {
       this.autoContinueDepth += 1;
@@ -1358,6 +1360,7 @@ replace_once("src/agent.js", '''    if (this.state.active_task) { this.state.act
     }
     this.autoContinueDepth = 0;
     if (this.state.active_task) { this.state.active_task.status = "paused"; this.state.active_task.updated_at = Date.now(); }''', "automatically continue long tasks from durable checkpoints")
+}
 
 replace_once("tests/run.js", '''if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient")) throw new Error("Favour local brain or remote fallback missing");
 ''', '''if (!startSource.includes("qwen3-vl:4b-instruct") || !startSource.includes("fallbackClient") || !startSource.includes("remoteFallback") || !startSource.includes("maxAskRetries = 1")) throw new Error("Favour needs its local brain plus bounded backup recovery");
