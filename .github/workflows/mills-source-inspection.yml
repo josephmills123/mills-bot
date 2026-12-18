@@ -104,6 +104,7 @@ jobs:
           cp scripts/upgrade-runtime.py "$APP_DIR/scripts/upgrade-runtime.py"
           cp scripts/upgrade-runtime-followups.py "$APP_DIR/scripts/upgrade-runtime-followups.py"
           cp scripts/upgrade-runtime-docker.py "$APP_DIR/scripts/upgrade-runtime-docker.py"
+          mkdir -p "$APP_DIR/runtime"
           cp runtime/Dockerfile "$APP_DIR/runtime/Dockerfile"
           cp scripts/validate-skill-system.py "$APP_DIR/scripts/validate-skill-system.py"
           mkdir -p "$APP_DIR/skills"
