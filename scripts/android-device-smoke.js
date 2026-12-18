@@ -9,7 +9,7 @@ const tools = require("../src/tools");
 (async () => {
   const user = "android-device-smoke";
   const network = await tools.run(user, { name: "device", arguments: { target: "android", action: "network" } });
-  if (network.startsWith("error:")) throw new Error("Android device network diagnostics failed: " + network);
+  if (network.startsWith("error:") || !network.includes("ANDROID_HTTPS_PASS=true")) throw new Error("Android emulator has no verified HTTPS access: " + network);
   console.log("ANDROID DEVICE NETWORK DIAGNOSTICS\n" + network);
   const status = await tools.run(user, { name: "device", arguments: { target: "android", action: "status" } });
   if (status.startsWith("error:") || status.startsWith("No Android device")) throw new Error("Android status failed: " + status);
