@@ -76,6 +76,18 @@ async function android(userId, args = {}) {
   const id = selected.id;
   const cmd = async (...argv) => call("-s", id, ...argv);
 
+  if (action === "network") {
+    const [dns, ip, dnsServer, connectivity] = await Promise.all([
+      cmd("shell", "ping", "-c", "1", "-W", "5", "facebook.com"),
+      cmd("shell", "ping", "-c", "1", "-W", "5", "1.1.1.1"),
+      cmd("shell", "getprop", "net.dns1"),
+      cmd("shell", "dumpsys", "connectivity")
+    ]);
+    const active = /CONNECTED|VALIDATED/i.test(String(connectivity));
+    const dnsOk = !String(dns).startsWith("error:") && /1 received|bytes from/i.test(String(dns));
+    const ipOk = !String(ip).startsWith("error:") && /1 received|bytes from/i.test(String(ip));
+    return "Android network check · " + id + "\nDNS server: " + (String(dnsServer).trim() || "not reported") + "\nConnectivity validated: " + active + "\nDNS/hostname ping: " + (dnsOk ? "PASS" : "NO REPLY") + "\nPublic IP ping: " + (ipOk ? "PASS" : "NO REPLY") + "\nNote: ICMP may be filtered; use the runner HTTPS test to confirm web access.";
+  }
   if (action === "status") {
     const [model, version, size, foreground] = await Promise.all([
       cmd("shell", "getprop", "ro.product.model"), cmd("shell", "getprop", "ro.build.version.release"),
@@ -137,6 +149,28 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $action = $env:MILLS_DEVICE_ACTION
 switch ($action) {
+  'network' {
+    $targets = @('https://example.com/','https://www.facebook.com/','https://api.telegram.org/','https://mills-favour-mcp.josephego95.workers.dev/health')
+    $reachable = 0
+    foreach ($url in $targets) {
+      try {
+        $response = Invoke-WebRequest -Uri $url -Method Get -UseBasicParsing -MaximumRedirection 5 -TimeoutSec 12
+        $reachable++
+        Write-Output ('HTTPS PASS {0} status={1}' -f ([uri]$url).Host,[int]$response.StatusCode)
+      } catch {
+        $status = $null
+        try { $status = [int]$_.Exception.Response.StatusCode } catch {}
+        if ($status) {
+          $reachable++
+          Write-Output ('HTTPS REACHED {0} status={1}' -f ([uri]$url).Host,$status)
+        } else {
+          Write-Output ('HTTPS FAIL {0}: {1}' -f ([uri]$url).Host,$_.Exception.Message)
+        }
+      }
+    }
+    if ($reachable -eq 0) { throw 'No HTTPS endpoint was reachable from the Windows worker. Check DNS, outbound TCP/443, proxy and firewall policy.' }
+    Write-Output ('WINDOWS_HTTPS_REACHABLE={0}/{1}' -f $reachable,$targets.Count)
+  }
   'status' {
     $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $active = (Get-Process | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 15 ProcessName,Id,MainWindowTitle | ConvertTo-Json -Compress)
@@ -207,7 +241,7 @@ public class Mouse { [DllImport("user32.dll")] public static extern void SetCurs
 
 async function windows(userId, args = {}) {
   const action = String(args.action || "status").toLowerCase();
-  const allowed = ["status", "screenshot", "click", "type", "key", "launch", "install", "apps", "processes"];
+  const allowed = ["status", "network", "screenshot", "click", "type", "key", "launch", "install", "apps", "processes"];
   if (!allowed.includes(action)) return `unknown Windows action. use ${allowed.join(", ")}`;
   const { dir } = workspace(userId);
   const file = path.join(dir, safeName(args.filename, `windows-${Date.now()}.png`));
