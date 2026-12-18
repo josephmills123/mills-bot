@@ -108,10 +108,39 @@ async function android(userId, args = {}) {
     let url;
     try { url = new URL(String(args.url || "")); } catch { return "error: provide a valid website URL"; }
     if (!["http:", "https:"].includes(url.protocol)) return "error: website URL must use HTTP or HTTPS";
-    const opened = await cmd("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", url.toString());
+    const opened = await cmd("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", url.href);
     if (String(opened).startsWith("error:")) return opened;
-    await new Promise(resolve => setTimeout(resolve, 5000));
-    return "Opened " + url.href + " on Android " + id + ". Take a screenshot now to capture the loaded page.";
+    const targetHost = url.hostname.toLowerCase().replace(/^www\\./, "");
+    let lastLabels = "";
+    let lastActivity = "";
+    let lastConnectivity = "";
+    for (let attempt = 1; attempt <= 12; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 2500));
+      const [activity, connectivity, dump] = await Promise.all([
+        cmd("shell", "dumpsys", "activity", "activities"),
+        cmd("shell", "dumpsys", "connectivity"),
+        cmd("shell", "uiautomator", "dump", "/sdcard/mills-window.xml")
+      ]);
+      lastActivity = String(activity);
+      lastConnectivity = String(connectivity);
+      const xml = await cmd("shell", "cat", "/sdcard/mills-window.xml");
+      const labels = [...String(xml).matchAll(/(?:text|content-desc)="([^"]*)"/g)]
+        .map(match => match[1].replace(/&amp;/g, "&").trim()).filter(Boolean);
+      lastLabels = labels.join(" | ").slice(0, 1400);
+      const visibleHost = String(xml).toLowerCase().includes(targetHost);
+      const pageText = labels.some(label => label.length > 2 && !label.toLowerCase().includes(targetHost));
+      const offline = /ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|no internet connection|check your connection|you are offline|signing in without data/i.test(lastLabels);
+      if (offline) {
+        return "error: Chrome opened " + url.href + " but the page reports a network/sign-in blocker. Android network validated=" + /\\bVALIDATED\\b/i.test(lastConnectivity) + ". Visible screen text: " + lastLabels;
+      }
+      if (visibleHost && pageText) {
+        const top = lastActivity.match(/mResumedActivity[^\\n]*/)?.[0] || "browser activity active";
+        return "VERIFIED: " + url.href + " is displayed in the Android browser on " + id + ". " + top + ". Visible page text: " + lastLabels;
+      }
+    }
+    const validated = /\\bVALIDATED\\b/i.test(lastConnectivity);
+    const top = lastActivity.match(/mResumedActivity[^\\n]*/)?.[0] || "foreground activity unavailable";
+    return "error: Android opened the browser for " + url.href + " but could not verify that the website rendered after 30 seconds. Android network validated=" + validated + ". " + top + ". Visible screen text: " + (lastLabels || "unavailable") + ". Capture a screenshot now to inspect the exact blocker.";
   }
   if (action === "status") {
     const [model, version, size, foreground] = await Promise.all([
