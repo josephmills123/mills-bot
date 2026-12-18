@@ -6,6 +6,7 @@ on:
       - "patches/**"
       - "scripts/patch-upgrade.js"
       - "scripts/upgrade-runtime.py"
+      - "scripts/upgrade-response-adapter.py"
       - "scripts/validate-skill-system.py"
       - "scripts/task-heartbeat.js"
       - "runtime-overrides/**"
