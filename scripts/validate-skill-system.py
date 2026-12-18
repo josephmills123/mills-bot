@@ -27,4 +27,7 @@ if missing:
     raise SystemExit("FAIL: skill system manual missing required sections: " + ", ".join(missing))
 if "Never submit a form" in text or "research-only" in text:
     raise SystemExit("FAIL: obsolete research-only prohibition still present")
-print("PASS: dynamic skill builder, tool discovery, versioning, validation and authorized form workflow are present.")
+system_prompt = root / "prompts" / "system_prompt.txt"
+if not system_prompt.is_file() or "## dynamic skill creation and use" not in system_prompt.read_text(encoding="utf-8"):
+    raise SystemExit("FAIL: the primary Mills/Favour system prompt does not enable skill creation and use")
+print("PASS: both agents receive dynamic skill creation, tool discovery, versioning, validation and authorized form workflow instructions.")
