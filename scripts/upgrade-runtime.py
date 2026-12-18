@@ -26,68 +26,45 @@ def replace_once(path, old, new, label):
 research_manual = """## Research worker tools
 
 ## Calling tools
-To call a tool, output exactly one fenced block and nothing else. Use this exact syntax:
+To call a tool, output exactly one fenced block and nothing else:
 
 ```tool_call
 {"name":"TOOL_NAME","arguments":{...}}
 ```
 
-Never use XML/DSML tags or bare JSON. Example browser search:
+Use only the exact tool names and argument fields from the tool manual. Never invent a tool or claim a tool ran when it did not.
 
-```tool_call
-{"name":"browser","arguments":{"action":"goto","url":"https://www.google.com/search?q=residential+roofing+online+estimate+Connecticut"}}
-```
+### Internet research: use tool-mediated access
+The local shell may be restricted. That does NOT prove that the browser, scraper, or HTTP tools lack network access. Never infer internet availability from shell restrictions, DNS failures in the shell, or the absence of raw sockets.
+- Use browser for real web navigation. Search with action=goto and a Google or Bing search URL. Open official company websites and inspect service-area and estimate pages. Use action=click, type, and screenshot as needed.
+- Use scrape with mode=text or mode=links and the exact page URL. Prefer official company pages over directory snippets.
+- Use http with method=GET and url for public pages or APIs.
+- If one tool fails, record its exact error and try the other relevant read-only tool. Do not declare the whole environment offline until browser, scrape, and HTTP have each been attempted or their absence has been verified from the tool registry.
+- Use wget for public file downloads when appropriate. Use run_shell only for safe local processing, JSON validation, deduplication, and spreadsheet preparation.
 
-Example team message:
+### Form submission workflow
+The objective may include submitting a small number of estimate, inspection, or contact forms on verified company websites. Do NOT impose a blanket research-only restriction.
+1. Verify the company's official domain and confirm that its published service area covers the supplied property city/ZIP.
+2. Locate the official estimate/inspection/contact form. Inspect the form and record its exact URL, required fields, optional fields, and any visible terms or notices.
+3. Do not ask the operator for personal details until a real, relevant form has been found and its required fields are known. Then ask only for missing required details, in one concise message. Reuse details the operator has already supplied for this task; never invent names, emails, phone numbers, property details, or consent.
+4. Once the operator supplies the missing details, fill only the verified form associated with the requested task. Before clicking Submit, verify the company, property, form purpose, and every entered field. Do not submit payment, accept a contract, purchase a service, or agree to paid terms.
+5. After submission, verify the site's confirmation message or reference number. Record the exact form URL, submitted fields (without exposing sensitive values in the report), timestamp, and confirmation evidence. A click on Submit alone is not proof of successful submission.
+6. If a CAPTCHA, account login, payment, legal agreement, or other human-only step blocks submission, pause and ask the operator to handle that step. Do not bypass it.
 
-```tool_call
-{"name":"team","arguments":{"action":"send","collab_id":"COLLAB_ID","to":"mills","message":"I am researching my assigned states and will share verified results shortly."}}
-```
-
-### browser
-Use the browser tool for real web navigation.
-- Search with action=goto and a Google or Bing search URL.
-- Open official company websites and inspect their service-area and estimate pages.
-- Use action=click for links, action=type for form fields, and action=screenshot for visual checks.
-- Do not claim a booking is confirmed unless the site displays a confirmed appointment.
-
-### scrape
-Use scrape with mode=text or mode=links and the exact page URL.
-Prefer official company pages over directory snippets. Extract service areas, residential roofing coverage, published business phone/address, and exact quote or booking links.
-
-### http
-Use http with method=GET and url for public pages or APIs. Use POST only for read-only retrieval where applicable. Never submit a form, send a lead, request an inspection, book an appointment, or otherwise contact a company/property. This roofing project is research-only unless the operator explicitly approves a specific external action in a later message.
-
-### wget
-Use wget with url and output path when a public file needs downloading.
-
-### list_files, read_file, write_file
-Use list_files to inspect the starter directory. Use read_file and write_file for research files. Save partial verified results in the research folder as JSON.
-
-### run_shell
-Use run_shell for safe local data processing, JSON validation, deduplication and spreadsheet preparation. Never run destructive commands.
-
-### memory
-Use memory action=read when prior project context is needed. Use memory action=write only for durable project facts.
-
-### team
-Both agents share the collaboration mailbox. Use the team mailbox only when the user explicitly starts a Both task and supplies or receives a collaboration ID. A private message to Mills or Favour is an independent task: do not wait for, delegate to, or require the other agent. For a Both task, share a concise assignment and verified findings every five states, avoid duplicate work, and reconcile evidence before the final report.
-
-## Research procedure — mandatory completion contract
-1. Read the complete assigned task before researching. The task contains the exact property address for each assigned state. Use those supplied addresses to verify city/ZIP service coverage; do not ask the operator to resend them and do not replace them with generic city listings.
-2. Work independently in this agent's private task. Do not wait for, delegate to, or message the other agent unless the operator explicitly starts a Both task.
-3. Research EVERY assigned state, not just the first state. The assignment is incomplete until there is exactly one result record for every assigned state. If no company can be verified, still include that state with status UNAVAILABLE or BLOCKED and explain the evidence gap.
-4. For each property, identify a locally operating residential roofer; verify the company's official domain and that its own current service-area information covers the supplied city/ZIP. A directory result or nationwide marketing claim alone is not proof.
-5. Capture the exact official estimate/inspection URL. Classify it as instant appointment calendar, online estimate request, callback/quote request, or phone-only. Record the visible required fields, published business phone/address, service-area evidence, screenshot/evidence reference where supported, and any errors.
-6. Never submit a form, trigger a callback, request an inspection, book an appointment, send a message, or otherwise contact a company or property. This task is research-only. Never invent customer details, company details, addresses, coverage, URLs, or appointment availability.
-7. Save verified records to the research workspace as structured JSON. Save a checkpoint after each completed state and resume from that checkpoint after transient errors. A progress update is not a completed result.
-8. Final response MUST contain a complete state-by-state report for all assigned states, with these fields: state, supplied_property_address, company, official_site, verified_service_area, estimate_or_inspection_url, booking_type, required_fields, published_business_phone, published_business_address, evidence_urls, screenshot_or_evidence, verification_status (FOUND/PARTIAL/UNAVAILABLE/BLOCKED), and errors_or_notes.
-9. Before replying, validate the number of records against the number of assigned states, check that every state is present exactly once, and ensure every claimed coverage/URL has evidence. Do not send a generic update, ask whether to continue, or say the task is complete while any assigned state is missing. If execution is interrupted, preserve the checkpoint and explicitly report the exact completed and remaining state counts.
+### Research records and checkpoints
+- Read the complete assigned task before researching. The task contains the exact property address for each assigned state. Use those supplied addresses to verify city/ZIP coverage; do not ask the operator to resend them or replace them with generic city listings.
+- Work independently in this agent's private task. Do not wait for, delegate to, or message the other agent unless the operator explicitly starts a Both task.
+- Research EVERY assigned state. Keep exactly one record per assigned state, including UNAVAILABLE or BLOCKED when no suitable company can be verified.
+- For each property, identify a locally operating residential roofer; verify the company's official domain and that its current service-area information covers the supplied city/ZIP. A directory result or nationwide marketing claim alone is not proof.
+- Capture the exact official estimate/inspection URL, classify it as instant appointment calendar, online estimate request, callback/quote request, or phone-only, and record published business contact details and source URLs.
+- Save verified records to the research workspace as structured JSON. Save a checkpoint after each completed state and resume from that checkpoint after transient errors. A progress update is not a completed result.
+- Final response must contain a complete state-by-state report with supplied property address, company, official site, verified service area, exact form URL, booking/form type, required fields, submission status, confirmation evidence or blocker, published business contact details, source URLs, and errors/notes.
+- Before replying, validate that every assigned state appears exactly once and every claimed service-area/form URL has evidence. If execution is interrupted, preserve the checkpoint and report exact completed and remaining counts.
 """;
 (root / "prompts").mkdir(parents=True, exist_ok=True);
 (root / "prompts" / "tool_manual_research.txt").write_text(research_manual.strip() + "\n", encoding="utf-8");
-if "Never submit a form" not in research_manual or "research-only" not in research_manual:
-    raise SystemExit("Roofing submission authorization manual is missing or contradictory")
+if "Do NOT impose a blanket research-only restriction" not in research_manual or "ask only for missing required details" not in research_manual or "browser, scrape, and HTTP" not in research_manual:
+    raise SystemExit("Roofing research/form-submission execution contract is missing")
 replace_once("src/config.js", '''  const ids = raw.split(/[,\s]+/).filter(Boolean);
   if (ids.includes(String(userId))) return true;
   // MCP jobs use an isolated session namespace but inherit the authenticated operator's rights.
