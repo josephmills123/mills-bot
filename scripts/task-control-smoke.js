@@ -50,3 +50,47 @@ if (!worker.includes("/runner/get_task")) throw new Error("MCP worker cancellati
 need("src/mcp_queue.js", /cancelToken|runner\/get_task/, "Worker must observe task cancellation");
 need("runtime-overrides/device_tools.js", /AbortController|cancelToken/, "Device subprocesses must be cancellable");
 console.log("Task-control smoke passed: Telegram callbacks, pause/continue/stop, remote cancellation, device progress, duplicate suppression, safe device retries and RSS search fallback.");
+
+need("prompts/system_prompt.txt", /interpret shorthand, preserve state, and execute/, "Mills must interpret compressed setup requests and preserve existing browser data");
+need("prompts/system_prompt.txt", /without using mobile data.*without losing saved browser data/s, "Mills must distinguish ambiguous no-data wording");
+need("src/telegram.js", /taskControlRoutes/, "Typed slash stop/pause/continue commands must reach the active task handler");
+need("src/telegram.js", /"⏸ Pause": "pause"/, "Reply keyboard must expose Pause");
+need("start.js", /const pauseRequest =/, "Active Telegram tasks must support Pause by text/keyboard");
+need("start.js", /const continueRequest =/, "Active Telegram tasks must support Continue by text/keyboard");
+
+(async () => {
+  const { Telegram } = require("../src/telegram");
+  const received = [];
+  const tg = new Telegram({
+    token: "test-token",
+    botName: "mills",
+    onMessage: async (message) => received.push(message.text),
+    onCallbackUpdate: async (query) => received.push(query.data)
+  });
+  tg.setAdminId("12345");
+  const apiCalls = [];
+  tg.call = async (method, payload) => { apiCalls.push({ method, payload }); return true; };
+  await tg.handle({ callback_query: {
+    id: "callback-test-1",
+    from: { id: 12345 },
+    data: "task:stop",
+    message: { message_id: 9, chat: { id: 12345, type: "private" } }
+  } });
+  if (!received.includes("task:stop")) throw new Error("Inline callback was not dispatched to the task handler");
+  if (!apiCalls.some(call => call.method === "answerCallbackQuery")) throw new Error("Inline callback spinner was not acknowledged");
+  await tg.handle({ message: {
+    message_id: 10,
+    from: { id: 12345, first_name: "Operator" },
+    chat: { id: 12345, type: "private" },
+    text: "🛑 Stop"
+  } });
+  if (!received.includes("stop")) throw new Error("Reply-keyboard Stop did not reach incomingTelegram");
+  await tg.handle({ message: {
+    message_id: 11,
+    from: { id: 12345, first_name: "Operator" },
+    chat: { id: 12345, type: "private" },
+    text: "/pause"
+  } });
+  if (!received.includes("pause")) throw new Error("Typed /pause did not reach incomingTelegram");
+  console.log("Telegram interaction test passed: inline callbacks acknowledged/dispatched; reply keyboard and slash task controls routed.");
+})().catch(error => { console.error(error); process.exitCode = 1; });
