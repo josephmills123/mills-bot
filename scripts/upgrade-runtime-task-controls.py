@@ -163,24 +163,27 @@ if "const activeTaskControl = {" not in start_source[telegram_start:]:
 
 # Pass task tokens to the Telegram Agent instance, preserving existing progress callbacks.
 start_source = read_text_smart(start_path)
-telegram_start = start_source.find("async incomingTelegram(message)")
-agent_start = start_source.find("const agent = new Agent(this.getAgentClient(botName), userId, {", telegram_start)
-if telegram_start < 0 or agent_start < 0:
-    raise SystemExit("connect pause and stop controls to Agent: Telegram Agent construction not found")
-agent_options_end = start_source.find("\n        });", agent_start)
-if agent_options_end < 0:
-    raise SystemExit("connect pause and stop controls to Agent: Telegram Agent options end not found")
-agent_options = start_source[agent_start:agent_options_end]
+telegram_match = re.search(r"async\s+incomingTelegram\s*\(\s*message\s*\)", start_source)
+if not telegram_match:
+    raise SystemExit("connect pause and stop controls to Agent: incomingTelegram method not found")
+telegram_end = start_source.find("async prepareTelegramPrompt", telegram_match.end())
+if telegram_end < 0:
+    telegram_end = len(start_source)
+telegram_chunk = start_source[telegram_match.start():telegram_end]
+agent_match = re.search(r"new\s+Agent\([\s\S]{0,240}?,\s*userId,\s*\{", telegram_chunk)
+if not agent_match:
+    raise SystemExit("connect pause and stop controls to Agent: Agent construction inside Telegram handler not found")
+agent_options_start = telegram_match.start() + agent_match.start()
+agent_options_end = telegram_match.start() + agent_match.end()
+agent_options = start_source[agent_options_start:telegram_end]
 if "cancelToken:" not in agent_options:
-    insert_at = agent_start + len("const agent = new Agent(this.getAgentClient(botName), userId, {")
     token_lines = '''
           cancelToken: this.activeTelegramTasks.get(userId)?.cancelToken,
           pauseToken: this.activeTelegramTasks.get(userId)?.pauseToken,'''
-    start_source = start_source[:insert_at] + token_lines + start_source[insert_at:]
+    start_source = start_source[:agent_options_end] + token_lines + start_source[agent_options_end:]
     start_path.write_text(start_source, encoding="utf-8")
 elif "pauseToken:" not in agent_options:
-    insert_at = agent_start + len("const agent = new Agent(this.getAgentClient(botName), userId, {")
-    start_source = start_source[:insert_at] + "\n          pauseToken: this.activeTelegramTasks.get(userId)?.pauseToken," + start_source[insert_at:]
+    start_source = start_source[:agent_options_end] + "\n          pauseToken: this.activeTelegramTasks.get(userId)?.pauseToken," + start_source[agent_options_end:]
     start_path.write_text(start_source, encoding="utf-8")
 replace_once("start.js",
 '''const result = String(await require("./src/tools").run(userId, { name: "device", arguments: deviceArgs }) || "Device task submitted.");''',
