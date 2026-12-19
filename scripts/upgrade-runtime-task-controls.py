@@ -272,45 +272,62 @@ replace_once("start.js",
 agent_path = root / "src/agent.js"
 agent_source = read_text_smart(agent_path)
 
-if "this.cancelToken = opts.cancelToken" not in agent_source:
-    steer_line = re.search(r"(?m)^(\s*this\.takeSteer = [^\n]+;\s*)$", agent_source)
-    if not steer_line:
-        raise SystemExit("Agent cancellation: takeSteer constructor anchor not found")
-    tokens = '''
-    this.cancelToken = opts.cancelToken || { cancelled: false };
-    this.pauseToken = opts.pauseToken || null;
-    this.sideEffectCalls = new Set();
-'''
-    agent_source = agent_source[:steer_line.end()] + tokens + agent_source[steer_line.end():]
+def insert_after_line(source, pattern, addition, label):
+    match = re.search(pattern, source, re.M)
+    if not match:
+        raise SystemExit(label)
+    return source[:match.end()] + addition + source[match.end():]
 
+if "this.cancelToken =" not in agent_source:
+    agent_source = insert_after_line(
+        agent_source,
+        r"^\s*this\.takeSteer = [^\n]+;$",
+        "\n    this.cancelToken = opts.cancelToken || { cancelled: false };",
+        "Agent cancellation: takeSteer constructor anchor not found"
+    )
+if "this.pauseToken =" not in agent_source:
+    agent_source = insert_after_line(
+        agent_source,
+        r"^\s*this\.cancelToken = [^\n]+;$",
+        "\n    this.pauseToken = opts.pauseToken || null;",
+        "Agent pause: cancelToken constructor anchor not found"
+    )
+if "this.sideEffectCalls =" not in agent_source:
+    agent_source = insert_after_line(
+        agent_source,
+        r"^\s*this\.pauseToken = [^\n]+;$",
+        "\n    this.sideEffectCalls = new Set();",
+        "Agent duplicate guard: pauseToken constructor anchor not found"
+    )
 if "this.progress = typeof opts.progress" not in agent_source:
-    out_line = re.search(r"(?m)^(\s*this\.out = opts\.out \|\| \(\(\) => \{\}\);\s*)$", agent_source)
-    if not out_line:
-        raise SystemExit("Agent progress: output callback constructor anchor not found")
-    agent_source = agent_source[:out_line.end()] + '''
-    this.progress = typeof opts.progress === "function" ? opts.progress : (() => {});
-    this.progressSeen = new Set();
-''' + agent_source[out_line.end():]
+    agent_source = insert_after_line(
+        agent_source,
+        r"^\s*this\.out = opts\.out \|\| \(\(\) => \{\}\);$",
+        "\n    this.progress = typeof opts.progress === \"function\" ? opts.progress : (() => {});\n    this.progressSeen = new Set();",
+        "Agent progress: output callback constructor anchor not found"
+    )
 
+methods = ""
 if "async emitProgress(" not in agent_source:
-    save_anchor = re.search(r"(?m)^  save\(\) \{", agent_source)
-    if not save_anchor:
-        raise SystemExit("Agent progress: save method anchor not found")
-    methods = '''  async emitProgress(message) {
+    methods += '''  async emitProgress(message) {
     const value = String(message || "").trim();
     if (!value || this.progressSeen.has(value)) return;
     this.progressSeen.add(value);
     try { await this.progress(value); } catch {}
   }
 
-  async waitWhilePaused() {
+'''
+if "async waitWhilePaused(" not in agent_source:
+    methods += '''  async waitWhilePaused() {
     while (this.pauseToken && this.pauseToken.paused && !(this.cancelToken && this.cancelToken.cancelled)) {
       if (!Array.isArray(this.pauseToken.waiters)) this.pauseToken.waiters = [];
       await new Promise((resolve) => this.pauseToken.waiters.push(resolve));
     }
   }
 
-  finishCancelled(files = []) {
+'''
+if not re.search(r"\bfinishCancelled\s*\(", agent_source):
+    methods += '''  finishCancelled(files = []) {
     const message = "Task stopped by operator at the last safe checkpoint.";
     this.state.history.push({ role: "assistant", content: "[Task stopped by operator at the last safe checkpoint.]" });
     this.save();
@@ -318,6 +335,10 @@ if "async emitProgress(" not in agent_source:
   }
 
 '''
+if methods:
+    save_anchor = re.search(r"(?m)^  save\(\) \{", agent_source)
+    if not save_anchor:
+        raise SystemExit("Agent task controls: save method anchor not found")
     agent_source = agent_source[:save_anchor.start()] + methods + agent_source[save_anchor.start():]
 
 if "await this.waitWhilePaused();" not in agent_source:
