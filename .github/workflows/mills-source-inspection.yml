@@ -13,6 +13,7 @@ on:
       - "scripts/patch-upgrade.js"
       - "scripts/upgrade-runtime.py"
       - "scripts/upgrade-runtime-free-ai.py"
+      - "scripts/upgrade-runtime-provider-switch.py"
       - "scripts/upgrade-runtime-followups.py"
       - "scripts/task-control-smoke.js"
       - "scripts/upgrade-runtime-task-controls.py"
@@ -107,6 +108,7 @@ jobs:
           cp .github/workflows/mills-session.yml "$APP_DIR/.github/workflows/mills-session.yml"
           cp scripts/upgrade-runtime.py "$APP_DIR/scripts/upgrade-runtime.py"
           cp scripts/upgrade-runtime-free-ai.py "$APP_DIR/scripts/upgrade-runtime-free-ai.py"
+          cp scripts/upgrade-runtime-provider-switch.py "$APP_DIR/scripts/upgrade-runtime-provider-switch.py"
           cp scripts/upgrade-runtime-followups.py "$APP_DIR/scripts/upgrade-runtime-followups.py"
           cp scripts/upgrade-runtime-task-controls.py "$APP_DIR/scripts/upgrade-runtime-task-controls.py"
           cp scripts/task-control-smoke.js "$APP_DIR/scripts/task-control-smoke.js"
@@ -127,14 +129,16 @@ jobs:
           npm ci
           node --check scripts/patch-upgrade.js
           node scripts/patch-upgrade.js
-          python -m py_compile scripts/upgrade-runtime.py scripts/upgrade-runtime-followups.py scripts/upgrade-runtime-task-controls.py scripts/upgrade-runtime-docker.py scripts/upgrade-runtime-free-ai.py scripts/validate-skill-system.py
+          python -m py_compile scripts/upgrade-runtime.py scripts/upgrade-runtime-followups.py scripts/upgrade-runtime-task-controls.py scripts/upgrade-runtime-docker.py scripts/upgrade-runtime-free-ai.py scripts/upgrade-runtime-provider-switch.py scripts/validate-skill-system.py
           python scripts/upgrade-runtime.py .
           python scripts/upgrade-runtime-followups.py .
           python scripts/upgrade-runtime-task-controls.py .
           python scripts/upgrade-runtime-docker.py .
           python scripts/upgrade-runtime-free-ai.py .
+          python scripts/upgrade-runtime-provider-switch.py .
           python scripts/validate-skill-system.py .
           node --check start.js
+          node --check src/provider_switch.js
           node --check src/device_tools.js
           node --check src/tools.js
           node --check src/browser_tools.js
