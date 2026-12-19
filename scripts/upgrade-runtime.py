@@ -2689,7 +2689,8 @@ if (!routedClient.fallbackClient || routedClient.fallbackClient.providerName !==
 if (!routedClient.fallbackClient.fallbackClient || routedClient.fallbackClient.fallbackClient.providerName !== "NVIDIA NIM") throw new Error("NVIDIA was not attached as the third provider");
 if (!routedClient.fallbackClient.fallbackClient.fallbackClient || routedClient.fallbackClient.fallbackClient.fallbackClient.providerName !== "Cloudflare Workers AI") throw new Error("Cloudflare was not attached as the fourth provider");
 if (!routedClient.fallbackClient.fallbackClient.fallbackClient.fallbackClient || routedClient.fallbackClient.fallbackClient.fallbackClient.fallbackClient.providerName !== "DeepSeek") throw new Error("DeepSeek was not attached as the fifth provider");
-if (new MultiProviderAuth({}).complete) throw new Error("empty provider configuration must not report ready");
+const keylessAuth = new MultiProviderAuth({});
+if (!keylessAuth.complete || keylessAuth.providerName !== "APIsFreeLLM") throw new Error("keyless APIsFreeLLM must be the default provider");
 const savedEnv = {
   AI_PROVIDER_ORDER: process.env.AI_PROVIDER_ORDER,
   OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
