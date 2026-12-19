@@ -21,6 +21,30 @@ r'function parse(t) { const v = String(t || "").trim(); if (/^(?:\/provider|\/ai
 r'module.exports = { selected, available, set, clear, orderFor, parse };'
 ]
 (root / "src/provider_switch.js").write_text("\n".join(module_lines) + "\n", encoding="utf-8")
+telegramp = root / "src" / "telegram.js"
+telegram_source = telegramp.read_text(encoding="utf-8")
+telegram_anchor = '  async handle(update) {'
+telegram_callback = '''  async handle(update) {
+    if (update && update.callback_query) {
+      const callback = update.callback_query;
+      try { await this.call("answerCallbackQuery", { callback_query_id: callback.id }); }
+      catch (error) { console.error("[telegram] callback acknowledgement failed:", error.message); }
+      if (!callback.message) return;
+      return this.handle({
+        message: {
+          ...callback.message,
+          from: callback.from || callback.message.from,
+          text: String(callback.data || "").trim()
+        }
+      });
+    }
+'''
+if telegram_anchor not in telegram_source:
+    raise SystemExit("Telegram update handler anchor missing")
+if "answerCallbackQuery" not in telegram_source:
+    telegram_source = telegram_source.replace(telegram_anchor, telegram_callback, 1)
+    telegramp.write_text(telegram_source, encoding="utf-8")
+
 startp = root / "start.js"
 s = startp.read_text(encoding="utf-8")
 if 'require("./src/provider_switch")' not in s:
