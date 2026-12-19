@@ -69,7 +69,7 @@ cmd = '''    const providerCommand = providerSwitch.parse(messageText);
       return;
     }
 '''
-h = h.replace(anchor, anchor + "\\n" + cmd, 1)
+h = h.replace(anchor, anchor + "\n" + cmd, 1)
 s = s[:hs] + h + s[he:]
 startp.write_text(s, encoding="utf-8")
 promptp = root / "prompts/system_prompt.txt"
