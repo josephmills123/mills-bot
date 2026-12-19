@@ -268,45 +268,84 @@ replace_once("start.js",
   async prepareTelegramPrompt(message, userId) {''',
 "handle Telegram pause continue stop and status callbacks")
 
-# Agent cooperative cancellation, pause and duplicate side-effect protection.
-replace_once("src/agent.js",
-'''    this.cancelToken = opts.cancelToken || { cancelled: false };
-    this.state = stateStore.ensureSession(userId);''',
-'''    this.cancelToken = opts.cancelToken || { cancelled: false };
+# Agent cooperative cancellation, pause, progress and duplicate side-effect protection.
+agent_path = root / "src/agent.js"
+agent_source = read_text_smart(agent_path)
+
+if "this.cancelToken = opts.cancelToken" not in agent_source:
+    steer_line = re.search(r"(?m)^(\s*this\.takeSteer = [^\n]+;\s*)$", agent_source)
+    if not steer_line:
+        raise SystemExit("Agent cancellation: takeSteer constructor anchor not found")
+    tokens = '''
+    this.cancelToken = opts.cancelToken || { cancelled: false };
     this.pauseToken = opts.pauseToken || null;
-    this.sideEffectCalls = this.sideEffectCalls || new Set();
-    this.state = stateStore.ensureSession(userId);''',
-"persist task controls and duplicate guard across continuation batches")
-replace_once("src/agent.js",
-'''  finishCancelled(files = []) {''',
-'''  async waitWhilePaused() {
+    this.sideEffectCalls = new Set();
+'''
+    agent_source = agent_source[:steer_line.end()] + tokens + agent_source[steer_line.end():]
+
+if "this.progress = typeof opts.progress" not in agent_source:
+    out_line = re.search(r"(?m)^(\s*this\.out = opts\.out \|\| \(\(\) => \{\}\);\s*)$", agent_source)
+    if not out_line:
+        raise SystemExit("Agent progress: output callback constructor anchor not found")
+    agent_source = agent_source[:out_line.end()] + '''
+    this.progress = typeof opts.progress === "function" ? opts.progress : (() => {});
+    this.progressSeen = new Set();
+''' + agent_source[out_line.end():]
+
+if "async emitProgress(" not in agent_source:
+    save_anchor = re.search(r"(?m)^  save\(\) \{", agent_source)
+    if not save_anchor:
+        raise SystemExit("Agent progress: save method anchor not found")
+    methods = '''  async emitProgress(message) {
+    const value = String(message || "").trim();
+    if (!value || this.progressSeen.has(value)) return;
+    this.progressSeen.add(value);
+    try { await this.progress(value); } catch {}
+  }
+
+  async waitWhilePaused() {
     while (this.pauseToken && this.pauseToken.paused && !(this.cancelToken && this.cancelToken.cancelled)) {
+      if (!Array.isArray(this.pauseToken.waiters)) this.pauseToken.waiters = [];
       await new Promise((resolve) => this.pauseToken.waiters.push(resolve));
     }
   }
 
-  finishCancelled(files = []) {''',
-"add cooperative pause checkpoint")
-replace_once("src/agent.js",
-'''    for (let roundIndex = 0; roundIndex < rounds; roundIndex += 1) {
-      let delta;''',
-'''    for (let roundIndex = 0; roundIndex < rounds; roundIndex += 1) {
+  finishCancelled(files = []) {
+    const message = "Task stopped by operator at the last safe checkpoint.";
+    this.state.history.push({ role: "assistant", content: "[Task stopped by operator at the last safe checkpoint.]" });
+    this.save();
+    return { text: message, files, cancelled: true };
+  }
+
+'''
+    agent_source = agent_source[:save_anchor.start()] + methods + agent_source[save_anchor.start():]
+
+if "await this.waitWhilePaused();" not in agent_source:
+    round_anchor = re.search(r"(?m)^(\s*for \(let roundIndex = 0; roundIndex < rounds; roundIndex \+= 1\) \{\s*)$", agent_source)
+    if not round_anchor:
+        raise SystemExit("Agent pause: model round loop anchor not found")
+    agent_source = agent_source[:round_anchor.end()] + '''
       await this.waitWhilePaused();
       if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled(files);
-      let delta;''',
-"honour pause and stop before each model round")
-replace_once("src/agent.js",
-'''      for (const call of calls) {
-        if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled(files);
-        let output;''',
-'''      for (const call of calls) {
+''' + agent_source[round_anchor.end():]
+
+if "this.sideEffectCalls.has(signature)" not in agent_source:
+    results_anchor = agent_source.find("const results = [];")
+    loop_anchor = agent_source.find("for (const call of calls) {", results_anchor)
+    if results_anchor < 0 or loop_anchor < 0:
+        raise SystemExit("Agent side-effect guard: tool-call loop not found")
+    loop_end = loop_anchor + len("for (const call of calls) {")
+    guard = '''
         await this.waitWhilePaused();
         if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled(files);
-        let output;''',
-"honour pause and stop before every tool action")
-replace_once("src/agent.js",
-'''          output = await tools.run(this.userId, call);''',
-'''          const action = String(call.arguments && call.arguments.action || "").toLowerCase();
+'''
+    agent_source = agent_source[:loop_end] + guard + agent_source[loop_end:]
+    tool_call = "output = await tools.run(this.userId, call);"
+    if tool_call not in agent_source:
+        tool_call = "const output = await tools.run(this.userId, call);"
+    if tool_call not in agent_source:
+        raise SystemExit("Agent side-effect guard: tools.run call anchor not found")
+    guarded_call = '''const action = String(call.arguments && call.arguments.action || "").toLowerCase();
           const sideEffecting = call.name === "device" ||
             call.name === "write_file" || call.name === "send_file" ||
             (call.name === "browser" && ["goto", "click", "type", "fill", "login", "flow", "record_start", "record_stop"].includes(action)) ||
@@ -316,14 +355,16 @@ replace_once("src/agent.js",
             output = "Duplicate side-effecting action suppressed. Inspect the previous tool result and continue from that verified state; do not submit the same action again.";
           } else {
             if (sideEffecting) this.sideEffectCalls.add(signature);
-            if (call.name === "device") await this.emitProgress("🔄 " + persona + " started device action: " + (action || "status") + ".");
+            if (call.name === "device") await this.emitProgress("🔄 Started device action: " + (action || "status") + ".");
             output = await tools.run(this.userId, call, {
               cancelToken: this.cancelToken,
               pauseToken: this.pauseToken,
               progress: (message) => this.emitProgress(message)
             });
-          }''',
-"pass task controls and deduplicate repeated external actions")
+          }'''
+    agent_source = agent_source.replace(tool_call, guarded_call, 1)
+
+agent_path.write_text(agent_source, encoding="utf-8")
 
 # Forward options through the tool dispatcher.
 replace_once("src/tools.js",
