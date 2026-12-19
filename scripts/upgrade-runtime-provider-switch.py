@@ -106,19 +106,16 @@ if "providerSwitch.parse(messageText)" not in s or "providerSwitch.orderFor(sele
 print("AGENT_PROVIDER_SWITCH_OK: independent Mills/Favour provider selection with preserved transcripts.")
 
 
-
-// Temporary source-level WhatsApp route inspection: emitted into Actions logs so
-// the provider command can be attached to the real inbound handler, not guessed.
-for (const rel of ["start.js", "src/whatsapp.js"]) {
-  const p = root / rel;
-  if (!p.exists()) continue;
-  const source = p.read_text(encoding="utf-8");
-  const lines = source.split("\n");
-  const hits = [];
-  for (let i = 0; i < lines.length; i++) {
-    if (/messages\.upsert|messages\.update|onMessage|onMessages|incomingWhatsApp|whatsapp.*message|message.*whatsapp|handleMessage|on\(["'`]messages/i.test(lines[i])) {
-      hits.push({ line: i + 1, excerpt: lines.slice(Math.max(0, i - 5), Math.min(lines.length, i + 10)).join("\n") });
-    }
-  }
-  print("WHATSAPP_ROUTE_INSPECTION " + rel + " " + JSON.stringify(hits.slice(0, 30)));
-}
+# Temporary source-level WhatsApp route inspection: print actual inbound handlers
+# so the provider command can be attached to the real WhatsApp path.
+for rel in ["start.js", "src/whatsapp.js"]:
+    p = root / rel
+    if not p.exists():
+        continue
+    source = p.read_text(encoding="utf-8")
+    lines = source.splitlines()
+    hits = []
+    for i, line in enumerate(lines):
+        if regex.search(r"messages\\.upsert|messages\\.update|onMessage|onMessages|incomingWhatsApp|whatsapp.*message|message.*whatsapp|handleMessage", line, regex.I):
+            hits.append({"line": i + 1, "excerpt": "\\n".join(lines[max(0, i - 5):min(len(lines), i + 10)])})
+    print("WHATSAPP_ROUTE_INSPECTION " + rel + " " + json.dumps(hits[:30]))
