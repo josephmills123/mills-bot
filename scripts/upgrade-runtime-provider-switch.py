@@ -104,3 +104,21 @@ if promptp.exists():
         promptp.write_text(q, encoding="utf-8")
 if "providerSwitch.parse(messageText)" not in s or "providerSwitch.orderFor(selectedProvider)" not in s: raise SystemExit("provider switch routing incomplete")
 print("AGENT_PROVIDER_SWITCH_OK: independent Mills/Favour provider selection with preserved transcripts.")
+
+
+
+// Temporary source-level WhatsApp route inspection: emitted into Actions logs so
+// the provider command can be attached to the real inbound handler, not guessed.
+for (const rel of ["start.js", "src/whatsapp.js"]) {
+  const p = root / rel;
+  if (!p.exists()) continue;
+  const source = p.read_text(encoding="utf-8");
+  const lines = source.split("\n");
+  const hits = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (/messages\.upsert|messages\.update|onMessage|onMessages|incomingWhatsApp|whatsapp.*message|message.*whatsapp|handleMessage|on\(["'`]messages/i.test(lines[i])) {
+      hits.push({ line: i + 1, excerpt: lines.slice(Math.max(0, i - 5), Math.min(lines.length, i + 10)).join("\n") });
+    }
+  }
+  print("WHATSAPP_ROUTE_INSPECTION " + rel + " " + JSON.stringify(hits.slice(0, 30)));
+}
