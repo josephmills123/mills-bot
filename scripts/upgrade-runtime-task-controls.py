@@ -185,15 +185,25 @@ if "cancelToken:" not in agent_options:
 elif "pauseToken:" not in agent_options:
     start_source = start_source[:agent_options_end] + "\n          pauseToken: this.activeTelegramTasks.get(userId)?.pauseToken," + start_source[agent_options_end:]
     start_path.write_text(start_source, encoding="utf-8")
-replace_once("start.js",
-'''const result = String(await require("./src/tools").run(userId, { name: "device", arguments: deviceArgs }) || "Device task submitted.");''',
-'''const taskControl = this.activeTelegramTasks.get(userId);
-          const result = String(await require("./src/tools").run(userId, { name: "device", arguments: deviceArgs }, {
-            cancelToken: taskControl && taskControl.cancelToken,
-            pauseToken: taskControl && taskControl.pauseToken,
+# Pass stop/progress into the deterministic device fast path when present.
+start_source = read_text_smart(start_path)
+if "const taskControl = this.activeTelegramTasks.get(userId)" not in start_source:
+    device_call = re.search(
+        r'require\("\./src/tools"\)\.run\(userId,\s*\{\s*name:\s*"device",\s*arguments:\s*deviceArgs\s*\}\)',
+        start_source
+    )
+    if not device_call:
+        # Some runtime variants do not contain the deterministic fast path; the
+        # Agent tool loop still receives cancellation and progress options.
+        print("INFO: no deterministic direct-device fast path; Agent device tools remain task-controlled")
+    else:
+        replacement_call = '''require("./src/tools").run(userId, { name: "device", arguments: deviceArgs }, {
+            cancelToken: this.activeTelegramTasks.get(userId)?.cancelToken,
+            pauseToken: this.activeTelegramTasks.get(userId)?.pauseToken,
             progress: (stage) => telegram.sendText(chatId, String(stage || ""))
-          }) || "Device task submitted.");''',
-"pass stop and progress into direct device actions")
+          })'''
+        start_source = start_source[:device_call.start()] + replacement_call + start_source[device_call.end():]
+        start_path.write_text(start_source, encoding="utf-8")
 replace_once("start.js",
 '''      if (this.activeTelegramTasks) this.activeTelegramTasks.delete(userId);''',
 '''      const finishedTask = this.activeTelegramTasks && this.activeTelegramTasks.get(userId);
