@@ -19,6 +19,13 @@ need("start.js", /incomingTelegramCallback/, "Controller must handle inline task
 need("start.js", /task:stop/, "Inline Stop button is missing");
 need("start.js", /task:pause/, "Inline Pause button is missing");
 need("start.js", /task:continue/, "Inline Continue button is missing");
+const startSource = read("start.js");
+const telegramTurnAt = startSource.indexOf("async incomingTelegram(message)");
+const whatsappTurnAt = startSource.indexOf("async incomingWhatsApp(message)");
+const activeTaskAt = startSource.indexOf("const activeTaskControl = {");
+if (telegramTurnAt < 0 || activeTaskAt < telegramTurnAt) throw new Error("Telegram task state must be created inside incomingTelegram");
+if (whatsappTurnAt >= 0 && activeTaskAt >= 0 && activeTaskAt < telegramTurnAt) throw new Error("Telegram task state must not be inserted into WhatsApp handling");
+
 need("src/agent.js", /waitWhilePaused/, "Agent must pause at safe checkpoints");
 need("src/agent.js", /finishCancelled/, "Agent must stop cleanly at safe checkpoints");
 need("src/agent.js", /sideEffectCalls/, "Agent must suppress duplicate side-effecting calls");

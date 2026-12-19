@@ -112,12 +112,32 @@ if "onCallbackUpdate:" not in start_source:
     start_source = start_source[:callback_match.end()] + chr(10) + callback_line + start_source[callback_match.end():]
     start_path.write_text(start_source, encoding="utf-8")
 
-# Create a real active-task record before any device/browser work starts.
-replace_once("start.js",
-'''    this.locks.set(userId, true);
-    this.stats.in += 1;''',
-'''    this.locks.set(userId, true);
-    this.stats.in += 1;
+# Attach task controls only to the Telegram turn, never to WhatsApp.
+start_path = root / "start.js"
+start_source = read_text_smart(start_path)
+telegram_start = start_source.find("async incomingTelegram(message)")
+if telegram_start < 0:
+    raise SystemExit("Telegram task controls: incomingTelegram(message) method not found")
+
+# Remove an earlier misplaced insertion if the source has it inside incomingWhatsApp().
+misplaced = start_source.find("    const activeTaskControl = {")
+if misplaced >= 0 and misplaced < telegram_start:
+    misplaced_end_marker = "    if (taskStatusMessage) activeTaskControl.statusMessageId = null;"
+    misplaced_end = start_source.find("    if (taskStatusMessage) activeTaskControl.statusMessageId = ", misplaced)
+    if misplaced_end < 0:
+        raise SystemExit("Telegram task controls: cannot locate misplaced task-control block end")
+    misplaced_end = start_source.find("\n", misplaced_end)
+    if misplaced_end < 0:
+        misplaced_end = len(start_source)
+    start_source = start_source[:misplaced] + start_source[misplaced_end + 1:]
+    telegram_start = start_source.find("async incomingTelegram(message)")
+
+if "const activeTaskControl = {" not in start_source[telegram_start:]:
+    stats_at = start_source.find("    this.stats.in += 1;", telegram_start)
+    if stats_at < 0:
+        raise SystemExit("Telegram task controls: Telegram turn start anchor not found")
+    insert_at = stats_at + len("    this.stats.in += 1;")
+    task_block = '''
     const activeTaskControl = {
       agent: botName,
       task: String(messageText || "ongoing task").slice(0, 220),
@@ -136,8 +156,11 @@ replace_once("start.js",
         [{ text: "🛑 Stop task", callback_data: "task:stop" }, { text: "ℹ️ Status", callback_data: "task:status" }]
       ] } }
     ).catch(() => null);
-    if (taskStatusMessage) activeTaskControl.statusMessageId = taskStatusMessage.message_id;''',
-"create active task state and inline task controls")
+    if (taskStatusMessage) activeTaskControl.statusMessageId = taskStatusMessage.message_id;
+'''
+    start_source = start_source[:insert_at] + task_block + start_source[insert_at:]
+    start_path.write_text(start_source, encoding="utf-8")
+
 replace_once("start.js",
 '''          cancelToken: this.activeTelegramTasks.get(userId)?.cancelToken,
           takeSteer: () => this.takeSteer(userId),''',
