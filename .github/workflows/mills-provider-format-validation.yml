@@ -9,6 +9,7 @@ on:
       - "scripts/upgrade-runtime.py"
       - "scripts/upgrade-runtime-free-ai.py"
       - "scripts/upgrade-runtime-provider-switch.py"
+      - "scripts/provider-switch-smoke.js"
       - "mills-bot-upgrade.zip"
       - ".github/workflows/mills-provider-format-validation.yml"
   workflow_dispatch:
@@ -75,6 +76,7 @@ jobs:
           python upgrade-runtime.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-provider-switch.py "$GITHUB_WORKSPACE"
+          node scripts/provider-switch-smoke.js
           node --check src/client.js
       - name: Verify keyless APIsFreeLLM live completion
         run: node scripts/free-ai-live-smoke.js
