@@ -9,9 +9,10 @@ root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path.cwd()
 def read_text_smart(path):
     raw = path.read_bytes()
     try:
-        return raw.decode("utf-8")
+        decoded = raw.decode("utf-8")
     except UnicodeDecodeError:
-        return raw.decode("cp1252")
+        decoded = raw.decode("cp1252")
+    return decoded.replace("\\r\\n", "\\n").replace("\\r", "\\n")
 
 
 missing_patches = []
