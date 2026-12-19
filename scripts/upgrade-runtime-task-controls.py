@@ -445,17 +445,21 @@ replace_once("runtime-overrides/device_tools.js",
 '''function run(file, args, timeout = TIMEOUT) {''',
 '''function run(file, args, timeout = TIMEOUT, options = {}) {''',
 "accept cancellation in device subprocess runner")
-replace_once("runtime-overrides/device_tools.js",
-'''  return new Promise((resolve) => execFile(file, args, { timeout, maxBuffer: 12 * 1024 * 1024, encoding: "utf8", windowsHide: true }, (err, stdout, stderr) => {
-    const out = [stdout, stderr].filter(Boolean).join("\\n").trim();''',
-'''  if (options.cancelToken && options.cancelToken.cancelled) return Promise.resolve("error: cancelled by operator");
+device_source = read_text_smart(root / "runtime-overrides/device_tools.js")
+if "signal: controller ? controller.signal : undefined" not in device_source:
+    old_runner_body = '''  return new Promise((resolve) => execFile(file, args, { timeout, maxBuffer: 12 * 1024 * 1024, encoding: "utf8", windowsHide: true }, (err, stdout, stderr) => {
+    const out = [stdout, stderr].filter(Boolean).join("\\n").trim();'''
+    new_runner_body = '''  if (options.cancelToken && options.cancelToken.cancelled) return Promise.resolve("error: cancelled by operator");
   const controller = options.cancelToken ? new AbortController() : null;
   const cancelPoll = controller ? setInterval(() => { if (options.cancelToken.cancelled) controller.abort(); }, 250) : null;
   return new Promise((resolve) => execFile(file, args, { timeout, maxBuffer: 12 * 1024 * 1024, encoding: "utf8", windowsHide: true, signal: controller ? controller.signal : undefined }, (err, stdout, stderr) => {
     if (cancelPoll) clearInterval(cancelPoll);
     if (options.cancelToken && options.cancelToken.cancelled) return resolve("error: cancelled by operator");
-    const out = [stdout, stderr].filter(Boolean).join("\\n").trim();''',
-"abort device subprocesses when the operator stops the task")
+    const out = [stdout, stderr].filter(Boolean).join("\\n").trim();'''
+    if old_runner_body not in device_source:
+        raise SystemExit("abort device subprocesses: execFile runner anchor not found")
+    device_source = device_source.replace(old_runner_body, new_runner_body, 1)
+    (root / "runtime-overrides/device_tools.js").write_text(device_source, encoding="utf-8")
 replace_once("runtime-overrides/device_tools.js",
 '''async function android(userId, args = {}) {''',
 '''async function android(userId, args = {}, options = {}) {''',
