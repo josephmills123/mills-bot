@@ -204,17 +204,30 @@ if "const taskControl = this.activeTelegramTasks.get(userId)" not in start_sourc
           })'''
         start_source = start_source[:device_call.start()] + replacement_call + start_source[device_call.end():]
         start_path.write_text(start_source, encoding="utf-8")
-replace_once("start.js",
-'''      if (this.activeTelegramTasks) this.activeTelegramTasks.delete(userId);''',
-'''      const finishedTask = this.activeTelegramTasks && this.activeTelegramTasks.get(userId);
-      if (finishedTask && finishedTask.statusMessageId && typeof telegram.editText === "function") {
-        const finalLabel = finishedTask.cancelToken && finishedTask.cancelToken.cancelled
-          ? "🛑 Task stopped. The final response is above."
-          : "✅ Task finished. The final response is above.";
-        await telegram.editText(chatId, finishedTask.statusMessageId, finalLabel, { reply_markup: { inline_keyboard: [] } }).catch(() => {});
-      }
-      if (this.activeTelegramTasks) this.activeTelegramTasks.delete(userId);''',
-"close inline task controls after the task ends")
+# Close the task's inline controls in the Telegram handler's finally block.
+start_source = read_text_smart(start_path)
+telegram_match = re.search(r"async\s+incomingTelegram\s*\(\s*message\s*\)", start_source)
+if telegram_match and "const finishedTask =" not in start_source[telegram_match.start():]:
+    telegram_end = start_source.find("async prepareTelegramPrompt", telegram_match.end())
+    if telegram_end < 0:
+        telegram_end = len(start_source)
+    chunk = start_source[telegram_match.start():telegram_end]
+    delete_match = re.search(r"(?m)^(\s*)(?:if \(this\.activeTelegramTasks\) )?this\.activeTelegramTasks\.delete\(userId\);", chunk)
+    if delete_match:
+        indent = delete_match.group(1)
+        cleanup = indent + '''const finishedTask = this.activeTelegramTasks && this.activeTelegramTasks.get(userId);
+''' + indent + '''if (finishedTask && finishedTask.statusMessageId && typeof telegram.editText === "function") {
+''' + indent + '''  const finalLabel = finishedTask.cancelToken && finishedTask.cancelToken.cancelled
+''' + indent + '''    ? "🛑 Task stopped. The final response is above."
+''' + indent + '''    : "✅ Task finished. The final response is above.";
+''' + indent + '''  await telegram.editText(chatId, finishedTask.statusMessageId, finalLabel, { reply_markup: { inline_keyboard: [] } }).catch(() => {});
+''' + indent + '''}
+'''
+        absolute = telegram_match.start() + delete_match.start()
+        start_source = start_source[:absolute] + cleanup + start_source[absolute:]
+        start_path.write_text(start_source, encoding="utf-8")
+    else:
+        print("INFO: Telegram handler has no explicit active-task deletion anchor; callback state still expires at handler completion")
 
 # Handle inline button callbacks, including stop, pause, continue and status.
 replace_once("start.js",
