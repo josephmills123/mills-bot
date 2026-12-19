@@ -51,7 +51,7 @@ hs = s.find("  async incomingTelegram(message) {")
 he = s.find("\n  // Download Telegram media", hs)
 if hs < 0 or he < 0: raise SystemExit("incomingTelegram handler missing")
 h = s[hs:he]
-anchor = '    if (!messageText && !message.media) {'
+anchor = '    let messageText = String(message.text || "").trim();'
 if anchor not in h: raise SystemExit("Telegram command insertion anchor missing")
 cmd = '''    const providerCommand = providerSwitch.parse(messageText);
     if (providerCommand) {
@@ -69,7 +69,7 @@ cmd = '''    const providerCommand = providerSwitch.parse(messageText);
       return;
     }
 '''
-h = h.replace(anchor, cmd + anchor, 1)
+h = h.replace(anchor, anchor + "\\n" + cmd, 1)
 s = s[:hs] + h + s[he:]
 startp.write_text(s, encoding="utf-8")
 promptp = root / "prompts/system_prompt.txt"
