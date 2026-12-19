@@ -239,6 +239,9 @@ jobs:
           python scripts/upgrade-runtime-task-controls.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-response-adapter.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-provider-switch.py "$GITHUB_WORKSPACE"
+          node scripts/provider-switch-smoke.js
           node --check start.js
           node --check src/tools.js
           node --check src/device_tools.js
@@ -324,6 +327,9 @@ jobs:
           python scripts/upgrade-runtime-task-controls.py $env:GITHUB_WORKSPACE
                     python scripts/upgrade-response-adapter.py $env:GITHUB_WORKSPACE
           python scripts/upgrade-runtime-docker.py $env:GITHUB_WORKSPACE
+          python scripts/upgrade-runtime-free-ai.py $env:GITHUB_WORKSPACE
+          python scripts/upgrade-runtime-provider-switch.py $env:GITHUB_WORKSPACE
+          node scripts/provider-switch-smoke.js
           node --check start.js
           node --check src/tools.js
           node --check src/device_tools.js
