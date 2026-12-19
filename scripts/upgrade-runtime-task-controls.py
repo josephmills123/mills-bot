@@ -37,14 +37,14 @@ replace_once("src/telegram.js",
 '''            allowed_updates: ["message"],''',
 '''            allowed_updates: ["message", "callback_query"],''',
 "poll Telegram inline button callbacks")
-// Runtime follow-up patches may already have changed the body of handle().
-{
-  const telegramPath = root / "src/telegram.js";
-  let telegramSource = read_text_smart(telegramPath);
-  if (!telegramSource.includes("answerCallbackQuery")) {
-    const handle = /async handle\\(update\\)\\s*\\{/m.exec(telegramSource);
-    if (!handle) throw new SystemExit("dispatch Telegram inline callbacks: async handle(update) method not found");
-    const callbackBlock = `
+# Runtime follow-up patches may already have changed the body of handle().
+telegram_path = root / "src/telegram.js"
+telegram_source = read_text_smart(telegram_path)
+if "answerCallbackQuery" not in telegram_source:
+    handle = re.search(r"async handle\(update\)\s*\{", telegram_source)
+    if not handle:
+        raise SystemExit("dispatch Telegram inline callbacks: async handle(update) method not found")
+    callback_block = '''
     const callback = update && update.callback_query;
     if (callback) {
       const userId = callback.from && callback.from.id;
@@ -64,20 +64,17 @@ replace_once("src/telegram.js",
       }
       return;
     }
-`;
-    const insertAt = handle.index + handle[0].length;
-    telegramSource = telegramSource.slice(0, insertAt) + callbackBlock + telegramSource.slice(insertAt);
-    telegramPath.write_text(telegramSource, encoding="utf-8");
-  }
-}
-{
-  const telegramPath = root / "src/telegram.js";
-  let telegramSource = read_text_smart(telegramPath);
-  if (!telegramSource.includes("async editText(")) {
-    const anchor = /async sendDocument\\(/m.exec(telegramSource);
-    if (!anchor) throw new SystemExit("add Telegram progress-message editing: sendDocument method not found");
-    const insertAt = anchor.index;
-    const editMethod = `async editText(chatId, messageId, text, extra = {}) {
+'''
+    insert_at = handle.end()
+    telegram_source = telegram_source[:insert_at] + callback_block + telegram_source[insert_at:]
+    telegram_path.write_text(telegram_source, encoding="utf-8")
+
+telegram_source = read_text_smart(telegram_path)
+if "async editText(" not in telegram_source:
+    anchor = re.search(r"async sendDocument\(", telegram_source)
+    if not anchor:
+        raise SystemExit("add Telegram progress-message editing: sendDocument method not found")
+    edit_method = '''async editText(chatId, messageId, text, extra = {}) {
     const payload = {
       chat_id: chatId,
       message_id: messageId,
@@ -97,11 +94,10 @@ replace_once("src/telegram.js",
     }
   }
 
-  `;
-    telegramSource = telegramSource.slice(0, insertAt) + editMethod + telegramSource.slice(insertAt);
-    telegramPath.write_text(telegramSource, encoding="utf-8");
-  }
-}
+  '''
+    insert_at = anchor.start()
+    telegram_source = telegram_source[:insert_at] + edit_method + telegram_source[insert_at:]
+    telegram_path.write_text(telegram_source, encoding="utf-8")
 
 # Wire callback updates into the existing Mills/Favour Telegram clients.
 start_path = root / "start.js"
