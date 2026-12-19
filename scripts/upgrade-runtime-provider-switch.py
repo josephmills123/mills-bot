@@ -97,41 +97,6 @@ cmd = '''    const providerCommand = providerSwitch.parse(messageText);
 '''
 h = h.replace(anchor, anchor + "\n" + cmd, 1)
 s = s[:hs] + h + s[he:]
-# Wire the same provider command into the actual WhatsApp inbound route.
-wa_start = s.find("  async incomingWhatsApp(message) {")
-wa_end = s.find("\n  async incomingTelegram(message) {", wa_start)
-if wa_start < 0 or wa_end < 0:
-    raise SystemExit("incomingWhatsApp handler boundary missing")
-wa_handler = s[wa_start:wa_end]
-wa_anchor = '    users.touch(userId, null, message.pushName, "whatsapp");'
-wa_command = """    const whatsappProviderCommand = providerSwitch.parse(String(message.text || "").trim());
-    if (whatsappProviderCommand) {
-      const agentName = prompt.activeAgent(userId) || "mills";
-      if (!config.isAdmin(userId)) {
-        await this.reply(message.chatId, "Only the operator can change this agent's AI provider.");
-        return;
-      }
-      if (whatsappProviderCommand.provider === "status") {
-        const current = providerSwitch.selected(agentName) || "default";
-        const options = providerSwitch.available().map(item => item.name + " (" + item.model + ")").join(", ");
-        await this.reply(message.chatId, (agentName === "favour" ? "Favour" : "Mills") + " provider: " + current + "\\nAvailable: " + options + "\\nCommands: /provider free-ai, /provider notrack, /provider default");
-        return;
-      }
-      try {
-        const chosen = whatsappProviderCommand.provider === "default" ? providerSwitch.clear(agentName) : providerSwitch.set(agentName, whatsappProviderCommand.provider);
-        const label = chosen === "default" ? "the configured default" : chosen === "apisfreellm" ? "APIsFreeLLM (free-ai)" : "NoTrack Uncensored";
-        await this.reply(message.chatId, (agentName === "favour" ? "Favour" : "Mills") + " switched to " + label + ". Your existing conversation history is preserved for the next turn.");
-      } catch (error) {
-        await this.reply(message.chatId, "Provider switch not completed: " + String(error && error.message || error));
-      }
-      return;
-    }
-"""
-if wa_anchor not in wa_handler:
-    raise SystemExit("WhatsApp users.touch anchor missing")
-if "whatsappProviderCommand" not in wa_handler:
-    wa_handler = wa_handler.replace(wa_anchor, wa_anchor + "\n" + wa_command, 1)
-s = s[:wa_start] + wa_handler + s[wa_end:]
 startp.write_text(s, encoding="utf-8")
 promptp = root / "prompts/system_prompt.txt"
 if promptp.exists():
