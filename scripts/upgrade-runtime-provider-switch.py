@@ -99,7 +99,7 @@ h = h.replace(anchor, anchor + "\n" + cmd, 1)
 s = s[:hs] + h + s[he:]
 # Wire the same provider command into the actual WhatsApp inbound route.
 wa_start = s.find("  async incomingWhatsApp(message) {")
-wa_end = s.find("\\n  async incomingTelegram(message) {", wa_start)
+wa_end = s.find("\n  async incomingTelegram(message) {", wa_start)
 if wa_start < 0 or wa_end < 0:
     raise SystemExit("incomingWhatsApp handler boundary missing")
 wa_handler = s[wa_start:wa_end]
@@ -130,7 +130,7 @@ wa_command = """    const whatsappProviderCommand = providerSwitch.parse(String(
 if wa_anchor not in wa_handler:
     raise SystemExit("WhatsApp users.touch anchor missing")
 if "whatsappProviderCommand" not in wa_handler:
-    wa_handler = wa_handler.replace(wa_anchor, wa_anchor + "\\n" + wa_command, 1)
+    wa_handler = wa_handler.replace(wa_anchor, wa_anchor + "\n" + wa_command, 1)
 s = s[:wa_start] + wa_handler + s[wa_end:]
 startp.write_text(s, encoding="utf-8")
 promptp = root / "prompts/system_prompt.txt"
