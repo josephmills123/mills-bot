@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 from pathlib import Path
 import sys
+import re
+import json
 root = Path(sys.argv[1]).resolve()
 module_lines = [
 r'"use strict";',
@@ -116,6 +118,6 @@ for rel in ["start.js", "src/whatsapp.js"]:
     lines = source.splitlines()
     hits = []
     for i, line in enumerate(lines):
-        if regex.search(r"messages\\.upsert|messages\\.update|onMessage|onMessages|incomingWhatsApp|whatsapp.*message|message.*whatsapp|handleMessage", line, regex.I):
+        if re.search(r"messages\\.upsert|messages\\.update|onMessage|onMessages|incomingWhatsApp|whatsapp.*message|message.*whatsapp|handleMessage", line, re.I):
             hits.append({"line": i + 1, "excerpt": "\\n".join(lines[max(0, i - 5):min(len(lines), i + 10)])})
     print("WHATSAPP_ROUTE_INSPECTION " + rel + " " + json.dumps(hits[:30]))
