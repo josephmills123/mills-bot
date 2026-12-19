@@ -70,9 +70,14 @@ replace_once("src/telegram.js",
     telegramPath.write_text(telegramSource, encoding="utf-8");
   }
 }
-replace_once("src/telegram.js",
-'''  async sendMenu(chatId) {''',
-'''  async editText(chatId, messageId, text, extra = {}) {
+{
+  const telegramPath = root / "src/telegram.js";
+  let telegramSource = read_text_smart(telegramPath);
+  if (!telegramSource.includes("async editText(")) {
+    const anchor = /async sendDocument\\(/m.exec(telegramSource);
+    if (!anchor) throw new SystemExit("add Telegram progress-message editing: sendDocument method not found");
+    const insertAt = anchor.index;
+    const editMethod = `async editText(chatId, messageId, text, extra = {}) {
     const payload = {
       chat_id: chatId,
       message_id: messageId,
@@ -92,8 +97,11 @@ replace_once("src/telegram.js",
     }
   }
 
-  async sendMenu(chatId) {''',
-"add Telegram progress-message editing")
+  `;
+    telegramSource = telegramSource.slice(0, insertAt) + editMethod + telegramSource.slice(insertAt);
+    telegramPath.write_text(telegramSource, encoding="utf-8");
+  }
+}
 
 # Wire callback updates into the existing Mills/Favour Telegram clients.
 start_path = root / "start.js"
