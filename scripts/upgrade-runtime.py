@@ -12,7 +12,7 @@ def read_text_smart(path):
         decoded = raw.decode("utf-8")
     except UnicodeDecodeError:
         decoded = raw.decode("cp1252")
-    return decoded.replace("\\r\\n", "\\n").replace("\\r", "\\n")
+    return decoded.replace("\r\n", "\n").replace("\r", "\n")
 
 
 missing_patches = []
