@@ -14,6 +14,7 @@ on:
       - "scripts/upgrade-runtime.py"
       - "scripts/upgrade-runtime-free-ai.py"
       - "scripts/upgrade-runtime-provider-switch.py"
+      - "scripts/provider-switch-smoke.js"
       - "scripts/upgrade-runtime-followups.py"
       - "scripts/task-control-smoke.js"
       - "scripts/upgrade-runtime-task-controls.py"
@@ -109,6 +110,7 @@ jobs:
           cp scripts/upgrade-runtime.py "$APP_DIR/scripts/upgrade-runtime.py"
           cp scripts/upgrade-runtime-free-ai.py "$APP_DIR/scripts/upgrade-runtime-free-ai.py"
           cp scripts/upgrade-runtime-provider-switch.py "$APP_DIR/scripts/upgrade-runtime-provider-switch.py"
+          cp scripts/provider-switch-smoke.js "$APP_DIR/scripts/provider-switch-smoke.js"
           cp scripts/upgrade-runtime-followups.py "$APP_DIR/scripts/upgrade-runtime-followups.py"
           cp scripts/upgrade-runtime-task-controls.py "$APP_DIR/scripts/upgrade-runtime-task-controls.py"
           cp scripts/task-control-smoke.js "$APP_DIR/scripts/task-control-smoke.js"
@@ -136,6 +138,7 @@ jobs:
           python scripts/upgrade-runtime-docker.py .
           python scripts/upgrade-runtime-free-ai.py .
           python scripts/upgrade-runtime-provider-switch.py .
+          node scripts/provider-switch-smoke.js
           python scripts/validate-skill-system.py .
           node --check start.js
           node --check src/provider_switch.js
