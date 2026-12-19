@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "scripts/upgrade-runtime.py"
+      - "scripts/upgrade-runtime-free-ai.py"
       - "scripts/favour-local-smoke.js"
       - "scripts/mills-model-smoke.js"
       - "scripts/mills-provider-format-smoke.js"
@@ -78,6 +79,7 @@ jobs:
           node scripts/patch-upgrade.js
           npm ci
           python upgrade-runtime.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
           node --check scripts/favour-local-smoke.js
       - name: Restore Favour local vision model cache
         uses: actions/cache@v4
