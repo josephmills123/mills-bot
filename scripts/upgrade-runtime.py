@@ -6,6 +6,13 @@ import sys
 import subprocess
 root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path.cwd()
 
+# GitHub Windows runners may use a legacy cp1252 locale. Runtime source and
+# prompts contain Unicode, so every default Path.write_text call must be UTF-8.
+_path_write_text = Path.write_text
+def _write_text_utf8(self, data, encoding=None, errors=None, newline=None):
+    return _path_write_text(self, data, encoding=encoding or "utf-8", errors=errors, newline=newline)
+Path.write_text = _write_text_utf8
+
 def read_text_smart(path):
     raw = path.read_bytes()
     try:
