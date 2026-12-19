@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import sys
+root=Path(sys.argv[1]).resolve()
+p=root/'src/provider_switch.js'
+module=r'''"use strict";
+const fs=require("fs"),path=require("path"),config=require("./config"),{Auth}=require("./auth");
+const DEFAULT_ORDER="apisfreellm,gemini,deepseek,openrouter,groq,nvidia,mistral,cloudflare,notrack";
+function file(){return path.join(config.DATA_DIR,"agent-provider-selections.json")}
+function read(){try{return JSON.parse(fs.readFileSync(file(),"utf8"))}catch{return {}}}
+function alias(v){const x=String(v||"").trim().toLowerCase().replace(/[_\\s]+/g,"-");if(["free","free-ai","free-llm","apisfreellm","apis-free-llm"].includes(x))return "apisfreellm";if(["uncensored","uncensored-ai","notrack","notrack-uncensored"].includes(x))return "notrack";if(["default","auto","automatic","reset","normal"].includes(x))return "default";return x}
+function selected(agent){return alias(read()[String(agent||"mills").toLowerCase()])||""}
+function available(){return new Auth({...process.env,AI_PROVIDER_ORDER:DEFAULT_ORDER}).providers.map(x=>({id:x.providerName==="APIsFreeLLM"?"apisfreellm":x.providerName==="NoTrack Uncensored"?"notrack":x.providerName.toLowerCase().replace(/[^a-z0-9]+/g,""),name:x.providerName,model:x.model}))}
+function clear(agent){const d=read();delete d[String(agent||"mills").toLowerCase()];fs.mkdirSync(config.DATA_DIR,{recursive:true});fs.writeFileSync(file(),JSON.stringify(d,null,2)+"\\n",{mode:0o600});return "default"}
+function set(agent,provider){const n=alias(provider);if(n==="default")return clear(agent);if(!new Auth({...process.env,AI_PROVIDER_ORDER:n}).providers.length){if(n==="notrack")throw new Error("NoTrack is not configured. Add NOTRACK_API_KEY as a private GitHub Actions secret, then restart the agents.");throw new Error("Provider is not configured: "+n)}const d=read();d[String(agent||"mills").toLowerCase()]=n;fs.mkdirSync(config.DATA_DIR,{recursive:true});fs.writeFileSync(file(),JSON.stringify(d,null,2)+"\\n",{mode:0o600});return n}
+function orderFor(provider){const n=alias(provider),rest=String(process.env.AI_PROVIDER_ORDER||DEFAULT_ORDER).split(/[,\\s]+/).map(x=>x.toLowerCase()).filter(x=>x&&x!==n);return [n,...rest].join(",")}
+function parse(t){const v=String(t||"").trim();if(/^(?:\\/provider|\\/ai|provider|switch(?:\\s+to)?|use)\\s+(?:the\\s+)?(?:default|auto|automatic|reset|normal)$/i.test(v))return {provider:"default"};if(/^(?:\\/provider|\\/ai|provider|switch(?:\\s+to)?|use)\\s+(?:the\\s+)?(?:status|list)$/i.test(v))return {provider:"status"};const m=v.match(/^(?:\\/provider|\\/ai|provider|switch(?:\\s+to)?|use)\\s+(?:the\\s+)?(free(?:-ai)?|free-llm|apisfreellm|apis-free-llm|notrack|uncensored(?:-ai)?)$/i);return m?{provider:alias(m[1])}:null}
+module.exports={selected,available,set,clear,orderFor,parse};
+'''
+p.write_text(module,encoding='utf-8')
+startp=root/'start.js'; s=startp.read_text(encoding='utf-8')
+if 'require("./src/provider_switch")' not in s:s=s.replace('"use strict";','"use strict";\\nconst providerSwitch = require("./src/provider_switch");',1)
+a=s.find('  getAgentClient(agentName = "mills") {'); b=s.find('\\n  async boot() {',a)
+if a<0 or b<0: raise SystemExit('getAgentClient block missing')
+m=s[a:b]
+m=m.replace('const key = String(agentName || "mills").toLowerCase();','const agentKey = String(agentName || "mills").toLowerCase();\\n    const selectedProvider = providerSwitch.selected(agentKey);\\n    const key = agentKey + ":" + (selectedProvider || "default");')
+m=m.replace('key === "favour"','agentKey === "favour"').replace('key === "mills"','agentKey === "mills"')
+m=m.replace('if (agentKey === "favour" && config.env("FAVOUR_LOCAL_LLM", "true").toLowerCase() !== "false") {','if (agentKey === "favour" && !selectedProvider && config.env("FAVOUR_LOCAL_LLM", "true").toLowerCase() !== "false") {')
+old='''        const favourAuth = agentKey === "favour"
+          ? new authModule.Auth({ ...process.env, AI_PROVIDER_ORDER: config.env("FAVOUR_AI_PROVIDER_ORDER", "gemini,openrouter,groq,deepseek,nvidia,mistral,cloudflare") })
+          : this.auth;
+        client = new Client(favourAuth);
+'''
+new='''        const selectedAuth = selectedProvider
+          ? new authModule.Auth({ ...process.env, AI_PROVIDER_ORDER: providerSwitch.orderFor(selectedProvider) })
+          : agentKey === "favour"
+            ? new authModule.Auth({ ...process.env, AI_PROVIDER_ORDER: config.env("FAVOUR_AI_PROVIDER_ORDER", "apisfreellm,gemini,openrouter,groq,deepseek,nvidia,mistral,cloudflare,notrack") })
+            : this.auth;
+        client = new Client(selectedAuth);
+'''
+if old not in m and 'providerSwitch.orderFor(selectedProvider)' not in m: raise SystemExit('agent provider construction anchor missing')
+m=m.replace(old,new,1).replace('client.model = modelSwitch.current(this.auth.model);','if (!selectedProvider) client.model = modelSwitch.current(this.auth.model);')
+s=s[:a]+m+s[b:]
+hs=s.find('  async incomingTelegram(message) {'); he=s.find('\\n  // Download Telegram media',hs)
+if hs<0 or he<0: raise SystemExit('incomingTelegram handler missing')
+h=s[hs:he]; anchor='    if (!messageText && !message.media) {'
+if anchor not in h: raise SystemExit('Telegram command insertion anchor missing')
+cmd='''    const providerCommand = providerSwitch.parse(messageText);
+    if (providerCommand) {
+      if (!config.isAdmin(telegramUserId)) { await telegram.sendText(chatId, "Only the operator can change this agent's AI provider."); return; }
+      if (providerCommand.provider === "status") {
+        const current = providerSwitch.selected(botName) || "default";
+        const options = providerSwitch.available().map(item => item.name + " (" + item.model + ")").join(", ");
+        await telegram.sendText(chatId, (botName === "favour" ? "Favour" : "Mills") + " provider: " + current + "\\nAvailable: " + options + "\\nCommands: /provider free-ai, /provider notrack, /provider default"); return;
+      }
+      try {
+        const chosen = providerCommand.provider === "default" ? providerSwitch.clear(botName) : providerSwitch.set(botName, providerCommand.provider);
+        const label = chosen === "default" ? "the configured default" : chosen === "apisfreellm" ? "APIsFreeLLM (free-ai)" : "NoTrack Uncensored";
+        await telegram.sendText(chatId, (botName === "favour" ? "Favour" : "Mills") + " switched to " + label + ". Your existing conversation history is preserved for the next turn.");
+      } catch (error) { await telegram.sendText(chatId, "Provider switch not completed: " + String(error && error.message || error)); }
+      return;
+    }
+'''
+h=h.replace(anchor,cmd+anchor,1); s=s[:hs]+h+s[he:]
+startp.write_text(s,encoding='utf-8')
+promptp=root/'prompts/system_prompt.txt'
+if promptp.exists():
+ q=promptp.read_text(encoding='utf-8')
+ if '## AI provider switching' not in q: promptp.write_text(q+'\\n\\n## AI provider switching\\nUse `/provider free-ai` for the free keyless provider, `/provider notrack` for NoTrack when its private key is configured, `/provider default` to restore the normal brain, and `/provider status` to inspect availability. Switching preserves this agent conversation history and identity. Never claim NoTrack is active without its configured key.\\n',encoding='utf-8')
+if 'providerSwitch.parse(messageText)' not in s or 'providerSwitch.orderFor(selectedProvider)' not in s: raise SystemExit('provider switch routing incomplete')
+print('AGENT_PROVIDER_SWITCH_OK: independent Mills/Favour provider selection with preserved transcripts.')
