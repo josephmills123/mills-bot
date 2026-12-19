@@ -124,8 +124,6 @@ jobs:
           cp scripts/upgrade-runtime.py "$GITHUB_WORKSPACE/upgrade-runtime.py"
           python upgrade-runtime.py "$GITHUB_WORKSPACE"
           node --check start.js
-          node --check src/provider_switch.js
-          node scripts/free-ai-live-smoke.js
           node --check src/model_switch.js
           node --check src/device_tools.js
           python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
@@ -134,6 +132,8 @@ jobs:
           python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-provider-switch.py "$GITHUB_WORKSPACE"
+          node --check src/provider_switch.js
+          node scripts/free-ai-live-smoke.js
           node --check start.js
           node --check src/tools.js
           node --check src/device_tools.js
