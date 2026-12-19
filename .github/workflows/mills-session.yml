@@ -10,6 +10,7 @@ on:
     paths:
       - "scripts/upgrade-runtime.py"
       - "scripts/upgrade-runtime-free-ai.py"
+      - "scripts/upgrade-runtime-provider-switch.py"
       - "scripts/upgrade-runtime-followups.py"
       - "scripts/task-control-smoke.js"
       - "scripts/upgrade-runtime-task-controls.py"
@@ -39,7 +40,8 @@ env:
   DEEPSEEK_BASE_URL: https://api.sandbase.ai/v1
   DEEPSEEK_MODEL: deepseek/deepseek-v4.1-flash:free
   DEEPSEEK_ALLOWED_MODELS: deepseek/deepseek-v4.1-flash:free
-  AI_PROVIDER_ORDER: ${{ vars.AI_PROVIDER_ORDER || 'gemini,deepseek,openrouter' }}
+  AI_PROVIDER_ORDER: ${{ vars.AI_PROVIDER_ORDER || 'apisfreellm,gemini,deepseek,openrouter' }}
+  NOTRACK_API_KEY: ${{ secrets.NOTRACK_API_KEY }}
   AI_MAX_PROVIDER_FALLBACKS: "5"
   OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
   OPENROUTER_BASE_URL: https://openrouter.ai/api/v1
@@ -101,7 +103,7 @@ jobs:
           DEST="$RUNNER_TEMP/mills-package"
           PATCH_DIR="$RUNNER_TEMP/mills-patch-assets"
           mkdir -p "$DEST" "$PATCH_DIR/scripts" "$PATCH_DIR/runtime-overrides" "$PATCH_DIR/runtime"
-          for file in patch-upgrade.js upgrade-runtime.py upgrade-runtime-free-ai.py upgrade-runtime-followups.py upgrade-runtime-task-controls.py upgrade-runtime-docker.py upgrade-response-adapter.py validate-skill-system.py task-heartbeat.js shell-smoke.js browser-smoke.js android-device-smoke.js windows-device-smoke.js favour-local-smoke.js network-diagnostics.js task-control-smoke.js; do
+          for file in patch-upgrade.js upgrade-runtime.py upgrade-runtime-free-ai.py upgrade-runtime-provider-switch.py upgrade-runtime-followups.py upgrade-runtime-task-controls.py upgrade-runtime-docker.py upgrade-response-adapter.py validate-skill-system.py task-heartbeat.js shell-smoke.js browser-smoke.js android-device-smoke.js windows-device-smoke.js favour-local-smoke.js network-diagnostics.js task-control-smoke.js; do
             cp "scripts/$file" "$PATCH_DIR/scripts/$file"
           done
           cp runtime-overrides/*.js "$PATCH_DIR/runtime-overrides/"
@@ -122,6 +124,8 @@ jobs:
           cp scripts/upgrade-runtime.py "$GITHUB_WORKSPACE/upgrade-runtime.py"
           python upgrade-runtime.py "$GITHUB_WORKSPACE"
           node --check start.js
+          node --check src/provider_switch.js
+          node scripts/free-ai-live-smoke.js
           node --check src/model_switch.js
           node --check src/device_tools.js
           python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
@@ -129,6 +133,7 @@ jobs:
           python scripts/upgrade-response-adapter.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-provider-switch.py "$GITHUB_WORKSPACE"
           node --check start.js
           node --check src/tools.js
           node --check src/device_tools.js
