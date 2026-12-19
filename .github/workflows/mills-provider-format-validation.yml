@@ -7,6 +7,7 @@ on:
       - "scripts/mills-provider-format-smoke.js"
       - "scripts/upgrade-response-adapter.py"
       - "scripts/upgrade-runtime.py"
+      - "scripts/upgrade-runtime-free-ai.py"
       - "mills-bot-upgrade.zip"
       - ".github/workflows/mills-provider-format-validation.yml"
   workflow_dispatch:
@@ -70,6 +71,7 @@ jobs:
           node scripts/patch-upgrade.js
           npm ci
           python upgrade-runtime.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
           node --check src/client.js
       - name: Send a real tool-call prompt to every configured provider
         run: node scripts/mills-provider-format-smoke.js
