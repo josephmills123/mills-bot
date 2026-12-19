@@ -8,6 +8,7 @@ on:
       - "scripts/upgrade-runtime.py"
       - "scripts/upgrade-runtime-free-ai.py"
       - "scripts/upgrade-runtime-provider-switch.py"
+      - "scripts/provider-switch-smoke.js"
       - "scripts/upgrade-runtime-followups.py"
       - "scripts/task-control-smoke.js"
       - "scripts/upgrade-runtime-task-controls.py"
@@ -50,6 +51,7 @@ jobs:
           python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-provider-switch.py "$GITHUB_WORKSPACE"
+          node scripts/provider-switch-smoke.js
           python scripts/validate-skill-system.py "$GITHUB_WORKSPACE"
       - name: Syntax checks and tests
         run: |
