@@ -6,6 +6,7 @@ on:
       - "scripts/upgrade-runtime.py"
       - "scripts/upgrade-runtime-free-ai.py"
       - "scripts/upgrade-runtime-provider-switch.py"
+      - "scripts/provider-switch-smoke.js"
       - "scripts/favour-local-smoke.js"
       - "scripts/mills-model-smoke.js"
       - "scripts/mills-provider-format-smoke.js"
@@ -83,6 +84,7 @@ jobs:
           python upgrade-runtime.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-provider-switch.py "$GITHUB_WORKSPACE"
+          node scripts/provider-switch-smoke.js
           node --check scripts/favour-local-smoke.js
       - name: Restore Favour local vision model cache
         uses: actions/cache@v4
