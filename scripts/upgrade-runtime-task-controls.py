@@ -37,11 +37,14 @@ replace_once("src/telegram.js",
 '''            allowed_updates: ["message"],''',
 '''            allowed_updates: ["message", "callback_query"],''',
 "poll Telegram inline button callbacks")
-replace_once("src/telegram.js",
-'''  async handle(update) {
-    const message = update.message;
-    if (!message) return;''',
-'''  async handle(update) {
+// Runtime follow-up patches may already have changed the body of handle().
+{
+  const telegramPath = root / "src/telegram.js";
+  let telegramSource = read_text_smart(telegramPath);
+  if (!telegramSource.includes("answerCallbackQuery")) {
+    const handle = /async handle\\(update\\)\\s*\\{/m.exec(telegramSource);
+    if (!handle) throw new SystemExit("dispatch Telegram inline callbacks: async handle(update) method not found");
+    const callbackBlock = `
     const callback = update && update.callback_query;
     if (callback) {
       const userId = callback.from && callback.from.id;
@@ -61,9 +64,12 @@ replace_once("src/telegram.js",
       }
       return;
     }
-    const message = update && update.message;
-    if (!message) return;''',
-"dispatch Telegram inline callbacks")
+`;
+    const insertAt = handle.index + handle[0].length;
+    telegramSource = telegramSource.slice(0, insertAt) + callbackBlock + telegramSource.slice(insertAt);
+    telegramPath.write_text(telegramSource, encoding="utf-8");
+  }
+}
 replace_once("src/telegram.js",
 '''  async sendMenu(chatId) {''',
 '''  async editText(chatId, messageId, text, extra = {}) {
