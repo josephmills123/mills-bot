@@ -5,6 +5,7 @@ on:
     paths:
       - "scripts/upgrade-runtime.py"
       - "scripts/upgrade-runtime-free-ai.py"
+      - "scripts/upgrade-runtime-provider-switch.py"
       - "scripts/favour-local-smoke.js"
       - "scripts/mills-model-smoke.js"
       - "scripts/mills-provider-format-smoke.js"
@@ -29,7 +30,8 @@ jobs:
       DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
       DEEPSEEK_BASE_URL: https://api.sandbase.ai/v1
       DEEPSEEK_MODEL: deepseek/deepseek-v4.1-flash:free
-      AI_PROVIDER_ORDER: ${{ vars.AI_PROVIDER_ORDER || 'gemini,deepseek,openrouter' }}
+      AI_PROVIDER_ORDER: ${{ vars.AI_PROVIDER_ORDER || 'apisfreellm,gemini,deepseek,openrouter' }}
+  NOTRACK_API_KEY: ${{ secrets.NOTRACK_API_KEY }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       OPENROUTER_BASE_URL: https://openrouter.ai/api/v1
       OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
@@ -80,6 +82,7 @@ jobs:
           npm ci
           python upgrade-runtime.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-provider-switch.py "$GITHUB_WORKSPACE"
           node --check scripts/favour-local-smoke.js
       - name: Restore Favour local vision model cache
         uses: actions/cache@v4
