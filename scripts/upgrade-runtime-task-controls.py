@@ -645,8 +645,85 @@ If an automated search route presents a CAPTCHA or image-grid challenge, do not 
 """
     if "## research access fallback" not in text:
         system.write_text(text.rstrip() + addition, encoding="utf-8")
+    text = read_text_smart(system)
+    intent_policy = """
 
-# Count unique registrations by channel; Telegram access remains admin-only.
+## interpret shorthand, preserve state, and execute
+The operator often gives short, compressed instructions. Infer the intended outcome from the whole message and current context; do not reject a task merely because it is not written as a complete specification. Break broad requests such as "set up the Windows browser sign-in and the rest" into concrete steps, inspect the current Windows/browser state, and begin safe reversible setup immediately. Ask one short question only when a missing choice blocks progress (for example, which account or website to sign into). Never say you cannot set up a browser sign-in when the browser tools and Windows worker are available.
+
+Preserve existing browser profiles, bookmarks, passwords, cookies, history, downloads and other user data by default. Phrases such as "without data" or "without losing data" are not permission to clear browser data, reset a profile, remove accounts, or erase files. If the wording could mean either "without using mobile data" or "without losing saved browser data", ask one concise clarification before taking a network-dependent or destructive step. Do not clear or reset anything unless the operator explicitly asks for that exact change. For sign-in, open the requested browser/profile and reach the sign-in flow; never invent credentials or claim the account is signed in until the page confirms it. If credentials or a one-time code are required, stop at that screen and ask the operator to complete that step.
+
+For every multi-step task, send a brief progress update after each meaningful checkpoint (started, opened, signed in/blocked, downloaded, installed, verified, screenshot sent). Report the actual result and next step, not vague "working" messages. If an app/site is already open, inspect it and continue from the current state instead of restarting or repeating actions. Never loop the same URL or action: after one failure, inspect the error and choose a different route or ask for the missing input.
+"""
+    if "## interpret shorthand, preserve state, and execute" not in text:
+        system.write_text(text.rstrip() + intent_policy, encoding="utf-8")
+
+# Route reply-keyboard and typed slash controls into the active Telegram task.
+replace_once("src/telegram.js",
+'''      "⏭ Continue": "continue",
+      "🛑 Stop": "/stop",''',
+'''      "⏸ Pause": "pause",
+      "⏭ Continue": "continue",
+      "🛑 Stop": "stop",''',
+"route reply-keyboard task controls into active task handler")
+replace_once("src/telegram.js",
+'''    const text = keyboardRoutes[rawText] || rawText;''',
+'''    const taskControlRoutes = {
+      "/stop": "stop", "/cancel": "stop", "/abort": "stop",
+      "/pause": "pause", "/continue": "continue", "/resume": "continue"
+    };
+    const text = keyboardRoutes[rawText] || taskControlRoutes[rawText.toLowerCase()] || rawText;''',
+"route typed slash task controls into active task handler")
+replace_once("src/telegram.js",
+'''            [{ text: "🤝 Both" }, { text: "⏭ Continue" }, { text: "🛑 Stop" }],''',
+'''            [{ text: "🤝 Both" }, { text: "⏸ Pause" }, { text: "⏭ Continue" }, { text: "🛑 Stop" }],''',
+"show Pause alongside Continue and Stop in Telegram menu")
+
+# Make text-based controls behave like inline callback controls while a task is active.
+replace_once("start.js",
+'''      if (runningTask && stopRequest) {
+        if (runningTask.cancelToken) runningTask.cancelToken.cancelled = true;
+        runningTask.status = "cancelling";
+        await telegram.sendText(chatId, "🛑 Stop requested. I'll let the current non-interruptible tool finish safely, then stop before starting another action.");
+        return;
+      }
+      const statusRequest =''',
+'''      if (runningTask && stopRequest) {
+        if (runningTask.cancelToken) runningTask.cancelToken.cancelled = true;
+        if (runningTask.pauseToken) {
+          runningTask.pauseToken.paused = false;
+          for (const wake of (runningTask.pauseToken.waiters || []).splice(0)) { try { wake(); } catch {} }
+        }
+        runningTask.status = "cancelling";
+        await telegram.sendText(chatId, "🛑 Stop requested. The current action is being cancelled at its next safe checkpoint; no new action will start.");
+        return;
+      }
+      const pauseRequest = /^(?:pause|hold)(?:\s+(?:task|job|work))?[.!]?$/i.test(incoming);
+      if (runningTask && pauseRequest) {
+        if (runningTask.pauseToken) runningTask.pauseToken.paused = true;
+        runningTask.status = "pause requested";
+        await telegram.sendText(chatId, "⏸ Pause requested. I'll pause before the next model/tool step; an already-running device action may finish first.");
+        return;
+      }
+      const continueRequest = /^(?:continue|resume|unpause)(?:\s+(?:task|job|work))?[.!]?$/i.test(incoming);
+      if (runningTask && continueRequest) {
+        if (runningTask.pauseToken) {
+          runningTask.pauseToken.paused = false;
+          for (const wake of (runningTask.pauseToken.waiters || []).splice(0)) { try { wake(); } catch {} }
+        }
+        if (runningTask.cancelToken && runningTask.cancelToken.cancelled) {
+          await telegram.sendText(chatId, "This task has already been stopped. Send the original request again to start a new task.");
+          return;
+        }
+        runningTask.status = "running";
+        await telegram.sendText(chatId, "▶️ Continuing from the current checkpoint.");
+        return;
+      }
+      const statusRequest =''',
+"support pause continue and reliable stop from typed Telegram controls")
+
+# Add regression assertions for the new intent policy and keyboard routes.
+
 replace_once("src/users.js",
 '''function touch(userId, username = null, firstName = null) {''',
 '''function touch(userId, username = null, firstName = null, platform = null) {''',
