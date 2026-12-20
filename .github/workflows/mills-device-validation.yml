@@ -133,7 +133,7 @@ jobs:
           $patchOverrides = Join-Path $patchDir "runtime-overrides"
           $patchRuntime = Join-Path $patchDir "runtime"
           New-Item -ItemType Directory -Force -Path $destination, $patchScripts, $patchOverrides, $patchRuntime | Out-Null
-          $files = @("patch-upgrade.js","upgrade-runtime.py","upgrade-runtime-followups.py","upgrade-runtime-task-controls.py","upgrade-runtime-docker.py","upgrade-response-adapter.py","validate-skill-system.py","task-heartbeat.js","shell-smoke.js","browser-smoke.js","android-device-smoke.js","windows-device-smoke.js","favour-local-smoke.js","network-diagnostics.js","task-control-smoke.js")
+          $files = @("patch-upgrade.js","upgrade-runtime.py","upgrade-runtime-followups.py","upgrade-runtime-task-controls.py","upgrade-runtime-docker.py","upgrade-response-adapter.py","upgrade-runtime-provider-switch.py","upgrade-runtime-toolcalling.py","upgrade-runtime-free-ai.py","validate-skill-system.py","task-heartbeat.js","shell-smoke.js","browser-smoke.js","android-device-smoke.js","windows-device-smoke.js","favour-local-smoke.js","network-diagnostics.js","task-control-smoke.js","everyday-tools-smoke.js","tool-retry-smoke.js")
           foreach ($file in $files) { Copy-Item -Path (Join-Path "scripts" $file) -Destination (Join-Path $patchScripts $file) -Force }
           Copy-Item -Path "runtime-overrides/*.js" -Destination $patchOverrides -Force
           Copy-Item -Path "runtime/Dockerfile" -Destination (Join-Path $patchRuntime "Dockerfile") -Force
@@ -145,7 +145,7 @@ jobs:
           Copy-Item -Path (Join-Path $patchScripts "*") -Destination "scripts" -Force
           Copy-Item -Path (Join-Path $patchOverrides "*") -Destination "runtime-overrides" -Force
           Copy-Item -Path (Join-Path $patchRuntime "*") -Destination "runtime" -Force
-          python -m py_compile scripts/upgrade-runtime.py scripts/upgrade-runtime-followups.py scripts/upgrade-runtime-task-controls.py scripts/upgrade-runtime-docker.py
+          python -m py_compile scripts/upgrade-runtime.py scripts/upgrade-runtime-free-ai.py scripts/upgrade-runtime-provider-switch.py scripts/upgrade-runtime-toolcalling.py scripts/upgrade-runtime-followups.py scripts/upgrade-runtime-task-controls.py scripts/upgrade-runtime-docker.py scripts/upgrade-response-adapter.py
           python scripts/upgrade-runtime.py $env:GITHUB_WORKSPACE
           python scripts/upgrade-runtime-free-ai.py $env:GITHUB_WORKSPACE
           python scripts/upgrade-runtime-provider-switch.py $env:GITHUB_WORKSPACE
@@ -160,7 +160,10 @@ jobs:
           Copy-Item -Path "runtime-overrides/team.js" -Destination "src/team.js" -Force
           node --check src/tools.js
           node --check src/device_tools.js
+          node --check src/everyday_tools.js
           node scripts/task-control-smoke.js
+          node scripts/everyday-tools-smoke.js
+          node scripts/tool-retry-smoke.js
       - name: Test Windows apps, installation, launch and screenshot
         shell: pwsh
         run: node scripts/windows-device-smoke.js
