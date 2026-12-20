@@ -29,14 +29,16 @@ if missing:
 if "Never submit a form" in text or "research-only" in text:
     raise SystemExit("FAIL: obsolete research-only prohibition still present")
 
-if "## Installed skill catalogue (loaded at startup)" not in system_prompt.read_text(encoding="utf-8"):
-    raise SystemExit("FAIL: installed skill catalogue is not injected into the live agent system prompt")
+system_prompt = root / "prompts" / "system_prompt.txt"
+if not system_prompt.is_file():
+    raise SystemExit("FAIL: primary Mills/Favour system prompt is missing")
 live_prompt = system_prompt.read_text(encoding="utf-8")
+if "## Installed skill catalogue (loaded at startup)" not in live_prompt:
+    raise SystemExit("FAIL: installed skill catalogue is not injected into the live agent system prompt")
 for marker in ("Security Benchmark & Validation", "102/104", "98.08%", "Decepticon's reported performance"):
     if marker.lower() not in live_prompt.lower():
         raise SystemExit("FAIL: security benchmark skill content is not visible to the live agent prompt: " + marker)
-system_prompt = root / "prompts" / "system_prompt.txt"
-if not system_prompt.is_file() or "## dynamic skill creation and use" not in system_prompt.read_text(encoding="utf-8"):
+if "## dynamic skill creation and use" not in live_prompt:
     raise SystemExit("FAIL: the primary Mills/Favour system prompt does not enable skill creation and use")
 forex_skill = root / "skills" / "forex-analysis" / "SKILL.md"
 forex_sources = root / "skills" / "forex-analysis" / "references" / "SOURCES.md"
