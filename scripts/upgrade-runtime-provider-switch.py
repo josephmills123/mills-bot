@@ -121,3 +121,30 @@ for rel in ["start.js", "src/whatsapp.js"]:
         if re.search(r"messages\\.upsert|messages\\.update|onMessage|onMessages|incomingWhatsApp|whatsapp.*message|message.*whatsapp|handleMessage", line, re.I):
             hits.append({"line": i + 1, "excerpt": "\\n".join(lines[max(0, i - 5):min(len(lines), i + 10)])})
     print("WHATSAPP_ROUTE_INSPECTION " + rel + " " + json.dumps(hits[:30]))
+
+
+# Final prompt assembly: run after all other runtime patches so skill context
+# cannot be overwritten by a later provider/task prompt update.
+skill_root = root / "skills"
+if not (skill_root / "INDEX.md").is_file():
+    skill_root = Path(__file__).resolve().parent.parent / "skills"
+index_path = skill_root / "INDEX.md"
+prompt_path = root / "prompts" / "system_prompt.txt"
+if not index_path.is_file():
+    raise SystemExit("FAIL: reusable skill index unavailable to runtime prompt assembly")
+if not prompt_path.is_file():
+    raise SystemExit("FAIL: primary agent system prompt unavailable")
+skill_files = sorted(skill_root.glob("*/SKILL.md")) + sorted(skill_root.glob("*/references/*.md"))
+parts = [
+    "## Installed skill catalogue (loaded at startup)",
+    index_path.read_text(encoding="utf-8"),
+    "## Full installed skill instructions and references",
+]
+for skill_file in skill_files:
+    parts.append("\\n### " + str(skill_file.relative_to(skill_root)) + "\\n" + skill_file.read_text(encoding="utf-8"))
+prompt = prompt_path.read_text(encoding="utf-8")
+marker = "## Installed skill catalogue (loaded at startup)"
+if marker in prompt:
+    prompt = prompt.split(marker, 1)[0].rstrip()
+prompt_path.write_text(prompt.rstrip() + "\\n\\n" + "\\n\\n".join(parts) + "\\n", encoding="utf-8")
+print("SKILL_PROMPT_INJECTION_OK: " + str(len(skill_files)) + " skill and reference files loaded.")
