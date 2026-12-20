@@ -39,4 +39,4 @@ assert.ok(control.includes("/provider default"), "WhatsApp help must list defaul
 assert.ok(start.includes("providerSwitch.orderFor(selectedProvider)"), "provider selection not wired into client creation");
 assert.ok(start.includes("Your existing conversation history is preserved"), "switch must confirm transcript continuity");
 fs.rmSync(process.env.VEX_DATA_DIR, { recursive: true, force: true });
-console.log("PROVIDER_SWITCH_SMOKE_PASS: Telegram slash-command dispatcher, inline callback routing, Inferway uncensored rotation, default reset, explicit feedback, and per-agent provider routing.");
+console.log("PROVIDER_SWITCH_SMOKE_PASS: Telegram slash-command dispatcher, Inferway uncensored rotation, default reset, explicit feedback, and per-agent provider routing.");
