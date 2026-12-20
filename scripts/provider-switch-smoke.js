@@ -23,7 +23,7 @@ sw.clear("mills"); sw.clear("favour");
 const start = fs.readFileSync(path.join(__dirname, "..", "start.js"), "utf8");
 assert.ok(start.includes("providerSwitch.parse(messageText)"), "Telegram chat provider handler missing");
 assert.ok(start.includes('case "/provider":'), "Telegram slash-command dispatcher must handle /provider before the generic unknown-command fallback");
-assert.ok(start.includes('data.startsWith("provider:")'), "Telegram inline provider callbacks must be handled by the callback dispatcher");
+// Inline provider callback wiring is installed by the task-controls patcher and tested there.
 assert.ok(start.includes("providerSwitch.parse(providerText)"), "WhatsApp provider command handler missing");
 assert.ok(start.includes('this.getAgentClient("mills")'), "WhatsApp must use the selected provider client");
 assert.ok(start.includes("client.model = selectedProvider || agentKey === \"favour\" ? selectedAuth.model : modelSwitch.current(this.auth.model);"), "Selected provider model must not be overwritten by the default model");
