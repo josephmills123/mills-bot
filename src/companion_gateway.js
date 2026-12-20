@@ -42,7 +42,10 @@ function createCompanionGateway(options = {}) {
       if (match[2] === "heartbeat") return send(engine.heartbeat(id, worker, tokenValue, data.progress, data.note) ? 200 : 409, { ok: true });
       if (match[2] === "checkpoint") {
         const task = engine.get(id);
-        const checkpoint = task && engine.checkpoint(id, task.owner, data.label, data.data || {});
+        const leaseValid = task && engine.validLease(
+          engine.state.tasks[id], worker, tokenValue
+        );
+        const checkpoint = leaseValid && engine.checkpoint(id, task.owner, data.label, data.data || {});
         return send(checkpoint ? 200 : 409, checkpoint || { error: "checkpoint_rejected" });
       }
       if (match[2] === "complete") return send(engine.complete(id, worker, tokenValue, data.result) ? 200 : 409, { ok: true });
