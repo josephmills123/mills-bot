@@ -418,8 +418,9 @@ switch ($action) {
     $url = [uri]$env:MILLS_DEVICE_URL
     if ($url.Scheme -notin @('http','https')) { throw 'Only HTTP and HTTPS URLs are supported.' }
 
-    # Launch a concrete browser executable instead of relying on the runner's
-    # default URL association (which can hand off to a non-interactive shell).
+    # Use a dedicated browser profile and DevTools endpoint. Hosted Windows
+    # runners may launch Edge in a non-interactive process with no window title;
+    # CDP confirms the actual page is loaded and usable by browser automation.
     $browserCandidates = @(
       (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe'),
       (Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Microsoft\Edge\Application\msedge.exe'),
@@ -433,25 +434,23 @@ switch ($action) {
       if ($command) { $browserExe = $command.Source }
     }
     if (-not $browserExe) { throw 'No supported browser executable (Microsoft Edge or Google Chrome) was found.' }
-    Start-Process -FilePath $browserExe -ArgumentList @('--new-window', $url.AbsoluteUri) -ErrorAction Stop
-    $browserName = [System.IO.Path]::GetFileNameWithoutExtension($browserExe)
-    $browserWindow = $null
-    $lastTitle = ''
-    $stableTitleSamples = 0
+    $debugPort = 9333
+    $profile = Join-Path $env:TEMP ('mills-browser-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $profile -Force | Out-Null
+    $browserArgs = @('--new-window','--no-first-run','--no-default-browser-check',('--remote-debugging-port=' + $debugPort),('--user-data-dir=' + $profile),$url.AbsoluteUri)
+    Start-Process -FilePath $browserExe -ArgumentList $browserArgs -ErrorAction Stop
+    $page = $null
     $deadline = (Get-Date).AddSeconds(60)
     while ((Get-Date) -lt $deadline) {
-      $candidate = Get-Process -Name $browserName -ErrorAction SilentlyContinue |
-        Where-Object { $_.MainWindowHandle -ne 0 -and -not [string]::IsNullOrWhiteSpace($_.MainWindowTitle) } |
-        Sort-Object MainWindowHandle -Descending |
-        Select-Object -First 1 ProcessName,MainWindowTitle,Id
-      if ($candidate) {
-        if ($candidate.MainWindowTitle -eq $lastTitle) { $stableTitleSamples++ }
-        else { $lastTitle = $candidate.MainWindowTitle; $stableTitleSamples = 1 }
-        $browserWindow = $candidate
-        if ($stableTitleSamples -ge 3) { break }
-      }
+      try {
+        $targets = Invoke-RestMethod -Uri ('http://127.0.0.1:' + $debugPort + '/json/list') -TimeoutSec 2
+        $page = $targets | Where-Object { $_.type -eq 'page' -and $_.url -like ($url.Host + '*') } | Select-Object -First 1
+        if (-not $page) { $page = $targets | Where-Object { $_.type -eq 'page' -and $_.url -eq $url.AbsoluteUri } | Select-Object -First 1 }
+        if ($page -and $page.webSocketDebuggerUrl) { break }
+      } catch {}
       Start-Sleep -Seconds 1
     }
+    if (-not $page) { throw ('WINDOWS_BROWSER_PAGE_NOT_VERIFIED: browser did not expose the requested page through DevTools within 60 seconds; port=' + $debugPort) }
 
     $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $bmp = New-Object System.Drawing.Bitmap($bounds.Width,$bounds.Height)
@@ -459,11 +458,7 @@ switch ($action) {
     $g.CopyFromScreen($bounds.Location,[System.Drawing.Point]::Empty,$bounds.Size)
     $bmp.Save($env:MILLS_DEVICE_FILE,[System.Drawing.Imaging.ImageFormat]::Png)
     $g.Dispose(); $bmp.Dispose()
-    if ($browserWindow) {
-      Write-Output ('WINDOWS_BROWSER_WINDOW_READY: process=' + $browserWindow.ProcessName + '; title=' + $browserWindow.MainWindowTitle + '; stableTitleSamples=' + $stableTitleSamples + '; screenshot=' + $env:MILLS_DEVICE_FILE + '; NOTE=browser window observed; page DOM/content is not independently verified on Windows.')
-    } else {
-      Write-Output ('WINDOWS_BROWSER_WINDOW_NOT_VERIFIED: browser process did not expose a titled window within 60 seconds; screenshot=' + $env:MILLS_DEVICE_FILE)
-    }
+    Write-Output ('WINDOWS_BROWSER_PAGE_READY: process=' + [System.IO.Path]::GetFileNameWithoutExtension($browserExe) + '; title=' + $page.title + '; url=' + $page.url + '; devtoolsPort=' + $debugPort + '; screenshot=' + $env:MILLS_DEVICE_FILE + '; NOTE=page target verified through local DevTools; screenshot captured separately.')
   }
   'network' {
     $targets = @('https://example.com/','https://www.facebook.com/','https://api.telegram.org/','https://mills-favour-mcp.josephego95.workers.dev/health')
