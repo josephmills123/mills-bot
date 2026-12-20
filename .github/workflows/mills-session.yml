@@ -16,6 +16,10 @@ on:
       - "scripts/upgrade-runtime-followups.py"
       - "scripts/task-control-smoke.js"
       - "scripts/upgrade-runtime-task-controls.py"
+      - "scripts/upgrade-runtime-durable-engine.py"
+      - "src/durable_task_engine.js"
+      - "src/companion_gateway.js"
+      - "companion/**"
       - "scripts/upgrade-runtime-docker.py"
       - "runtime/Dockerfile"
       - "scripts/upgrade-response-adapter.py"
@@ -78,6 +82,8 @@ env:
   BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
   GITHUB_TOKEN: ${{ github.token }}
   VEX_DATA_DIR: ${{ github.workspace }}/botdata
+  MILLS_TASK_STORE: ${{ github.workspace }}/botdata/durable-tasks.json
+  MILLS_COMPANION_TOKEN: ${{ secrets.MILLS_COMPANION_TOKEN }}
 
 jobs:
   browser-session:
@@ -108,19 +114,24 @@ jobs:
           DEST="$RUNNER_TEMP/mills-package"
           PATCH_DIR="$RUNNER_TEMP/mills-patch-assets"
           mkdir -p "$DEST" "$PATCH_DIR/scripts" "$PATCH_DIR/runtime-overrides" "$PATCH_DIR/runtime"
-          for file in patch-upgrade.js upgrade-runtime.py upgrade-runtime-free-ai.py upgrade-runtime-provider-switch.py upgrade-runtime-followups.py upgrade-runtime-task-controls.py upgrade-runtime-docker.py upgrade-response-adapter.py validate-skill-system.py task-heartbeat.js shell-smoke.js browser-smoke.js android-device-smoke.js windows-device-smoke.js favour-local-smoke.js network-diagnostics.js task-control-smoke.js provider-switch-smoke.js; do
+          for file in patch-upgrade.js upgrade-runtime.py upgrade-runtime-free-ai.py upgrade-runtime-provider-switch.py upgrade-runtime-followups.py upgrade-runtime-task-controls.py upgrade-runtime-durable-engine.py upgrade-runtime-docker.py upgrade-response-adapter.py validate-skill-system.py task-heartbeat.js shell-smoke.js browser-smoke.js android-device-smoke.js windows-device-smoke.js favour-local-smoke.js network-diagnostics.js task-control-smoke.js provider-switch-smoke.js; do
             cp "scripts/$file" "$PATCH_DIR/scripts/$file"
           done
           cp runtime-overrides/*.js "$PATCH_DIR/runtime-overrides/"
           cp runtime/Dockerfile "$PATCH_DIR/runtime/Dockerfile"
+          mkdir -p "$PATCH_DIR/src" "$PATCH_DIR/companion"
+          cp src/durable_task_engine.js src/companion_gateway.js "$PATCH_DIR/src/"
+          cp companion/companion.js "$PATCH_DIR/companion/"
           unzip -q mills-bot-upgrade.zip -d "$DEST"
           PACKAGE_JSON="$(find "$DEST" -path "*/node_modules" -prune -o -name package.json -type f -print -quit)"
           test -n "$PACKAGE_JSON"
           cp -a "$(dirname "$PACKAGE_JSON")/." "$GITHUB_WORKSPACE/"
-          mkdir -p scripts runtime-overrides runtime
+          mkdir -p scripts runtime-overrides runtime src companion
           cp -a "$PATCH_DIR/scripts/." "$GITHUB_WORKSPACE/scripts/"
           cp -a "$PATCH_DIR/runtime-overrides/." "$GITHUB_WORKSPACE/runtime-overrides/"
           cp -a "$PATCH_DIR/runtime/." "$GITHUB_WORKSPACE/runtime/"
+          cp -a "$PATCH_DIR/src/." "$GITHUB_WORKSPACE/src/"
+          cp -a "$PATCH_DIR/companion/." "$GITHUB_WORKSPACE/companion/"
           node scripts/patch-upgrade.js
           mkdir -p src
           cp runtime-overrides/ms365_mcp.js src/ms365_mcp.js
@@ -133,6 +144,11 @@ jobs:
           node --check src/device_tools.js
           python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-task-controls.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-durable-engine.py "$GITHUB_WORKSPACE"
+          node --check src/durable_task_engine.js
+          node --check src/companion_gateway.js
+          node --check companion/companion.js
+          node scripts/durable-engine-smoke.js
           python scripts/upgrade-response-adapter.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
