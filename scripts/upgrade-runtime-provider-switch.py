@@ -296,7 +296,7 @@ netp = root / "src" / "net_tools.js"
 net = netp.read_text(encoding="utf-8")
 old_fetch = '''  const raw = await run("curl", [...curlArgs({ headers: args.headers, ua: args.ua }), url], { cwd: base, timeout: args.timeout || HTTP_TIMEOUT });
   if (/^error:/.test(raw)) return raw;'''
-new_fetch = '''  const fetched = await run("curl", [...curlArgs({ headers: args.headers, ua: args.ua }), "-w", "\\\\n__MILLS_HTTP_META__%{http_code}|%{size_download}|%{content_type}", url], { cwd: base, timeout: args.timeout || HTTP_TIMEOUT });
+new_fetch = '''  const fetched = await run("curl", [...curlArgs({ headers: args.headers, ua: args.ua }), "-w", "\\n__MILLS_HTTP_META__%{http_code}|%{size_download}|%{content_type}", url], { cwd: base, timeout: args.timeout || HTTP_TIMEOUT });
   if (/^error:/.test(fetched)) return fetched;
   const metaMarker = "\\\\n__MILLS_HTTP_META__";
   const metaAt = fetched.lastIndexOf(metaMarker);
@@ -406,7 +406,7 @@ provider_callback = '''    if (data.startsWith("provider:")) {
     }
 '''
 if 'data.startsWith("provider:")' not in s:
-    callback_method = re.search(r"async incomingTelegramCallback\\(botName, query\\)\\s*\\{", s)
+    callback_method = re.search(r"async incomingTelegramCallback\(botName, query\)\s*\{", s)
     if not callback_method:
         raise SystemExit("Telegram callback dispatcher method missing")
     data_anchor = 'const data = String(query && query.data || "");'
@@ -414,7 +414,7 @@ if 'data.startsWith("provider:")' not in s:
     if data_index < 0:
         raise SystemExit("Telegram callback data declaration missing")
     insert_at = data_index + len(data_anchor)
-    s = s[:insert_at] + "\\n" + provider_callback + s[insert_at:]
+    s = s[:insert_at] + "\n" + provider_callback + s[insert_at:]
 if 'data.startsWith("provider:")' not in s:
     s = s.replace(callback_anchor, callback_case, 1)
 startp.write_text(s, encoding="utf-8")
