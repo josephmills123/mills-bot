@@ -235,7 +235,7 @@ if telegram_match and "const finishedTask =" not in start_source[telegram_match.
 ''' + indent + '''}
 '''
         absolute = telegram_match.start() + delete_match.start()
-        start_source = start_source[:absolute] + cleanup + start_source[absolute + delete_match[0].length:]
+        start_source = start_source[:absolute] + cleanup + start_source[absolute + len(delete_match[0]):]
         start_path.write_text(start_source, encoding="utf-8")
     else:
         print("INFO: Telegram handler has no explicit active-task deletion anchor; callback state still expires at handler completion")
