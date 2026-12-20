@@ -843,4 +843,6 @@ replace_once("runtime-overrides/device_tools.js",
     const submitted = following ? {id:args.task_id} : await call("submit_task", { task: taskText, assigned_worker: target, agent: botName });''',
 "follow existing task without resubmitting")
 
+(root / "src/device_tools.js").write_text(read_text_smart(root / "runtime-overrides/device_tools.js"), encoding="utf-8")
+
 print("Applied Telegram inline task controls, cooperative cancellation, device progress, duplicate-action suppression, channel-aware user counts and CAPTCHA-safe research fallback.")
