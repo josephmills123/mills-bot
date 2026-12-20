@@ -198,6 +198,91 @@ if "onCallbackUpdate:" not in start_source:
     start_source = start_source[:callback_match.end()] + chr(10) + callback_line + start_source[callback_match.end():]
     start_path.write_text(start_source, encoding="utf-8")
 
+# Add a single admin command handler usable from WhatsApp, Telegram, and the
+# existing Telegram control chat. It grants access to raw Telegram numeric IDs.
+start_path = root / "start.js"
+start_source = read_text_smart(start_path)
+if "async handleTelegramAccessCommand(" not in start_source:
+    command_anchor = "  async command(name, arg) {"
+    command_at = start_source.find(command_anchor)
+    if command_at < 0:
+        raise SystemExit("Telegram user access: command method anchor missing")
+    access_method = r'''  async handleTelegramAccessCommand(text, actorId, send) {
+    const match = String(text || "").trim().match(/^\/(adduser|addtelegram|removeuser|rmuser|rmtelegram|listusers|telegramusers)\b(?:\s+(.+))?$/i);
+    if (!match) return false;
+    if (!config.isAdmin(String(actorId || "")) && !config.isAdmin("tg:" + String(actorId || ""))) {
+      await send("Only the administrator can manage Telegram users.");
+      return true;
+    }
+    const action = match[1].toLowerCase();
+    const args = String(match[2] || "").trim();
+    const access = require("./src/telegram_access");
+    try {
+      if (["adduser", "addtelegram"].includes(action)) {
+        const parts = args.split(/\s+/).filter(Boolean);
+        if (parts.length !== 2) {
+          await send("Usage: /adduser <TELEGRAM_ID> <DURATION>\nExample: /adduser 123456789 30d\nDuration: 1h, 7d, 30d, or forever.");
+          return true;
+        }
+        const entry = access.add(parts[0], parts[1]);
+        const expiry = entry.permanent ? "no expiry" : "expires " + new Date(entry.expiresAt).toISOString();
+        await send("✅ Telegram user " + entry.id + " added (" + expiry + "). They can now message Mills and Favour.");
+        return true;
+      }
+      if (["removeuser", "rmuser", "rmtelegram"].includes(action)) {
+        if (!args) {
+          await send("Usage: /removeuser <TELEGRAM_ID>");
+          return true;
+        }
+        const removed = access.remove(args);
+        await send(removed ? "✅ Telegram user " + access.normaliseId(args) + " removed. Their access is revoked." : "That Telegram ID was not on the access list.");
+        return true;
+      }
+      const entries = access.list();
+      await send(entries.length
+        ? "Telegram access (" + entries.length + "):\n" + entries.map((entry) => entry.id + " — " + (entry.expiresAt ? new Date(entry.expiresAt).toISOString() : "permanent")).join("\n")
+        : "No Telegram users are currently on the access list.");
+      return true;
+    } catch (error) {
+      await send("❌ " + String(error && error.message || error));
+      return true;
+    }
+  }
+
+'''
+    start_source = start_source[:command_at] + access_method + start_source[command_at:]
+# Route the new commands from WhatsApp before the normal agent turn.
+wa_anchor = '    users.touch(userId, null, message.pushName, "whatsapp");'
+wa_call = '    if (await this.handleTelegramAccessCommand(String(message.text || ""), userId, (reply) => this.reply(message.chatId, reply))) return;'
+if wa_call not in start_source:
+    if wa_anchor not in start_source:
+        raise SystemExit("Telegram user access: WhatsApp user registration anchor missing")
+    start_source = start_source.replace(wa_anchor, wa_anchor + "\n" + wa_call, 1)
+# Admins can also manage users from the Telegram bot chat; once a grant exists,
+# all other Telegram users must be explicitly granted access.
+tg_anchor = '    users.touch(userId, null, message.firstName || message.username, "telegram");'
+tg_insert = '''    if (await this.handleTelegramAccessCommand(messageText, telegramUserId, (reply) => telegram.sendText(chatId, reply))) return;
+    const telegramAccess = require("./src/telegram_access");
+    if (!telegramAccess.isAllowed(telegramUserId)) {
+      await telegram.sendText(chatId, "This Telegram account does not have access yet. Ask the administrator to add your Telegram ID.");
+      return;
+    }
+'''
+if "const telegramAccess = require(\"./src/telegram_access\")" not in start_source:
+    if tg_anchor not in start_source:
+        raise SystemExit("Telegram user access: Telegram user registration anchor missing")
+    start_source = start_source.replace(tg_anchor, tg_insert + tg_anchor, 1)
+# Keep the existing control-bot command route working too.
+command_start = start_source.find("  async command(name, arg) {")
+if command_start >= 0:
+    command_body_at = command_start + len("  async command(name, arg) {")
+    control_call = '''
+    if (await this.handleTelegramAccessCommand(String(name || "") + " " + String(arg || ""), config.env("ADMIN_ID"), (reply) => this.control.notify(reply))) return;
+'''
+    if control_call.strip() not in start_source[command_body_at:command_body_at + 400]:
+        start_source = start_source[:command_body_at] + control_call + start_source[command_body_at:]
+start_path.write_text(start_source, encoding="utf-8")
+
 # Attach task controls only to the Telegram turn, never to WhatsApp.
 start_path = root / "start.js"
 start_source = read_text_smart(start_path)
