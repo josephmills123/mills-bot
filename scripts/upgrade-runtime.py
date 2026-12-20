@@ -746,7 +746,8 @@ For a downloaded Windows installer, use `action=install` with `platform=windows`
 - Search returns Windows Winget matches, Microsoft Store and Google Play search links, plus publisher download pages.
 - Only download from the app publisher or an official store. Reject non-HTTPS, HTML pages disguised as APKs, unsupported file types and oversized files.
 - After download, install on the requested virtual device and verify the device/package manager confirms installation. Do not call a page open or download a completed install.
-- If Android has no Play Store or the publisher does not provide a direct APK, explain the exact blocker and offer the official Play Store listing; do not silently substitute a third-party mirror.
+- The hosted Android worker uses the `google_apis_playstore` system image. Check `device` action `play_store_status` before using the store. If Google Play requests account sign-in, ask the operator to complete that human-only step; do not bypass it.
+- If the Play Store is unavailable or the publisher does not provide a direct APK, explain the exact blocker and offer the official store listing; do not silently substitute a third-party mirror.
 - If an installation fails, inspect the exact device output, package identity and device state before one corrected retry. Do not repeat the same failing action indefinitely.
 
 ### Everyday browser and device execution standard
