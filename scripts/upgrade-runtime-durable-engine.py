@@ -34,6 +34,12 @@ if "this.durableTasks.create(" not in s:
     activeTaskControl.durableOwner = durableOwner;
     activeTaskControl.durableWorker = "telegram:" + botName + ":" + String(userId);
     activeTaskControl.durableLeaseToken = durableLease && durableLease.lease_token;
+    if (activeTaskControl.durableLeaseToken) {
+      activeTaskControl.durableHeartbeat = setInterval(() => {
+        this.durableTasks.heartbeat(activeTaskControl.durableTaskId, activeTaskControl.durableWorker, activeTaskControl.durableLeaseToken, undefined, "Telegram task is still active");
+      }, 30000);
+      if (activeTaskControl.durableHeartbeat.unref) activeTaskControl.durableHeartbeat.unref();
+    }
     if (process.env.MILLS_COMPANION_TOKEN && !this.companionGateway) {
       try {
         const { createCompanionGateway } = require("./src/companion_gateway");
@@ -64,6 +70,7 @@ needle="const finishedTask = this.activeTelegramTasks && this.activeTelegramTask
 if "this.durableTasks.cancel(finishedTask.durableTaskId" not in s:
     if needle not in s: raise SystemExit("durable integration: task finalizer anchor missing")
     replacement=needle+'''
+            if (finishedTask && finishedTask.durableHeartbeat) clearInterval(finishedTask.durableHeartbeat);
             if (finishedTask && finishedTask.durableTaskId && this.durableTasks) {
               if (finishedTask.cancelToken && finishedTask.cancelToken.cancelled) {
                 this.durableTasks.cancel(finishedTask.durableTaskId, finishedTask.durableOwner);
