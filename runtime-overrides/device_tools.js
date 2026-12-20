@@ -424,7 +424,7 @@ async function android(userId, args = {}) {
     return cmd("shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1");
   }
   if (action === "play_store_status") {
-    const playStore = cmd("shell", "pm", "path", "com.android.vending");
+    const playStore = await cmd("shell", "pm", "path", "com.android.vending");
     if (String(playStore).startsWith("error:") || !String(playStore).includes("package:")) return "ANDROID_PLAY_STORE_INSTALLED=false\\n" + String(playStore);
     return "ANDROID_PLAY_STORE_INSTALLED=true\\n" + String(playStore);
   }
