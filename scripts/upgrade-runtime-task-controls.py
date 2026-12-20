@@ -807,4 +807,18 @@ stats_source = stats_source[:active_at] + new_stats_block + stats_source[notify_
 stats_path.write_text(stats_source, encoding="utf-8")
 
 
+# Emit a compact, bounded map of the existing access-control implementation so
+# platform-specific admin commands can reuse the same persistent user registry.
+for inspect_rel in ("start.js", "src/users.js", "src/allowed.js", "src/allowlist.js"):
+    inspect_path = root / inspect_rel
+    if not inspect_path.is_file():
+        continue
+    inspect_lines = read_text_smart(inspect_path).splitlines()
+    hits = [i for i, line in enumerate(inspect_lines) if re.search(r"add.?user|remove.?user|/add|/remove|allowed\.add|allowed\.remove|\.add\(|\.remove\(|duration|expires|platforms", line, re.I)]
+    print("ACCESS_CONTROL_INSPECTION", inspect_rel, "matches", len(hits))
+    for i in hits[:18]:
+        lo, hi = max(0, i - 2), min(len(inspect_lines), i + 4)
+        print("ACCESS_CONTROL_CONTEXT", inspect_rel, "lines", lo + 1, "-", hi)
+        print("\\n".join(f"{n + 1}: {inspect_lines[n][:260]}" for n in range(lo, hi)))
+
 print("Applied Telegram inline task controls, cooperative cancellation, device progress, duplicate-action suppression, channel-aware user counts and CAPTCHA-safe research fallback.")
