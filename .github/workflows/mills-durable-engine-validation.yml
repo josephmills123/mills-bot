@@ -7,6 +7,8 @@ on:
       - "src/durable_task_engine.js"
       - "src/companion_gateway.js"
       - "scripts/durable-engine-smoke.js"
+      - "scripts/upgrade-runtime-durable-engine.py"
+      - "companion/companion.js"
       - ".github/workflows/mills-durable-engine-validation.yml"
   workflow_dispatch:
     inputs:
@@ -28,5 +30,7 @@ jobs:
           node --check src/durable_task_engine.js
           node --check src/companion_gateway.js
           node --check scripts/durable-engine-smoke.js
+          node --check companion/companion.js
+          python -m py_compile scripts/upgrade-runtime-durable-engine.py
       - name: Exercise persistence, leases, checkpoints, approvals, retries and gateway auth
         run: node scripts/durable-engine-smoke.js
