@@ -98,6 +98,159 @@ cmd = '''    const providerCommand = providerSwitch.parse(messageText);
 h = h.replace(anchor, anchor + "\n" + cmd, 1)
 s = s[:hs] + h + s[he:]
 startp.write_text(s, encoding="utf-8")
+
+# WhatsApp provider routing and selected-client wiring.
+wa_start = s.find("  async incomingWhatsApp(message) {")
+wa_end = s.find("\n  async incomingTelegram(message) {", wa_start)
+if wa_start < 0 or wa_end < 0:
+    raise SystemExit("WhatsApp provider upgrade: incomingWhatsApp handler not found")
+wa = s[wa_start:wa_end]
+wa_anchor = '    users.touch(userId, null, message.pushName);'
+wa_command = r'''
+    const providerText = String(message.text || "").trim();
+    const providerCommand = providerSwitch.parse(providerText);
+    if (providerText === "/provider" || providerText === "/provider menu") {
+      if (!config.isAdmin(userId)) {
+        await this.reply(message.chatId, "Only the operator can change Mills' AI mode.");
+        return;
+      }
+      const selected = providerSwitch.selected("mills");
+      const client = this.getAgentClient("mills");
+      const current = selected === "notrack" ? "Uncensored rotation" : selected === "apisfreellm" ? "Free AI only" : "Default rotation";
+      const active = String(client.providerName || client.model || "configured provider");
+      try {
+        await this.wa.sock.sendMessage(message.chatId, {
+          title: "Mills AI mode",
+          text: "Current mode: " + current + "\nActive provider: " + active + "\nChoose a mode below.",
+          footer: "Mills · WhatsApp",
+          buttonText: "Choose AI mode",
+          sections: [{
+            title: "Provider mode",
+            rows: [
+              { title: "Default rotation", rowId: "/provider default", description: "Free AI first, then configured fallbacks." },
+              { title: "Uncensored rotation", rowId: "/provider uncensored", description: "NoTrack first, then configured fallbacks." },
+              { title: "Free AI only", rowId: "/provider free-ai", description: "Use the current free AI provider." },
+              { title: "Show status", rowId: "/provider status", description: "Show the selected mode and active model." }
+            ]
+          }]
+        });
+      } catch (error) {
+        log("WhatsApp provider menu failed:", error.message);
+        await this.reply(message.chatId, "AI modes\n/provider default\n/provider uncensored\n/provider free-ai\n/provider status");
+      }
+      return;
+    }
+    if (providerCommand) {
+      if (!config.isAdmin(userId)) {
+        await this.reply(message.chatId, "Only the operator can change Mills' AI mode.");
+        return;
+      }
+      if (providerCommand.provider === "status") {
+        const selected = providerSwitch.selected("mills");
+        const client = this.getAgentClient("mills");
+        const mode = selected === "notrack" ? "Uncensored rotation" : selected === "apisfreellm" ? "Free AI only" : "Default rotation";
+        const active = String(client.providerName || "Configured provider");
+        const model = String(client.model || "model not reported");
+        const available = providerSwitch.available().map((item) => item.name + " (" + item.model + ")").join("\n");
+        await this.reply(message.chatId, "Mills AI status\nMode: " + mode + "\nActive provider: " + active + "\nModel: " + model + "\n\nAvailable providers:\n" + available);
+        return;
+      }
+      try {
+        const chosen = providerCommand.provider === "default" ? providerSwitch.clear("mills") : providerSwitch.set("mills", providerCommand.provider);
+        const client = this.getAgentClient("mills");
+        const mode = chosen === "default" ? "Default rotation" : chosen === "notrack" ? "Uncensored rotation" : "Free AI only";
+        const active = String(client.providerName || client.model || "configured provider");
+        const model = String(client.model || "model not reported");
+        const detail = chosen === "notrack"
+          ? "NoTrack is first; configured providers remain available as fallbacks."
+          : chosen === "default"
+            ? "The configured default provider order is restored."
+            : "APIsFreeLLM is selected for this agent.";
+        await this.reply(message.chatId, "✅ Mills switched successfully.\nMode: " + mode + "\nActive provider: " + active + "\nModel: " + model + "\n" + detail);
+      } catch (error) {
+        await this.reply(message.chatId, "❌ Provider switch failed. " + String(error && error.message || error));
+      }
+      return;
+    }
+'''
+if wa_anchor not in wa:
+    raise SystemExit("WhatsApp provider upgrade: user touch anchor missing")
+if "providerSwitch.parse(providerText)" not in wa:
+    wa = wa.replace(wa_anchor, wa_anchor + "\n" + wa_command, 1)
+wa = wa.replace("      this.getClient(),\n      this.allowed\n", '      this.getAgentClient("mills"),\n      this.allowed\n', 1)
+wa = wa.replace("new Agent(this.getClient(), userId, {", 'new Agent(this.getAgentClient("mills"), userId, {', 1)
+if 'new Agent(this.getAgentClient("mills"), userId, {' not in wa:
+    raise SystemExit("WhatsApp provider upgrade: Agent client was not switched to selected provider")
+if "progress: async (stage)" not in wa:
+    wa = wa.replace(
+        "          takeSteer: () => this.takeSteer(userId),",
+        '          takeSteer: () => this.takeSteer(userId),\n          progress: async (stage) => { const value = String(stage || "").trim(); if (value) await this.reply(message.chatId, value); },',
+        1
+    )
+s = s[:wa_start] + wa + s[wa_end:]
+startp.write_text(s, encoding="utf-8")
+
+# Normalize Baileys list and button selections to the ordinary message text path.
+wap = root / "src" / "whatsapp.js"
+was = wap.read_text(encoding="utf-8")
+old_text = '''    const text =
+      inner.conversation ||
+      inner.extendedTextMessage?.text ||
+      inner.imageMessage?.caption ||
+      inner.videoMessage?.caption ||
+      inner.documentMessage?.caption ||
+      "";
+'''
+new_text = '''    const text =
+      inner.conversation ||
+      inner.extendedTextMessage?.text ||
+      inner.buttonsResponseMessage?.selectedButtonId ||
+      inner.listResponseMessage?.singleSelectReply?.selectedRowId ||
+      inner.templateButtonReplyMessage?.selectedId ||
+      inner.imageMessage?.caption ||
+      inner.videoMessage?.caption ||
+      inner.documentMessage?.caption ||
+      "";
+'''
+if old_text in was:
+    was = was.replace(old_text, new_text, 1)
+elif "listResponseMessage?.singleSelectReply?.selectedRowId" not in was:
+    raise SystemExit("WhatsApp provider upgrade: interactive response parser anchor missing")
+wap.write_text(was, encoding="utf-8")
+
+# This tool manual is always appended after the persona, including custom prompts.
+manualp = root / "prompts" / "tool_manual.txt"
+manual = manualp.read_text(encoding="utf-8")
+if "## Required multi-step execution protocol" not in manual:
+    fence = chr(96) * 3
+    manual += "\n\n---\n\n## Required multi-step execution protocol\n\n"
+    manual += "The operator expects completed work, not a description of the first action. A tool result is an intermediate checkpoint, not the end of the task.\n\n"
+    manual += "1. Read the relevant tool section and use only its registered tool name and documented arguments.\n"
+    manual += "2. For a tool call, output exactly one fenced tool_call block and nothing outside it. Example:\n\n"
+    manual += fence + "tool_call\n" + '{"name":"browser","arguments":{"action":"goto","url":"https://www.youtube.com"}}' + "\n" + fence + "\n\n"
+    manual += "3. Wait for the tool result. Read it carefully. Never report success from the request alone.\n"
+    manual += "4. Compare the result with the original goal. If another action is needed, call the next tool. Continue until the requested outcome is achieved and verified, or a real blocker requires the operator.\n"
+    manual += "5. For browser automation, do not stop after goto. Inspect the page using content or screenshot; locate the requested control; use click, type/fill, press, wait, or flow; inspect again; verify the intended page, channel, item, or state.\n"
+    manual += "6. Prefer one browser flow call for a known sequence of independent steps. If a step depends on the previous result, use a separate call and inspect that result first.\n"
+    manual += "7. Do not send a final answer such as opened the site when the user asked for a specific channel or item. Complete the remaining steps.\n"
+    manual += "8. Never invent clicks, page contents, submitted forms, or completion. On an error, use the error to choose a repair or fallback and retry within the turn budget.\n"
+    manual += "9. Do not repeat an action with an uncertain outcome until you inspect current state, to avoid duplicate side effects.\n"
+    manual += "10. Send concise verified progress updates; the final reply must state the actual completed result and any remaining blocker.\n\n"
+    manual += "### Tool-call compatibility\n\n"
+    manual += "- Preferred format is the exact fenced tool_call JSON block shown above.\n"
+    manual += "- Do not put JSON in prose, add comments or trailing commas, or invent tool names or argument keys.\n"
+    manual += "- If the provider emits native function calls, DSML function/parameter tags, or a bare JSON tool object, convert that exact call to the registered tool-call shape; do not silently answer in prose.\n"
+    manual += "- If a tool call is malformed, repair the syntax and retry the original action. Never claim the tool ran when parsing or execution failed.\n"
+    manualp.write_text(manual, encoding="utf-8")
+
+if "providerSwitch.parse(providerText)" not in s:
+    raise SystemExit("WhatsApp provider command route was not installed")
+if "listResponseMessage?.singleSelectReply?.selectedRowId" not in was:
+    raise SystemExit("WhatsApp list callback parsing was not installed")
+if "## Required multi-step execution protocol" not in manual:
+    raise SystemExit("multi-step tool execution instructions were not installed")
+print("WHATSAPP_PROVIDER_AND_TOOL_LOOP_OK: WhatsApp command routing, selected client, interactive list callbacks, progress, and mandatory multi-step tool protocol.")
+
 promptp = root / "prompts/system_prompt.txt"
 if promptp.exists():
     q = promptp.read_text(encoding="utf-8")
