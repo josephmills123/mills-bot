@@ -16,6 +16,7 @@ need("src/telegram.js", /onCallbackUpdate/, "Telegram callback handler must be w
 need("src/telegram.js", /answerCallbackQuery/, "Telegram callback spinner must be acknowledged");
 need("src/telegram.js", /editMessageText/, "Telegram task status messages must be editable");
 need("start.js", /incomingTelegramCallback/, "Controller must handle inline task controls");
+need("start.js", /data\.startsWith\("provider:"\)/, "Provider switch buttons must be routed through the shared Telegram callback handler");
 need("start.js", /task:stop/, "Inline Stop button is missing");
 need("start.js", /task:pause/, "Inline Pause button is missing");
 need("start.js", /task:continue/, "Inline Continue button is missing");
