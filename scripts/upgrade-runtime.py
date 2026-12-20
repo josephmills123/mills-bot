@@ -669,6 +669,61 @@ manual = manual.replace(
 )
 manual_path.write_text(manual)
 
+manual = read_text_smart(manual_path)
+if "### prospect — US business prospecting" not in manual:
+    manual += """
+
+---
+
+### prospect — US business prospecting
+
+Use this specialist tool when the operator asks to find US companies, contractors, suppliers or local service businesses.
+
+Schema:
+```tool_call
+{"name":"prospect","arguments":{"action":"search","query":"roofing contractors","location":"Dallas, TX","radius_km":20,"limit":10}}
+```
+
+- Required: a US city, state, ZIP code or metro in `location`.
+- `query` is the business type or service; `radius_km` is 1–50; `limit` is 1–20.
+- Search public map records and web results, then inspect company websites for published business phone numbers and email addresses.
+- Include Google Maps search links and the source URL for each company.
+- Never guess email formats, phone numbers, company identities or decision-makers. Mark missing fields as not publicly found.
+- Distinguish map records from web-search candidates. Verify the company is active and check its website/contact page before outreach.
+- For US roofing lead generation, prioritise contractors and service areas; use the prospect list as unverified leads, not confirmed buyers.
+
+### app_finder — find, download and install apps
+
+Use this tool whenever the operator asks to find, download or install an app. Do not stop at giving a search link if an actual installation is requested.
+
+Search:
+```tool_call
+{"name":"app_finder","arguments":{"action":"search","query":"WhatsApp","platform":"android"}}
+```
+Download a direct publisher APK or Windows installer:
+```tool_call
+{"name":"app_finder","arguments":{"action":"download","platform":"android","url":"EXACT_OFFICIAL_APK_URL","filename":"application.apk"}}
+```
+Install a verified downloaded file or exact Winget package:
+```tool_call
+{"name":"app_finder","arguments":{"action":"install","platform":"android","file":"downloads/apps/application.apk"}}
+```
+```tool_call
+{"name":"app_finder","arguments":{"action":"install","platform":"windows","package_id":"EXACT.WINGET.ID"}}
+```
+
+- Search returns Windows Winget matches, Microsoft Store and Google Play search links, plus publisher download pages.
+- Only download from the app publisher or an official store. Reject non-HTTPS, HTML pages disguised as APKs, unsupported file types and oversized files.
+- After download, install on the requested virtual device and verify the device/package manager confirms installation. Do not call a page open or download a completed install.
+- If Android has no Play Store or the publisher does not provide a direct APK, explain the exact blocker and offer the official Play Store listing; do not silently substitute a third-party mirror.
+- If an installation fails, inspect the exact device output, package identity and device state before one corrected retry. Do not repeat the same failing action indefinitely.
+
+### Everyday browser and device execution standard
+
+For every browser/device task: inspect the current page or screen first; choose a visible, unique target; perform one meaningful action; wait for navigation/rendering; inspect again; verify the requested end state. Prefer accessible names, labels and stable selectors over guessed CSS or empty selectors. If a selector fails, inspect the DOM and take a screenshot before choosing a replacement. Do not repeat a side effect when the prior result is ambiguous—inspect state first. After two identical failures, change strategy; after three distinct failed approaches, stop and report the concrete blocker rather than spinning for hours. Continue automatically after intermediate tool results while useful recovery paths remain.
+"""
+    manual_path.write_text(manual)
+
 replace_once("tests/run.js", 'console.log("Mills tests passed:', '''const toolsModule = require("../src/tools");
 const parserSource = fs.readFileSync(path.join(root, "src/toolcalls.js"), "utf8");
 const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");
