@@ -5,24 +5,24 @@ import re
 import json
 root = Path(sys.argv[1]).resolve()
 module_lines = [
-r'"use strict";',
-r'const fs = require("fs");'
-r'const path = require("path");'
-r'const config = require("./config");'
-r'const { Auth } = require("./auth");'
-r'const DEFAULT_ORDER = "apisfreellm,gemini,deepseek,openrouter,groq,nvidia,mistral,cloudflare,notrack";'
-r'function file() { return path.join(config.DATA_DIR, "agent-provider-selections.json"); }'
-r'function read() { try { return JSON.parse(fs.readFileSync(file(), "utf8")); } catch { return {}; } }'
-r'function alias(v) { const x = String(v || "").trim().toLowerCase().replace(/[_\s]+/g, "-"); if (["free", "free-ai", "free-llm", "apisfreellm", "apis-free-llm"].includes(x)) return "apisfreellm"; if (["uncensored", "uncensored-ai", "notrack", "notrack-uncensored"].includes(x)) return "notrack"; if (["default", "auto", "automatic", "reset", "normal"].includes(x)) return "default"; return x; }'
-r'function selected(agent) { return alias(read()[String(agent || "mills").toLowerCase()]) || ""; }'
-r'function available() { return new Auth({ ...process.env, AI_PROVIDER_ORDER: DEFAULT_ORDER }).providers.map(p => ({ id: p.providerName === "APIsFreeLLM" ? "apisfreellm" : p.providerName === "NoTrack Uncensored" ? "notrack" : p.providerName.toLowerCase().replace(/[^a-z0-9]+/g, ""), name: p.providerName, model: p.model })); }'
-r'function clear(agent) { const d = read(); delete d[String(agent || "mills").toLowerCase()]; fs.mkdirSync(config.DATA_DIR, { recursive: true }); fs.writeFileSync(file(), JSON.stringify(d, null, 2) + "\n", { mode: 0o600 }); return "default"; }'
-r'function set(agent, provider) { const n = alias(provider); if (n === "default") return clear(agent); if (!new Auth({ ...process.env, AI_PROVIDER_ORDER: n }).providers.length) { if (n === "notrack") throw new Error("NoTrack is not configured. Add NOTRACK_API_KEY as a private GitHub Actions secret, then restart the agents."); throw new Error("Provider is not configured: " + n); } const d = read(); d[String(agent || "mills").toLowerCase()] = n; fs.mkdirSync(config.DATA_DIR, { recursive: true }); fs.writeFileSync(file(), JSON.stringify(d, null, 2) + "\n", { mode: 0o600 }); return n; }'
-r'function orderFor(provider) { const n = alias(provider); const rest = String(process.env.AI_PROVIDER_ORDER || DEFAULT_ORDER).split(/[ ,\t\n]+/).map(x => x.toLowerCase()).filter(x => x && x !== n); return [n, ...rest].join(","); }'
-r'function parse(t) { const v = String(t || "").trim(); if (/^(?:\/provider|\/ai|provider|switch(?:\s+to)?|use)\s+(?:the\s+)?(?:default|auto|automatic|reset|normal)$/i.test(v)) return { provider: "default" }; if (/^(?:\/provider|\/ai|provider|switch(?:\s+to)?|use)\s+(?:the\s+)?(?:status|list)$/i.test(v)) return { provider: "status" }; const m = v.match(/^(?:\/provider|\/ai|provider|switch(?:\s+to)?|use)\s+(?:the\s+)?(free(?:-ai)?|free-llm|apisfreellm|apis-free-llm|notrack|uncensored(?:-ai)?)$/i); return m ? { provider: alias(m[1]) } : null; }'
-r'module.exports = { selected, available, set, clear, orderFor, parse };'
+    r'"use strict";',
+    r'const fs = require("fs");',
+    r'const path = require("path");',
+    r'const config = require("./config");',
+    r'const { Auth } = require("./auth");',
+    r'const DEFAULT_ORDER = "apisfreellm,inferway,gemini,deepseek,openrouter,groq,nvidia,mistral,cloudflare,notrack";',
+    r'function file() { return path.join(config.DATA_DIR, "agent-provider-selections.json"); }',
+    r'function read() { try { return JSON.parse(fs.readFileSync(file(), "utf8")); } catch { return {}; } }',
+    r'function alias(v) { const x = String(v || "").trim().toLowerCase().replace(/[_\s]+/g, "-"); if (["free", "free-ai", "free-llm", "apisfreellm", "apis-free-llm"].includes(x)) return "apisfreellm"; if (["uncensored", "uncensored-ai", "on-censored", "inferway"].includes(x)) return "inferway"; if (["default", "auto", "automatic", "reset", "normal"].includes(x)) return "default"; return x; }',
+    r'function selected(agent) { return alias(read()[String(agent || "mills").toLowerCase()]) || ""; }',
+    r'function available() { return new Auth({ ...process.env, AI_PROVIDER_ORDER: DEFAULT_ORDER }).providers.map(p => ({ id: p.providerName === "APIsFreeLLM" ? "apisfreellm" : p.providerName === "Inferway" ? "inferway" : p.providerName === "NoTrack Uncensored" ? "notrack" : p.providerName.toLowerCase().replace(/[^a-z0-9]+/g, ""), name: p.providerName, model: p.model })); }',
+    r'function clear(agent) { const d = read(); delete d[String(agent || "mills").toLowerCase()]; fs.mkdirSync(config.DATA_DIR, { recursive: true }); fs.writeFileSync(file(), JSON.stringify(d, null, 2) + "\n", { mode: 0o600 }); return "default"; }',
+    r'function set(agent, provider) { const n = alias(provider); if (n === "default") return clear(agent); if (!new Auth({ ...process.env, AI_PROVIDER_ORDER: n }).providers.length) { if (n === "inferway") throw new Error("Inferway is not configured. Add INFERWAY_API_KEY as a private GitHub Actions secret, then restart the controller."); if (n === "notrack") throw new Error("NoTrack is not configured. Add NOTRACK_API_KEY as a private GitHub Actions secret, then restart the controller."); throw new Error("Provider is not configured: " + n); } const d = read(); d[String(agent || "mills").toLowerCase()] = n; fs.mkdirSync(config.DATA_DIR, { recursive: true }); fs.writeFileSync(file(), JSON.stringify(d, null, 2) + "\n", { mode: 0o600 }); return n; }',
+    r'function orderFor(provider) { const n = alias(provider); const rest = String(process.env.AI_PROVIDER_ORDER || DEFAULT_ORDER).split(/[ ,\t\n]+/).map(x => x.toLowerCase()).filter(x => x && x !== n); return [n, ...rest].join(","); }',
+    r'function parse(t) { const v = String(t || "").trim(); if (/^(?:\/provider|\/ai|provider|switch(?:\s+to)?|use)\s+(?:the\s+)?(?:default|auto|automatic|reset|normal)$/i.test(v)) return { provider: "default" }; if (/^(?:\/provider|\/ai|provider|switch(?:\s+to)?|use)\s+(?:the\s+)?(?:status|list)$/i.test(v)) return { provider: "status" }; const m = v.match(/^(?:\/provider|\/ai|provider|switch(?:\s+to)?|use)\s+(?:the\s+)?(free(?:-ai)?|free-llm|apisfreellm|apis-free-llm|inferway|uncensored(?:-ai)?|on-censored|notrack)$/i); return m ? { provider: alias(m[1]) } : null; }',
+    r'module.exports = { selected, available, set, clear, orderFor, parse };'
 ]
-(root / "src/provider_switch.js").write_text("\n".join(module_lines) + "\n", encoding="utf-8")
+(root / "src/provider_switch.js").write_text("\n".join(module_lines) + "\n", encoding="utf-8")("\n".join(module_lines) + "\n", encoding="utf-8")
 telegramp = root / "src" / "telegram.js"
 telegram_source = telegramp.read_text(encoding="utf-8")
 telegram_anchor = '  async handle(update) {'
@@ -89,7 +89,7 @@ cmd = '''    const providerCommand = providerSwitch.parse(messageText);
       }
       try {
         const chosen = providerCommand.provider === "default" ? providerSwitch.clear(botName) : providerSwitch.set(botName, providerCommand.provider);
-        const label = chosen === "default" ? "the configured default" : chosen === "apisfreellm" ? "APIsFreeLLM (free-ai)" : "NoTrack Uncensored";
+        const label = chosen === "default" ? "the configured default" : chosen === "apisfreellm" ? "APIsFreeLLM (free-ai)" : chosen === "inferway" ? "Inferway uncensored rotation" : "NoTrack";
         await telegram.sendText(chatId, (botName === "favour" ? "Favour" : "Mills") + " switched to " + label + ". Your existing conversation history is preserved for the next turn.");
       } catch (error) { await telegram.sendText(chatId, "Provider switch not completed: " + String(error && error.message || error)); }
       return;
@@ -105,7 +105,7 @@ wa_end = s.find("\n  async incomingTelegram(message) {", wa_start)
 if wa_start < 0 or wa_end < 0:
     raise SystemExit("WhatsApp provider upgrade: incomingWhatsApp handler not found")
 wa = s[wa_start:wa_end]
-wa_anchor = '    users.touch(userId, null, message.pushName);'
+wa_anchor = '    // a command is answered here, not by the model'
 wa_command = r'''
     const providerText = String(message.text || "").trim();
     const providerCommand = providerSwitch.parse(providerText);
@@ -116,7 +116,7 @@ wa_command = r'''
       }
       const selected = providerSwitch.selected("mills");
       const client = this.getAgentClient("mills");
-      const current = selected === "notrack" ? "Uncensored rotation" : selected === "apisfreellm" ? "Free AI only" : "Default rotation";
+      const current = selected === "inferway" ? "Uncensored rotation" : selected === "apisfreellm" ? "Free AI only" : "Default rotation";
       const active = String(client.providerName || client.model || "configured provider");
       try {
         await this.wa.sock.sendMessage(message.chatId, {
@@ -158,11 +158,11 @@ wa_command = r'''
       try {
         const chosen = providerCommand.provider === "default" ? providerSwitch.clear("mills") : providerSwitch.set("mills", providerCommand.provider);
         const client = this.getAgentClient("mills");
-        const mode = chosen === "default" ? "Default rotation" : chosen === "notrack" ? "Uncensored rotation" : "Free AI only";
+        const mode = chosen === "default" ? "Default rotation" : chosen === "inferway" ? "Uncensored rotation" : "Free AI only";
         const active = String(client.providerName || client.model || "configured provider");
         const model = String(client.model || "model not reported");
-        const detail = chosen === "notrack"
-          ? "NoTrack is first; configured providers remain available as fallbacks."
+        const detail = chosen === "inferway"
+          ? "Inferway is first; the configured default providers remain available as fallbacks."
           : chosen === "default"
             ? "The configured default provider order is restored."
             : "APIsFreeLLM is selected for this agent.";
