@@ -951,7 +951,7 @@ replace_once("src/toolcalls.js", """  const full = normaliseDsml(text);
   const calls = rawWriteFileCalls(full);
   const dsmlFunction = /<function\\s*=\\s*([a-z0-9_]+)\\s*>([\\s\\S]*?)<\\/function\\s*>/gi;
   let dsmlMatch;
-  while ((dsmlMatch = dsmlFunction.exec(full)) !== null) {
+  while ((dsmlMatch = dsmlFunction.exec(stripRawWriteFileFences(full))) !== null) {
     const args = {};
     const parameter = /<parameter\\s*=\\s*([a-z0-9_]+)\\s*>([\\s\\S]*?)<\\/parameter\\s*>/gi;
     let paramMatch;
