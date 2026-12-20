@@ -11,6 +11,8 @@ const path = require("node:path");
   const tools = require("../src/everyday_tools");
   const originalFetch = global.fetch;
   let lastGeocodeCountry = "";
+  let googlePlacesCalls = 0;
+  let apolloCalls = 0;
   global.fetch = async (input) => {
     const url = String(input);
     const make = (payload, type = "json", finalUrl = url) => ({
@@ -21,6 +23,7 @@ const path = require("node:path");
       arrayBuffer: async () => Buffer.from(payload)
     });
     if (url.includes("places.googleapis.com")) {
+      googlePlacesCalls += 1;
       return make({ places: [{
         id: "maps-place-1",
         displayName: { text: "Maps Roofing Pros" },
@@ -33,6 +36,10 @@ const path = require("node:path");
         rating: 4.8,
         userRatingCount: 52
       }] });
+    }
+    if (url.includes("api.apollo.io")) {
+      apolloCalls += 1;
+      return make({ organizations: [], people: [], matches: [] });
     }
     if (url.includes("nominatim.openstreetmap.org")) {
       lastGeocodeCountry = new URL(url).searchParams.get("countrycodes") || "";
@@ -76,6 +83,11 @@ const path = require("node:path");
     assert.match(result, /Google Maps:/, "prospect search must include a Google Maps search link");
     assert.match(result, /OpenStreetMap/, "prospect search must disclose its map data source");
     process.env.GOOGLE_MAPS_API_KEY = "test-google-maps-key";
+    const googleNoConsent = await tools.prospectSearch("everyday-tools-smoke", {
+      action: "search", query: "roofing contractors", location: "Dallas, TX", radius_km: 15, limit: 5, use_google_maps: true
+    });
+    assert.match(googleNoConsent, /no request was made/i, "Google Places must not be called without explicit billing approval");
+    assert.equal(googlePlacesCalls, 0, "Google Places API must remain idle until approved");
     const googleResult = await tools.prospectSearch("everyday-tools-smoke", {
       action: "search", query: "roofing contractors", location: "Dallas, TX", radius_km: 15, limit: 5,
       use_google_maps: true, confirm_google_maps_billing: true
@@ -83,6 +95,14 @@ const path = require("node:path");
     assert.match(googleResult, /Maps Roofing Pros/, "Google Places API results must be included when configured and approved");
     assert.match(googleResult, /maps\.google\.com/, "Google Places Maps URI must be preserved");
     assert.match(googleResult, /GOOGLE MAPS PLACES RESULTS/, "Google Maps source must be identified");
+    assert.equal(googlePlacesCalls, 1, "approved Google Places search must make exactly one API request");
+    process.env.APOLLO_API_KEY = "test-apollo-key";
+    const apolloNoConsent = await tools.prospectSearch("everyday-tools-smoke", {
+      action: "search", query: "roofing contractors", location: "Dallas, TX", radius_km: 15, limit: 5, use_apollo: true
+    });
+    assert.match(apolloNoConsent, /no Apollo request was made/i, "Apollo credits must not be consumed without explicit approval");
+    assert.equal(apolloCalls, 0, "Apollo API must remain idle until approved");
+
     await tools.prospectSearch("everyday-tools-smoke", { action: "search", query: "roofing contractors", location: "Lagos", country: "Nigeria", limit: 3 });
     assert.equal(lastGeocodeCountry, "ng", "prospecting must geocode Nigeria with the correct country code");
 
