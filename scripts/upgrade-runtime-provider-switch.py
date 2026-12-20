@@ -72,6 +72,7 @@ new = '''        const selectedAuth = selectedProvider
 '''
 if old not in m and "providerSwitch.orderFor(selectedProvider)" not in m: raise SystemExit("agent provider construction anchor missing")
 m = m.replace(old, new, 1).replace('client.model = modelSwitch.current(this.auth.model);', 'if (!selectedProvider) client.model = modelSwitch.current(this.auth.model);')
+m = m.replace('client.model = agentKey === "favour" ? favourAuth.model : modelSwitch.current(this.auth.model);', 'client.model = selectedProvider || agentKey === "favour" ? selectedAuth.model : modelSwitch.current(this.auth.model);')
 s = s[:a] + m + s[b:]
 hs = s.find("  async incomingTelegram(message) {")
 he = s.find("\n  // Download Telegram media", hs)
