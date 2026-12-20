@@ -60,4 +60,25 @@ if len([line for line in case_text.splitlines() if line[:1].isdigit() and ". **"
 if "status: research-backed; runtime integrations unverified" not in skill_text:
     raise SystemExit("FAIL: Forex skill must disclose that runtime data integrations are not yet verified")
 
+security_skill = root / "skills" / "security-benchmark" / "SKILL.md"
+security_reference = root / "skills" / "security-benchmark" / "references" / "DECEPTICON.md"
+security_cases = root / "skills" / "security-benchmark" / "tests" / "CASES.md"
+for required_file in (security_skill, security_reference, security_cases):
+    if not required_file.is_file():
+        raise SystemExit(f"FAIL: security benchmark skill asset missing: {required_file.relative_to(root)}")
+security_text = security_skill.read_text(encoding="utf-8")
+reference_text = security_reference.read_text(encoding="utf-8")
+security_case_text = security_cases.read_text(encoding="utf-8")
+for marker in ("102", "104", "98.08%", "vulnerability tags", "not Mills"):
+    if marker.lower() not in (security_text + "\\n" + reference_text).lower():
+        raise SystemExit("FAIL: Decepticon benchmark attribution or methodology missing: " + marker)
+for marker in ("Scope the asset", "Prefer safe environments", "Do not generate exploit payloads", "Runtime truthfulness"):
+    if marker not in security_text:
+        raise SystemExit("FAIL: defensive security workflow missing: " + marker)
+if len([line for line in security_case_text.splitlines() if line[:1].isdigit() and ". **" in line]) < 10:
+    raise SystemExit("FAIL: security benchmark skill must include at least 10 validation cases")
+index_text = (root / "skills" / "INDEX.md").read_text(encoding="utf-8")
+if "Security Benchmark & Validation" not in index_text:
+    raise SystemExit("FAIL: security benchmark skill is not registered in skills/INDEX.md")
+
 print("PASS: dynamic skill creation is enabled and the Forex skill has research references, workflow sections and test cases.")
