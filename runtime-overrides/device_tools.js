@@ -619,7 +619,7 @@ async function windows(userId, args = {}) {
   const { dir } = workspace(userId);
   const file = path.join(dir, safeName(args.filename, action === "download" ? "installer.exe" : `windows-${Date.now()}.png`));
   const env = { ...process.env, MILLS_DEVICE_ACTION: action, MILLS_DEVICE_FILE: file };
-  if (action === "open_url") {
+  if (action === "open_url" || action === "download") {
     let url;
     try { url = new URL(String(args.url || "")); } catch { return "error: provide a valid website URL"; }
     if (!["http:", "https:"].includes(url.protocol)) return "error: website URL must use HTTP or HTTPS";
