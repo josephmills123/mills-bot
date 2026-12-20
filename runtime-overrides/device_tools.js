@@ -379,6 +379,9 @@ async function android(userId, args = {}) {
     let url;
     try { url = new URL(String(args.url || "")); } catch { return "error: provide a direct APK download URL"; }
     if (url.protocol !== "https:" || !url.pathname.toLowerCase().endsWith(".apk")) return "error: Android app downloads require a direct HTTPS .apk URL";
+    const publisherDomain = String(args.publisher_domain || "").toLowerCase().replace(/^www\./, "").trim();
+    const downloadHost = url.hostname.toLowerCase().replace(/^www\./, "");
+    if (!publisherDomain || !(downloadHost === publisherDomain || downloadHost.endsWith("." + publisherDomain))) return "error: APK URL must be hosted on the verified publisher_domain; third-party mirrors are not accepted.";
     const response = await fetch(url.href, { headers: { "user-agent": "UnknownTech-Mills/1.0 (+https://eunknowntech.com)", "accept": "application/vnd.android.package-archive,application/octet-stream" }, signal: AbortSignal.timeout(30000), redirect: "follow" });
     if (!response.ok) return "error: APK download returned HTTP " + response.status;
     const declared = Number(response.headers.get("content-length") || 0);
@@ -540,6 +543,10 @@ public class Mouse { [DllImport("user32.dll")] public static extern void SetCurs
   'download' {
     $url = [uri]$env:MILLS_DEVICE_URL
     if ($url.Scheme -ne 'https') { throw 'App downloads require HTTPS.' }
+    $publisherDomain = ([string]$env:MILLS_DEVICE_PUBLISHER_DOMAIN).ToLowerInvariant().Trim()
+    if ($publisherDomain.StartsWith('www.')) { $publisherDomain = $publisherDomain.Substring(4) }
+    $downloadHost = $url.Host.ToLowerInvariant()
+    if ([string]::IsNullOrWhiteSpace($publisherDomain) -or !($downloadHost -eq $publisherDomain -or $downloadHost.EndsWith('.' + $publisherDomain))) { throw 'Installer URL must be hosted on the verified publisher_domain; third-party mirrors are not accepted.' }
     $extension = [System.IO.Path]::GetExtension($url.AbsolutePath).ToLowerInvariant()
     if ($extension -notin @('.exe','.msi','.msix','.appx')) { throw 'Windows app download must be an .exe, .msi, .msix or .appx installer.' }
     Invoke-WebRequest -Uri $url.AbsoluteUri -OutFile $env:MILLS_DEVICE_FILE -MaximumRedirection 5 -TimeoutSec 180
@@ -626,6 +633,7 @@ async function windows(userId, args = {}) {
   if (action === "install_file") env.MILLS_DEVICE_TARGET = localFile(userId, args.file || args.path, [".exe",".msi",".msix",".appx"].includes(path.extname(String(args.file || args.path || "")).toLowerCase()) ? path.extname(String(args.file || args.path || "")).toLowerCase() : null);
 
   if (action === "search_apps") env.MILLS_DEVICE_QUERY = String(args.query || "").slice(0, 120);
+  if (action === "download") env.MILLS_DEVICE_PUBLISHER_DOMAIN = String(args.publisher_domain || "");
   const result = await new Promise((resolve) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", PS], {
     env, windowsHide: true, timeout: ["install","install_file"].includes(action) ? 300000 : action === "download" ? 180000 : action === "open_url" ? 90000 : TIMEOUT, maxBuffer: 12 * 1024 * 1024, encoding: "utf8",
   }, (err, stdout, stderr) => {
