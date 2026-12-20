@@ -4,7 +4,7 @@ import sys
 root = Path(sys.argv[1]).resolve()
 authp = root / 'src/auth.js'
 auth = authp.read_text(encoding='utf-8')
-auth = auth.replace('const DEFAULT_ORDER = "gemini,deepseek,openrouter,groq,nvidia,mistral,cloudflare";', 'const DEFAULT_ORDER = "apisfreellm,gemini,deepseek,openrouter,groq,nvidia,mistral,cloudflare,notrack";')
+auth = auth.replace('const DEFAULT_ORDER = "gemini,deepseek,openrouter,groq,nvidia,mistral,cloudflare";', 'const DEFAULT_ORDER = "apisfreellm,inferway,gemini,deepseek,openrouter,groq,nvidia,mistral,cloudflare,notrack";')
 if 'apisfreellm:' not in auth:
     auth = auth.replace('    const definitions = {', '''    const definitions = {
       apisfreellm: { providerName: "APIsFreeLLM", apiKey: "free", baseUrl: "https://api.apisfreellm.com/v1", model: "free-ai", headers: {} },
@@ -41,7 +41,8 @@ if promptp.exists():
 
 ## Free and optional AI providers
 - APIsFreeLLM is the default free, keyless OpenAI-compatible text provider at https://api.apisfreellm.com/v1, model free-ai. Use the literal API key string free only as the OpenAI-compatible bearer placeholder; no account or secret is required.
-- NoTrack Uncensored is available at https://api.notrack.ai/v1 with model notrack-uncensored. It requires a private NOTRACK_API_KEY secret and prepaid provider credit; never pretend it is active when the secret is absent.
+- Inferway is the uncensored rotation provider at https://api.inferway.ai/v1 with model qwen/qwen4-35b-a3b. It requires the private INFERWAY_API_KEY secret; /provider uncensored places Inferway first and retains the configured default providers as fallbacks.
+- NoTrack remains an optional separate provider at https://api.notrack.ai/v1 with model notrack-uncensored and requires NOTRACK_API_KEY.
 - Preserve the full conversation transcript when changing providers. Keep provider credentials server-side. Respect provider-specific rate limits, retry-after values, and timeouts.
 - Both providers are text-only; keep existing device, browser, vision, and tool execution paths independent of the model provider.
 '''
