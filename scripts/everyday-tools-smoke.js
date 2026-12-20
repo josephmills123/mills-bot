@@ -100,7 +100,7 @@ const path = require("node:path");
     const apolloNoConsent = await tools.prospectSearch("everyday-tools-smoke", {
       action: "search", query: "roofing contractors", location: "Dallas, TX", radius_km: 15, limit: 5, use_apollo: true
     });
-    assert.match(apolloNoConsent, /no Apollo request was made/i, "Apollo credits must not be consumed without explicit approval");
+    assert.match(apolloNoConsent, /no Apollo calls were made/i, "Apollo credits must not be consumed without explicit approval");
     assert.equal(apolloCalls, 0, "Apollo API must remain idle until approved");
 
     await tools.prospectSearch("everyday-tools-smoke", { action: "search", query: "roofing contractors", location: "Lagos", country: "Nigeria", limit: 3 });
