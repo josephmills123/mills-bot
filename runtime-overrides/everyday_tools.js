@@ -293,12 +293,11 @@ async function appInstall(userId, args = {}) {
     return deviceTools.device(userId, { target: "windows", action: "install", package: packageId });
   }
   if (platform === "android") {
-    const { base } = workspacePath(userId);
-    const relative = String(args.file || "").trim();
-    const file = path.resolve(base, relative);
-    const rel = path.relative(base, file);
-    if (!relative || rel.startsWith("..") || path.isAbsolute(rel) || path.extname(file).toLowerCase() !== ".apk" || !fs.existsSync(file)) return "error: provide a downloaded APK path inside your Mills workspace (downloads/apps/<file>.apk).";
-    return deviceTools.device(userId, { target: "android", action: "install", file: path.relative(base, file) });
+    const relative = String(args.file || "").replace(/\\/g, "/").trim();
+    if (!/^downloads\/apps\/[a-zA-Z0-9_.-]+\.apk$/i.test(relative)) return "error: provide the device-local APK path returned by app_finder download (downloads/apps/<file>.apk).";
+    // The file is stored on the Android worker, not on the controller disk.
+    // Let that same worker validate existence and the APK signature during install.
+    return deviceTools.device(userId, { target: "android", action: "install", file: relative });
   }
   return "error: platform must be android or windows.";
 }
