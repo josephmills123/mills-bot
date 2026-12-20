@@ -357,7 +357,7 @@ if 'data.startsWith("provider:")' not in start_source:
     }
 '''
             insert_at = data_index + len(data_anchor)
-            start_source = start_source[:insert_at] + "\\n" + provider_callback + start_source[insert_at:]
+            start_source = start_source[:insert_at] + "\n" + provider_callback + start_source[insert_at:]
             start_path.write_text(start_source, encoding="utf-8")
         else:
             print("INFO: provider callback data anchor not found; slash-command provider control remains available")
