@@ -692,6 +692,17 @@ Schema:
 - Distinguish map records from web-search candidates. Verify the company is active and check its website/contact page before outreach.
 - For US roofing lead generation, prioritise contractors and service areas; use the prospect list as unverified leads, not confirmed buyers.
 
+### prospect — Apollo enrichment options
+
+The public map and website search works without an Apollo key. If the operator has configured the optional `APOLLO_API_KEY` GitHub Actions secret, the tool can also search Apollo companies and decision-makers.
+
+Example:
+```tool_call
+{"name":"prospect","arguments":{"action":"search","query":"roofing contractors","location":"Dallas, TX","radius_km":20,"limit":10,"use_apollo":true}}
+```
+
+Apollo company search consumes 1 credit per page. People search itself is 0 credits. Work-email enrichment can consume 1–9 credits per person depending on returned fields; personal email and direct-phone reveal are disabled by default. Before any Apollo credit-consuming call, explain the cost and obtain the operator's explicit approval. Only then set `confirm_apollo_credits=true`. Never claim Apollo is connected until the API key health check or a real request succeeds.
+
 ### app_finder — find, download and install apps
 
 Use this tool whenever the operator asks to find, download or install an app. Do not stop at giving a search link if an actual installation is requested.
@@ -710,6 +721,8 @@ Install a verified downloaded file or exact Winget package:
 ```
 ```tool_call
 {"name":"app_finder","arguments":{"action":"install","platform":"windows","package_id":"EXACT.WINGET.ID"}}
+```
+For a downloaded Windows installer, use `action=install` with `platform=windows` and the exact `file` path returned by the Windows worker download. For Android, use the relative APK path returned by the Android worker. The download and install actions execute on the selected virtual device, not the controller's local disk.
 ```
 
 - Search returns Windows Winget matches, Microsoft Store and Google Play search links, plus publisher download pages.
