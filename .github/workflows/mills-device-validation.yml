@@ -166,6 +166,7 @@ jobs:
           node scripts/task-control-smoke.js
           node scripts/everyday-tools-smoke.js
           node scripts/tool-retry-smoke.js
+          node scripts/telegram-access-smoke.js
       - name: Test Windows apps, installation, launch and screenshot
         shell: pwsh
         run: node scripts/windows-device-smoke.js
