@@ -66,7 +66,7 @@ old = '''        const favourAuth = agentKey === "favour"
 new = '''        const selectedAuth = selectedProvider
           ? new authModule.Auth({ ...process.env, AI_PROVIDER_ORDER: providerSwitch.orderFor(selectedProvider) })
           : agentKey === "favour"
-            ? new authModule.Auth({ ...process.env, AI_PROVIDER_ORDER: config.env("FAVOUR_AI_PROVIDER_ORDER", "apisfreellm,gemini,openrouter,groq,deepseek,nvidia,mistral,cloudflare,notrack") })
+            ? new authModule.Auth({ ...process.env, AI_PROVIDER_ORDER: config.env("FAVOUR_AI_PROVIDER_ORDER", "apisfreellm,inferway,gemini,openrouter,groq,deepseek,nvidia,mistral,cloudflare,notrack") })
             : this.auth;
         client = new Client(selectedAuth);
 '''
