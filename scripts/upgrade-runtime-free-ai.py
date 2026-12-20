@@ -8,7 +8,8 @@ auth = auth.replace('const DEFAULT_ORDER = "gemini,deepseek,openrouter,groq,nvid
 if 'apisfreellm:' not in auth:
     auth = auth.replace('    const definitions = {', '''    const definitions = {
       apisfreellm: { providerName: "APIsFreeLLM", apiKey: "free", baseUrl: "https://api.apisfreellm.com/v1", model: "free-ai", headers: {} },
-      notrack: { providerName: "NoTrack Uncensored", apiKey: clean(source.NOTRACK_API_KEY), baseUrl: clean(source.NOTRACK_BASE_URL || "https://api.notrack.ai/v1").replace(/\\/+$/, ""), model: clean(source.NOTRACK_MODEL || "notrack-uncensored"), headers: {} },\n      inferway: { providerName: "Inferway Uncensored", apiKey: clean(source.INFERWAY_API_KEY), baseUrl: clean(source.INFERWAY_BASE_URL || "https://api.inferway.ai/v1").replace(/\\/+$/, ""), model: clean(source.INFERWAY_MODEL || "qwen/qwen4-35b-a3b"), headers: {} },
+      notrack: { providerName: "NoTrack Uncensored", apiKey: clean(source.NOTRACK_API_KEY), baseUrl: clean(source.NOTRACK_BASE_URL || "https://api.notrack.ai/v1").replace(/\\/+$/, ""), model: clean(source.NOTRACK_MODEL || "notrack-uncensored"), headers: {} },
+      inferway: { providerName: "Inferway Uncensored", apiKey: clean(source.INFERWAY_API_KEY), baseUrl: clean(source.INFERWAY_BASE_URL || "https://api.inferway.ai/v1").replace(/\\/+$/, ""), model: clean(source.INFERWAY_MODEL || "qwen/qwen4-35b-a3b"), headers: {} },
 ''', 1)
 if 'apisfreellm:' not in auth or 'notrack:' not in auth or 'inferway:' not in auth:
     raise SystemExit('Provider definitions could not be inserted')
