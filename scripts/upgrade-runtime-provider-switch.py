@@ -266,7 +266,7 @@ promptp = root / "prompts/system_prompt.txt"
 if promptp.exists():
     q = promptp.read_text(encoding="utf-8")
     if "## AI provider switching" not in q:
-        q += '\n\n## AI provider switching\nUse `/provider free-ai` for the free keyless provider, `/provider notrack` for NoTrack when its private key is configured, `/provider default` to restore the normal brain, and `/provider status` to inspect availability. Switching preserves this agent conversation history and identity. Never claim NoTrack is active without its configured key.\n'
+        q += '\n\n## AI provider switching\nUse `/provider free-ai` only when the operator explicitly requests free-only mode, `/provider notrack` to put Inferway first while keeping configured default providers as fallbacks, `/provider default` to restore the configured default rotation, and `/provider status` to inspect availability. Switching preserves this agent conversation history and identity. Never claim a provider is active unless the selection and key are configured.\n'
         promptp.write_text(q, encoding="utf-8")
 if "providerSwitch.parse(messageText)" not in s or "providerSwitch.orderFor(selectedProvider)" not in s: raise SystemExit("provider switch routing incomplete")
 print("AGENT_PROVIDER_SWITCH_OK: independent Mills/Favour provider selection with preserved transcripts.")
