@@ -44,8 +44,6 @@ jobs:
           test -n "$PACKAGE_JSON"
           cp -a "$(dirname "$PACKAGE_JSON")/." "$GITHUB_WORKSPACE/"
           mkdir -p src companion
-          cp src/durable_task_engine.js src/companion_gateway.js "$GITHUB_WORKSPACE/src/"
-          cp companion/companion.js "$GITHUB_WORKSPACE/companion/"
           node scripts/patch-upgrade.js
           cp runtime-overrides/ms365_mcp.js src/ms365_mcp.js
           cp runtime-overrides/device_tools.js src/device_tools.js
