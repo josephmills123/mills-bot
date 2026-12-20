@@ -83,7 +83,7 @@ function relevant(record, query) {
   const words = clean(query, 120).toLowerCase().split(/[^a-z0-9]+/).filter(x => x.length > 2 && !["company", "companies", "business", "businesses", "near", "find", "the", "and"].includes(x));
   if (!words.length) return true;
   const haystack = (record.name + " " + record.category).toLowerCase();
-  const synonyms = { roofing: ["roofer", "roof"], contractor: ["contractors", "craft"], contractors: ["contractor", "craft"], hvac: ["heating", "air conditioning"], plumber: ["plumbing"], electrician: ["electrical"] };
+  const synonyms = { roofing: ["roofer", "roof"], roofer: ["roofing"], contractor: ["contractors"], contractors: ["contractor"], hvac: ["heating", "air conditioning"], plumber: ["plumbing"], electrician: ["electrical"] };
   return words.some(word => [word, ...(synonyms[word] || [])].some(term => haystack.includes(term)));
 }
 async function overpassSearch(point, radius) {
@@ -282,7 +282,7 @@ async function prospectSearch(userId, args = {}) {
   const date = new Date().toISOString().slice(0, 10);
   const rows = records.map((r, i) => {
     const maps = r.googleMapsUri || ("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([r.name, r.address || location].filter(Boolean).join(" ")));
-    return [(i + 1) + ". " + r.name, "Category: " + (r.category || query), "Address: " + (r.address || "Not found in public map data"), "Phone: " + (r.phone || "Not publicly found"), "Email: " + (r.email || "Not publicly found"), "Website: " + (r.website || "Not found"), "Google Maps: " + maps, "Source: " + (r.sourceUrl || r.source) + (r.emailSource ? " | Email checked: " + r.emailSource : "") + (r.phoneSource ? " | Phone checked: " + r.phoneSource : "")].join("\n");
+    return [(i + 1) + ". " + r.name, "Category: " + (r.category || query), "Address: " + (r.address || "Not found in public map data"), "Phone: " + (r.phone || "Not publicly found"), "Email: " + (r.email || "Not publicly found"), "Website: " + (r.website || "Not found"), "Rating: " + (r.rating ? String(r.rating) + " (" + String(r.reviewCount || 0) + " reviews)" : "Not available"), "Business status: " + (r.businessStatus || "Not available"), "Google Maps: " + maps, "Source: " + (r.sourceUrl || r.source) + (r.emailSource ? " | Email checked: " + r.emailSource : "") + (r.phoneSource ? " | Phone checked: " + r.phoneSource : "")].join("\n");
   });
   const apolloRows = apolloResult && Array.isArray(apolloResult.peopleByCompany) ? apolloResult.peopleByCompany.map((row, i) => {
     const company = row.company || {};
