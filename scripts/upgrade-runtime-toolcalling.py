@@ -14,7 +14,7 @@ old = '''          const choice = data.choices && data.choices[0];
 new = '''          const choice = data.choices && data.choices[0];
           const message = (choice && choice.message) || {};
           const text = typeof message.content === "string" ? message.content :
-            Array.isArray(message.content) ? message.content.map((part) => typeof part === "string" ? part : String(part && part.text || "")).join("\\\\n") : "";
+            Array.isArray(message.content) ? message.content.map((part) => typeof part === "string" ? part : String(part && part.text || "")).join("\\n") : "";
           const nativeCalls = Array.isArray(message.tool_calls) ? message.tool_calls : [];
           const legacyCalls = message.function_call ? [{ function: message.function_call }] : [];
           const calls = nativeCalls.concat(legacyCalls).map((item) => {
@@ -24,9 +24,9 @@ new = '''          const choice = data.choices && data.choices[0];
             if (typeof args === "string") { try { args = JSON.parse(args); } catch { return ""; } }
             if (!args || typeof args !== "object" || Array.isArray(args)) return "";
             const fence = String.fromCharCode(96).repeat(3);
-            return fence + "tool_call\\\\n" + JSON.stringify({ name: fn.name, arguments: args }) + "\\\\n" + fence;
+            return fence + "tool_call\\n" + JSON.stringify({ name: fn.name, arguments: args }) + "\\n" + fence;
           }).filter(Boolean);
-          if (calls.length) return [text, ...calls].filter(Boolean).join("\\\\n\\\\n");
+          if (calls.length) return [text, ...calls].filter(Boolean).join("\\n\\n");
           if (!text.trim()) throw new ApiError("BAD", "request failed: provider returned an empty response with no usable tool call");
           return text;'''
 if old not in s: raise SystemExit("tool-call adapter: client response anchor missing")
@@ -36,16 +36,20 @@ p.write_text(s.replace(old, new, 1), encoding="utf-8")
 p = root / "src/toolcalls.js"
 s = p.read_text(encoding="utf-8")
 s = s.replace("let args = obj.arguments ?? obj.args ?? obj.parameters ?? obj.function?.arguments;", "let args = obj.arguments ?? obj.args ?? obj.parameters ?? obj.input ?? obj.function?.arguments ?? obj.function?.parameters;", 1)
-s = s.replace("} catch {\\n      args = {};\\n    }", "} catch {\\n      return null;\\n    }", 1)
+s = s.replace("""    } catch {
+      args = {};
+    }""", """    } catch {
+      return null;
+    }""", 1)
 anchor = '''  const body = normaliseDsml(text);
   const calls = [];'''
 insert = '''  const body = normaliseDsml(text);
   const calls = [];
-  const dsml = /<function\\\\s*=\\\\s*([a-z0-9_.-]+)\\\\s*>([\\\\s\\\\S]*?)<\\\\/function\\\\s*>/gi;
+  const dsml = /<function\\s*=\\s*([a-z0-9_.-]+)\\s*>([\\s\\S]*?)<\\/function\\s*>/gi;
   let fm;
   while ((fm = dsml.exec(body)) !== null) {
     const args = {};
-    const params = /<parameter\\\\s*=\\\\s*([a-z0-9_.-]+)\\\\s*>([\\\\s\\\\S]*?)<\\\\/parameter\\\\s*>/gi;
+    const params = /<parameter\\s*=\\s*([a-z0-9_.-]+)\\s*>([\\s\\S]*?)<\\/parameter\\s*>/gi;
     let pm;
     while ((pm = params.exec(fm[2])) !== null) {
       const raw = pm[2].trim();
@@ -56,14 +60,14 @@ insert = '''  const body = normaliseDsml(text);
   }'''
 if anchor not in s: raise SystemExit("tool-call DSML insertion anchor missing")
 s = s.replace(anchor, insert, 1)
-s = s.replace('if (low.includes("tool_call") || low.includes("dsml")) return true;', 'if (low.includes("tool_call") || low.includes("dsml") || /<\\\\s*function\\\\s*=/i.test(text)) return true;', 1)
+s = s.replace('if (low.includes("tool_call") || low.includes("dsml")) return true;', 'if (low.includes("tool_call") || low.includes("dsml") || /<\\s*function\\s*=/i.test(text)) return true;', 1)
 p.write_text(s, encoding="utf-8")
 
 # Keep the agent alive across tool errors and expose actual step checkpoints.
 p = root / "src/agent.js"
 s = p.read_text(encoding="utf-8")
 s = s.replace("const MAX_REPAIRS = 2;", "const MAX_REPAIRS = 4;", 1)
-s = s.replace("    this.out = opts.out || (() => {});", "    this.out = opts.out || (() => {});\\n    this.progress = typeof opts.progress === \\"function\\" ? opts.progress : null;", 1)
+s = s.replace("    this.out = opts.out || (() => {});", "    this.out = opts.out || (() => {});" + chr(10) + '    this.progress = typeof opts.progress === "function" ? opts.progress : null;', 1)
 s = s.replace("const rounds = config.maxRounds(this.userId);", "const rounds = config.maxRounds(this.userId) * (config.isAdmin(this.userId) ? 2 : 1);", 1)
 old = '''      for (const call of calls) {
         const output = await tools.run(this.userId, call);
@@ -77,14 +81,14 @@ new = '''      for (const call of calls) {
         try { output = await tools.run(this.userId, call); }
         catch (error) {
           failed = true;
-          output = "TOOL_EXECUTION_ERROR: " + String(error && error.message || error) + "\\\\nInspect this error, choose a safe recovery or fallback, and continue the original task.";
+          output = "TOOL_EXECUTION_ERROR: " + String(error && error.message || error) + "\\nInspect this error, choose a safe recovery or fallback, and continue the original task.";
         }
         const trimmed = String(output ?? "").slice(0, config.TOOL_RESULT_CAP);
         this.state.history.push({ role: "tool", content: trimmed });
         results.push([call.name, trimmed]);
         if (call.name === "send_file" && !failed) files.push(output);
         if (this.progress) {
-          const preview = trimmed.replace(/\\\\s+/g, " ").slice(0, 200);
+          const preview = trimmed.replace(/\\s+/g, " ").slice(0, 200);
           const isError = failed || /^(?:error:|failed:|tool_execution_error:)/i.test(trimmed);
           try { await this.progress((isError ? "⚠️ " : "✅ ") + call.name + ": " + preview + (isError ? " — recovering." : " — continuing the task.")); } catch {}
         }'''
