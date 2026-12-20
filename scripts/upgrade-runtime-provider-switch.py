@@ -288,9 +288,9 @@ for rel in ["start.js", "src/whatsapp.js"]:
     print("WHATSAPP_ROUTE_INSPECTION " + rel + " " + json.dumps(hits[:30]))
 
 
-# Telegram control commands are dispatched by Control.handle -> start.command(),
-# not by incomingTelegram(). The latter only receives non-slash chat messages.
-# Route provider commands through the actual Telegram control dispatcher.
+
+# Telegram slash commands are dispatched by Control.handle -> start.command(),
+# not by incomingTelegram(), which only receives ordinary chat messages.
 startp = root / "start.js"
 s = startp.read_text(encoding="utf-8")
 command_anchor = '''      case "/help":
@@ -306,15 +306,8 @@ provider_case = '''      case "/help":
         const parsed = providerSwitch.parse("/provider " + String(arg || "").trim());
         const botName = "mills";
         const current = providerSwitch.selected(botName) || "default";
-        const statusText = () => {
-          const client = this.getAgentClient(botName);
-          const options = providerSwitch.available().map((item) => item.name + " (" + item.model + ")").join("\\n");
-          return "Mills AI provider status\\nMode: " + (current === "inferway" ? "Uncensored rotation" : current === "apisfreellm" ? "Free AI only" : "Default rotation") +
-            "\\nActive provider: " + String(client.providerName || "not reported") +
-            "\\nModel: " + String(client.model || "not reported") + "\\n\\nAvailable providers:\\n" + options;
-        };
         if (!String(arg || "").trim()) {
-          await this.control.send("Mills AI mode\\nCurrent: " + current + "\\nChoose a provider mode:", {
+          await this.control.send("Mills AI mode\\\\nCurrent: " + current + "\\\\nChoose a provider mode:", {
             reply_markup: { inline_keyboard: [
               [{ text: "⚙️ Default rotation", callback_data: "provider:default" }],
               [{ text: "🧩 Uncensored (Inferway first)", callback_data: "provider:inferway" }],
@@ -329,14 +322,17 @@ provider_case = '''      case "/help":
           return;
         }
         if (parsed.provider === "status") {
-          await this.control.notify(statusText());
+          const client = this.getAgentClient(botName);
+          const options = providerSwitch.available().map((item) => item.name + " (" + item.model + ")").join("\\\\n");
+          const mode = current === "inferway" ? "Uncensored rotation" : current === "apisfreellm" ? "Free AI only" : "Default rotation";
+          await this.control.notify("Mills AI provider status\\\\nMode: " + mode + "\\\\nActive provider: " + String(client.providerName || "not reported") + "\\\\nModel: " + String(client.model || "not reported") + "\\\\n\\\\nAvailable providers:\\\\n" + options);
           return;
         }
         try {
           const chosen = parsed.provider === "default" ? providerSwitch.clear(botName) : providerSwitch.set(botName, parsed.provider);
           const client = this.getAgentClient(botName);
           const mode = chosen === "default" ? "Default rotation" : chosen === "inferway" ? "Uncensored rotation (Inferway first)" : "Free AI only";
-          await this.control.notify("✅ Mills provider updated\\nMode: " + mode + "\\nActive provider: " + String(client.providerName || "not reported") + "\\nModel: " + String(client.model || "not reported"));
+          await this.control.notify("✅ Mills provider updated\\\\nMode: " + mode + "\\\\nActive provider: " + String(client.providerName || "not reported") + "\\\\nModel: " + String(client.model || "not reported"));
         } catch (error) {
           await this.control.notify("❌ Provider switch failed: " + String(error && error.message || error));
         }
@@ -344,13 +340,15 @@ provider_case = '''      case "/help":
       }
 
       case "/addsudo": {'''
-if (!s.includes(command_anchor)) throw new Error("Telegram command dispatcher anchor missing; no source write made.");
-s = s.replace(command_anchor, provider_case, 1);
+if command_anchor not in s:
+    raise SystemExit("Telegram command dispatcher anchor missing")
+if 'case "/provider":' not in s:
+    s = s.replace(command_anchor, provider_case, 1)
 
-const callback_anchor = '''    if (!telegram || chatId === undefined || !userId) return;
+callback_anchor = '''    if (!telegram || chatId === undefined || !userId) return;
 
     const editStatus = async (text, keepButtons = true) => {'''
-const callback_case = '''    if (!telegram || chatId === undefined || !userId) return;
+callback_case = '''    if (!telegram || chatId === undefined || !userId) return;
 
     if (data.startsWith("provider:")) {
       const choice = data.slice("provider:".length);
@@ -358,19 +356,20 @@ const callback_case = '''    if (!telegram || chatId === undefined || !userId) r
         await telegram.sendText(chatId, "Only the operator can change the AI provider.");
         return;
       }
+      const agentName = String(botName || "mills").toLowerCase();
       if (choice === "status") {
-        const selected = providerSwitch.selected(String(botName || "mills")) || "default";
-        const client = this.getAgentClient(String(botName || "mills"));
-        const available = providerSwitch.available().map((item) => item.name + " (" + item.model + ")").join("\\n");
-        await telegram.sendText(chatId, "AI provider status\\nMode: " + (selected === "inferway" ? "Uncensored rotation" : selected === "apisfreellm" ? "Free AI only" : "Default rotation") +
-          "\\nActive provider: " + String(client.providerName || "not reported") + "\\nModel: " + String(client.model || "not reported") + "\\n\\nAvailable:\\n" + available);
+        const selected = providerSwitch.selected(agentName) || "default";
+        const client = this.getAgentClient(agentName);
+        const available = providerSwitch.available().map((item) => item.name + " (" + item.model + ")").join("\\\\n");
+        const mode = selected === "inferway" ? "Uncensored rotation" : selected === "apisfreellm" ? "Free AI only" : "Default rotation";
+        await telegram.sendText(chatId, "AI provider status\\\\nMode: " + mode + "\\\\nActive provider: " + String(client.providerName || "not reported") + "\\\\nModel: " + String(client.model || "not reported") + "\\\\n\\\\nAvailable:\\\\n" + available);
         return;
       }
       try {
-        const chosen = choice === "default" ? providerSwitch.clear(String(botName || "mills")) : providerSwitch.set(String(botName || "mills"), choice);
-        const client = this.getAgentClient(String(botName || "mills"));
+        const chosen = choice === "default" ? providerSwitch.clear(agentName) : providerSwitch.set(agentName, choice);
+        const client = this.getAgentClient(agentName);
         const mode = chosen === "default" ? "Default rotation restored" : chosen === "inferway" ? "Uncensored rotation enabled; Inferway is first, with configured fallbacks" : "Free AI only enabled";
-        await telegram.sendText(chatId, "✅ " + mode + "\\nActive provider: " + String(client.providerName || "not reported") + "\\nModel: " + String(client.model || "not reported"));
+        await telegram.sendText(chatId, "✅ " + mode + "\\\\nActive provider: " + String(client.providerName || "not reported") + "\\\\nModel: " + String(client.model || "not reported"));
       } catch (error) {
         await telegram.sendText(chatId, "❌ Provider switch failed: " + String(error && error.message || error));
       }
@@ -378,40 +377,30 @@ const callback_case = '''    if (!telegram || chatId === undefined || !userId) r
     }
 
     const editStatus = async (text, keepButtons = true) => {'''
-if (!s.includes(callback_anchor)) throw new Error("Telegram callback dispatcher anchor missing; no source write made.");
-s = s.replace(callback_anchor, callback_case, 1);
-startp.write_text(s, encoding="utf-8");
+if callback_anchor not in s:
+    raise SystemExit("Telegram callback dispatcher anchor missing")
+if 'data.startsWith("provider:")' not in s:
+    s = s.replace(callback_anchor, callback_case, 1)
+startp.write_text(s, encoding="utf-8")
 
-# Make the Telegram control-panel identity accurate. WhatsApp pairing remains a feature.
-const controlp = root / "src" / "control.js";
-let control = controlp.read_text(encoding="utf-8");
-control = control.replace("*Mills · WhatsApp*\\n\\nI run on WhatsApp. This chat is the control panel.", "*Mills · Telegram*\\n\\nI run on Telegram. This chat is the control panel. WhatsApp linking is managed here.");
-controlp.write_text(control, encoding="utf-8");
+# Make the control panel identify the correct platform.
+controlp = root / "src" / "control.js"
+control = controlp.read_text(encoding="utf-8")
+control = control.replace("*Mills · WhatsApp*\\n\\nI run on WhatsApp. This chat is the control panel.", "*Mills · Telegram*\\n\\nI run on Telegram. This chat is the control panel. WhatsApp linking is managed here.")
+controlp.write_text(control, encoding="utf-8")
 
-# Scrape must report HTTP metadata and explain empty/JS-rendered pages instead of returning an opaque empty result.
-const netp = root / "src" / "net_tools.js";
-let net = netp.read_text(encoding="utf-8");
-const oldFetch = '  const raw = await run("curl", [...curlArgs({ headers: args.headers, ua: args.ua }), url], { cwd: base, timeout: args.timeout || HTTP_TIMEOUT });\n  if (/^error:/.test(raw)) return raw;';
-const newFetch = '  const fetched = await run("curl", [...curlArgs({ headers: args.headers, ua: args.ua }), "-w", "\\n__MILLS_HTTP_META__%{http_code}|%{size_download}|%{content_type}", url], { cwd: base, timeout: args.timeout || HTTP_TIMEOUT });\n  if (/^error:/.test(fetched)) return fetched;\n  const metaMarker = "\\n__MILLS_HTTP_META__";\n  const metaAt = fetched.lastIndexOf(metaMarker);\n  const meta = metaAt >= 0 ? fetched.slice(metaAt + metaMarker.length).trim() : "";\n  const raw = metaAt >= 0 ? fetched.slice(0, metaAt) : fetched;\n  const [statusText = "unknown", byteText = "unknown", contentType = "unknown"] = meta.split("|");\n  const status = Number(statusText) || 0;\n  if (status >= 400) return "scrape error: HTTP " + status + " from " + url + " (content-type: " + contentType + "). Use a different directory/search source.";\n  if (!raw.trim()) return "scrape error: the server returned an empty response body for " + url + " (HTTP " + statusText + ", " + byteText + " bytes, " + contentType + "). Try browser navigation or another source; do not invent results.";'
-if (!net.includes(oldFetch) && !net.includes("const metaMarker = \"\\n__MILLS_HTTP_META__\";")) throw new Error("scrape fetch anchor missing; no scrape patch made.");
-if (net.includes(oldFetch)) net = net.replace(oldFetch, newFetch, 1);
-const oldResolve = '      resolve(clip(stdout || "(empty)"));';
-const newResolve = '      const extracted = String(stdout || "").trim();\n      if (!extracted || extracted === "(empty)") return resolve("scrape warning: HTTP " + statusText + ", " + byteText + " bytes (" + contentType + "), but no visible text or links were extractable from " + url + ". The page may be JavaScript-rendered or block basic fetching. Try the registered browser tool, then inspect the page; do not claim the scrape succeeded.");\n      resolve(clip(extracted + "\\n\\n[HTTP " + statusText + " | " + byteText + " bytes | " + contentType + "]"));';
-if (net.includes(oldResolve)) net = net.replace(oldResolve, newResolve, 1);
-else if (!net.includes("no visible text or links were extractable")) throw new Error("scrape result anchor missing; no scrape diagnostics patch made.");
-netp.write_text(net, encoding="utf-8");
+# Add strict task-fidelity and evidence rules so the model cannot invent a motive or fake tool results.
+promptp = root / "prompts" / "system_prompt.txt"
+if promptp.exists():
+    prompt = promptp.read_text(encoding="utf-8")
+    if "## Task fidelity and tool evidence" not in prompt:
+        prompt += "\\n\\n## Task fidelity and tool evidence\\nFollow the user's stated objective. Never invent a criminal, deceptive, or otherwise harmful motive that the user did not state, and never turn an ordinary business-research request into a scam, impersonation, forged-document, or fraud workflow. Do not propose such a workflow. Use only tools present in the actual registered tool manual; never claim an unregistered tool exists. A tool result marked empty, no output, warning, error, or failed is not a successful result. Inspect its status and diagnostics, try a suitable registered fallback (for example browser after an empty static scrape), and report only evidence actually returned. Never fabricate business names, emails, links, screenshots, or completion.\\n"
+        promptp.write_text(prompt, encoding="utf-8")
 
-# Correct the model's task fidelity: never invent an intent or claim a tool result that was not returned.
-const promptp = root / "prompts" / "system_prompt.txt";
-if (promptp.exists()) {
-  let prompt = promptp.read_text(encoding="utf-8");
-  if (!prompt.includes("## Task fidelity and tool evidence")) {
-    prompt += "\\n\\n## Task fidelity and tool evidence\\nFollow the user's stated objective. Never invent a criminal, deceptive, or otherwise harmful motive that the user did not state, and never turn an ordinary business-research request into a scam, impersonation, forged-document, or fraud workflow. Do not propose such a workflow. Use only tools present in the actual registered tool manual; never claim an unregistered tool exists. A tool result marked empty, no output, warning, error, or failed is not a successful result. Inspect its status and diagnostics, try a suitable registered fallback (for example browser after an empty static scrape), and report only evidence actually returned. Never fabricate business names, emails, links, screenshots, or completion.\\n";
-    promptp.write_text(prompt, encoding="utf-8");
-  }
-}
-
-if (!s.includes('case "/provider":') || !s.includes('data.startsWith("provider:")')) throw new Error("Telegram provider command/callback wiring failed.");
-if (!control.includes("*Mills · Telegram*")) throw new Error("Telegram control-panel label did not update.");
-if (!net.includes("no visible text or links were extractable")) throw new Error("Scrape empty-result diagnostics missing.");
-console.log("TELEGRAM_PROVIDER_CONTROL_AND_SCRAPE_DIAGNOSTICS_OK");
+if 'case "/provider":' not in s or 'data.startsWith("provider:")' not in s:
+    raise SystemExit("Telegram provider command/callback wiring failed")
+if "*Mills · Telegram*" not in control:
+    raise SystemExit("Telegram control-panel label did not update")
+if "## Task fidelity and tool evidence" not in prompt:
+    raise SystemExit("Task fidelity prompt rules missing")
+print("TELEGRAM_PROVIDER_CONTROL_AND_TASK_FIDELITY_OK")
