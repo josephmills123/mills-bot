@@ -744,6 +744,7 @@ Or install a downloaded Windows installer:
 For a downloaded Windows installer, use `action=install` with `platform=windows` and the exact `file` path returned by the Windows worker download. For Android, use the relative APK path returned by the Android worker. The download and install actions execute on the selected virtual device, not the controller's local disk.
 
 - Search returns Windows Winget matches, Microsoft Store and Google Play search links, plus publisher download pages.
+- Before Android store navigation, use `device` action `play_store_status`; it verifies the Play Store package on the hosted emulator. Then open the returned Google Play search URL using the Android device browser/store.
 - Only download from the app publisher or an official store. Reject non-HTTPS, HTML pages disguised as APKs, unsupported file types and oversized files.
 - After download, install on the requested virtual device and verify the device/package manager confirms installation. Do not call a page open or download a completed install.
 - The hosted Android worker uses the `google_apis_playstore` system image. Check `device` action `play_store_status` before using the store. If Google Play requests account sign-in, ask the operator to complete that human-only step; do not bypass it.
