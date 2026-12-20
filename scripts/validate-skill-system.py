@@ -78,6 +78,8 @@ for required_file in (security_skill, security_reference, security_cases):
 security_text = security_skill.read_text(encoding="utf-8")
 reference_text = security_reference.read_text(encoding="utf-8")
 security_case_text = security_cases.read_text(encoding="utf-8")
+if "102/104" not in reference_text or "Decepticon's reported performance" not in reference_text:
+    raise SystemExit("FAIL: Decepticon reference must expose the exact score and attribution")
 for marker in ("102", "104", "98.08%", "vulnerability tags", "not Mills"):
     if marker.lower() not in (security_text + "\\n" + reference_text).lower():
         raise SystemExit("FAIL: Decepticon benchmark attribution or methodology missing: " + marker)
