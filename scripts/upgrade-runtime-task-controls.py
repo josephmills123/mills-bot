@@ -252,12 +252,14 @@ if "async handleTelegramAccessCommand(" not in start_source:
 '''
     start_source = start_source[:command_at] + access_method + start_source[command_at:]
 # Route the new commands from WhatsApp before the normal agent turn.
-wa_anchor = '    users.touch(userId, null, message.pushName, "whatsapp");'
 wa_call = '    if (await this.handleTelegramAccessCommand(String(message.text || ""), userId, (reply) => this.reply(message.chatId, reply))) return;'
 if wa_call not in start_source:
-    if wa_anchor not in start_source:
+    wa_match = re.search(r'(?m)^(\\s*users\\.touch\\(userId,\\s*null,\\s*message\\.pushName,\\s*"whatsapp"\\);\\s*)$', start_source)
+    if not wa_match:
+        print("Telegram user access: WhatsApp touch anchor not found; nearby lines:")
+        print("\\n".join(line for line in start_source.splitlines() if "users.touch" in line or "pushName" in line)[:2000])
         raise SystemExit("Telegram user access: WhatsApp user registration anchor missing")
-    start_source = start_source.replace(wa_anchor, wa_anchor + "\n" + wa_call, 1)
+    start_source = start_source[:wa_match.end()] + "\\n" + wa_call + start_source[wa_match.end():]
 # Admins can also manage users from the Telegram bot chat; once a grant exists,
 # all other Telegram users must be explicitly granted access.
 tg_anchor = '    users.touch(userId, null, message.firstName || message.username, "telegram");'
