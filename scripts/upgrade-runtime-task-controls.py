@@ -252,7 +252,7 @@ if "async handleTelegramAccessCommand(" not in start_source:
 '''
     start_source = start_source[:command_at] + access_method + start_source[command_at:]
 # Route the new commands from WhatsApp before the normal agent turn.
-wa_call = '    if (await this.handleTelegramAccessCommand(String(message.text || ""), userId, (reply) => this.reply(message.chatId, reply))) return;'
+wa_call = '    if (await this.handleTelegramAccessCommand(String(message.text || ""), message.senderPhone || userId, (reply) => this.reply(message.chatId, reply))) return;'
 if wa_call not in start_source:
     wa_match = re.search(r'(?m)^(\s*users\.touch\(userId,\s*null,\s*message\.pushName,\s*"whatsapp"\);\s*)$', start_source)
     if not wa_match:
