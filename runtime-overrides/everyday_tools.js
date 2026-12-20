@@ -157,13 +157,18 @@ async function googlePlacesSearch(query, location, limit, regionCode = "US") {
     sourceUrl: clean(place.googleMapsUri, 300)
   }));
 }
-async function apolloPost(endpoint, body) {
+async function apolloPost(endpoint, body = {}, params = {}) {
   const key = String(process.env.APOLLO_API_KEY || "").trim();
   if (!key) throw new Error("APOLLO_API_KEY is not configured on the Mills workers.");
-  const response = await fetch("https://api.apollo.io/api/v1/" + endpoint, {
+  const url = new URL("https://api.apollo.io/api/v1/" + endpoint);
+  for (const [name, value] of Object.entries(params || {})) {
+    if (Array.isArray(value)) for (const item of value) url.searchParams.append(name + "[]", String(item));
+    else if (value !== undefined && value !== null) url.searchParams.set(name, String(value));
+  }
+  const response = await fetch(url.href, {
     method: "POST",
     headers: { "content-type": "application/json", "accept": "application/json", "cache-control": "no-cache", "x-api-key": key },
-    body: JSON.stringify(body),
+    body: JSON.stringify(body || {}),
     signal: AbortSignal.timeout(20000)
   });
   const payload = await response.json().catch(() => ({}));
@@ -171,7 +176,7 @@ async function apolloPost(endpoint, body) {
   return payload;
 }
 async function apolloCompanyProspects(query, location, limit, country = "United States") {
-  const companyData = await apolloPost("mixed_companies/search", {
+  const companyData = await apolloPost("mixed_companies/search", {}, {
     q_organization_keyword_tags: [query],
     organization_locations: [location + ", " + country],
     per_page: Math.min(25, limit),
@@ -182,7 +187,7 @@ async function apolloCompanyProspects(query, location, limit, country = "United 
     const id = company.id || company.organization_id;
     if (!id) return { company, person: null };
     try {
-      const peopleData = await apolloPost("mixed_people/api_search", {
+      const peopleData = await apolloPost("mixed_people/api_search", {}, {
         organization_ids: [id],
         person_seniorities: ["owner", "founder", "c_suite", "partner"],
         per_page: 1,
@@ -197,10 +202,8 @@ async function apolloCompanyProspects(query, location, limit, country = "United 
   if (candidates.length) {
     try {
       const data = await apolloPost("people/bulk_match", {
-        details: candidates.slice(0, 10).map(row => ({ id: row.person.id })),
-        reveal_personal_emails: false,
-        reveal_phone_number: false
-      });
+        details: candidates.slice(0, 10).map(row => ({ id: row.person.id }))
+      }, { reveal_personal_emails: false, reveal_phone_number: false });
       enriched = Array.isArray(data.matches) ? data.matches : Array.isArray(data.people) ? data.people : [];
     } catch (error) {
       return { companies, peopleByCompany, enrichmentError: String(error.message || error) };
