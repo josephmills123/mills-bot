@@ -43,7 +43,6 @@ async function runTask(claim) {
   const controller = new AbortController();
   let progress = 0;
   let note = "Companion started";
-  let inFlight = false;
   const heartbeat = async (message) => {
     if (message) note = String(message).slice(0, 280);
     await request("/v1/tasks/" + encodeURIComponent(task.id) + "/heartbeat", {
@@ -55,9 +54,8 @@ async function runTask(claim) {
       method: "POST", body: JSON.stringify({ worker, lease_token: leaseToken, label, data })
     });
   };
-  const timer = setInterval(() => { if (!inFlight) heartbeat().catch(error => console.error("[companion] heartbeat:", error.message)); }, 20000);
+  const timer = setInterval(() => { heartbeat().catch(error => console.error("[companion] heartbeat:", error.message)); }, 20000);
   try {
-    inFlight = true;
     await checkpoint("worker-started", { worker, worker_type: workerType });
     const result = await adapter.execute(task, { checkpoint, heartbeat, signal: controller.signal, setProgress(value, message) {
       progress = Math.max(progress, Math.min(99, Number(value) || 0));
