@@ -84,7 +84,7 @@ new = '''      for (const call of calls) {
         try { output = await tools.run(this.userId, call); }
         catch (error) {
           failed = true;
-          output = "TOOL_EXECUTION_ERROR: " + String(error && error.message || error) + "\\nInspect this error, choose a safe recovery or fallback, and continue the original task.";
+          output = "TOOL_EXECUTION_ERROR: " + String(error && error.message || error) + String.fromCharCode(10) + "Inspect this error, choose a safe recovery or fallback, and continue the original task.";
         }
         const trimmed = String(output ?? "").slice(0, config.TOOL_RESULT_CAP);
         this.state.history.push({ role: "tool", content: trimmed });
