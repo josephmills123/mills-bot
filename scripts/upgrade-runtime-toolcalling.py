@@ -46,12 +46,13 @@ s = s.replace("""    } catch {
     }""", 1)
 anchor = '''  const full = normaliseDsml(text);
   const calls = rawWriteFileCalls(full);
-  const body = stripRawWriteFileFences(full);'''
+'''
 insert = '''  const full = normaliseDsml(text);
   const calls = rawWriteFileCalls(full);
+  const body = stripRawWriteFileFences(full);
   const dsml = /<function\\s*=\\s*([a-z0-9_.-]+)\\s*>([\\s\\S]*?)<\\/function\\s*>/gi;
   let fm;
-  while ((fm = dsml.exec(full)) !== null) {
+  while ((fm = dsml.exec(body)) !== null) {
     const args = {};
     const params = /<parameter\\s*=\\s*([a-z0-9_.-]+)\\s*>([\\s\\S]*?)<\\/parameter\\s*>/gi;
     let pm;
