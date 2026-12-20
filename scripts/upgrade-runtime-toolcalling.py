@@ -81,7 +81,7 @@ if "this.toolFailureCounts" not in s:
       for (const call of calls) {""", 1)
 
 if loop not in s: raise SystemExit("Agent tool-call loop anchor missing")
-if "let failed = false;" not in s:
+if "let toolExecutionFailed = false;" not in s:
     s = s.replace(loop, loop + chr(10) + "        let toolExecutionFailed = false;", 1)
 
 pattern = r'output = await tools\.run\(this\.userId, call, \{\s*cancelToken: this\.cancelToken,\s*pauseToken: this\.pauseToken,\s*progress: \(message\) => this\.emitProgress\(message\)\s*\}\);'
