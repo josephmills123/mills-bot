@@ -82,6 +82,11 @@ jobs:
           node scripts/patch-upgrade.js
           npm ci
           python upgrade-runtime.py "$GITHUB_WORKSPACE"
+          # Keep this validation environment on the same patched runtime path as the live controller.
+          python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-task-controls.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-response-adapter.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-toolcalling.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-provider-switch.py "$GITHUB_WORKSPACE"
           node scripts/provider-switch-smoke.js
