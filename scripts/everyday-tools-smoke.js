@@ -1,0 +1,63 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+(async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "mills-everyday-tools-"));
+  process.env.VEX_DATA_DIR = dataDir;
+  process.env.ADMIN_ID = "everyday-tools-smoke";
+  const tools = require("../src/everyday_tools");
+  const originalFetch = global.fetch;
+  global.fetch = async (input) => {
+    const url = String(input);
+    const make = (payload, type = "json", finalUrl = url) => ({
+      ok: true, status: 200, url: finalUrl,
+      headers: { get: () => "512" },
+      json: async () => payload,
+      text: async () => String(payload),
+      arrayBuffer: async () => Buffer.from(payload)
+    });
+    if (url.includes("nominatim.openstreetmap.org")) {
+      return make([{ lat: "32.7767", lon: "-96.7970", display_name: "Dallas, Texas, United States" }]);
+    }
+    if (url.includes("overpass-api.de") || url.includes("overpass.kumi.systems")) {
+      return make({ elements: [{
+        type: "node", id: 123, lat: 32.77, lon: -96.79,
+        tags: {
+          name: "Acme Roofing LLC", craft: "roofer", phone: "+1 214 555 0199",
+          website: "https://acme.example", "addr:city": "Dallas", "addr:state": "TX"
+        }
+      }] });
+    }
+    if (url.includes("html.duckduckgo.com")) return make("<html></html>", "text");
+    if (url.startsWith("https://acme.example")) {
+      return make('<html><body>Contact us <a href="mailto:hello@acme.example">Email</a><a href="tel:+12145550199">Call</a></body></html>', "text");
+    }
+    throw new Error("Unexpected URL in smoke test: " + url);
+  };
+  try {
+    const contacts = tools.extractContacts("Contact hello@samplebusiness.com or call +1 (214) 555-0100");
+    assert.ok(contacts.emails.includes("hello@samplebusiness.com"), "email extraction must return public email text");
+    assert.ok(contacts.phones.length, "phone extraction must find a public phone number");
+    const result = await tools.prospectSearch("everyday-tools-smoke", {
+      action: "search", query: "roofing contractors", location: "Dallas, TX", radius_km: 15, limit: 5
+    });
+    assert.match(result, /Acme Roofing LLC/, "prospect search must return map business names");
+    assert.match(result, /hello@acme\.example/, "prospect search must enrich public company email from its website");
+    assert.match(result, /Google Maps:/, "prospect search must include a Google Maps search link");
+    assert.match(result, /OpenStreetMap/, "prospect search must disclose its map data source");
+    const appSearch = await tools.apps("everyday-tools-smoke", { action: "search", query: "WhatsApp", platform: "android" });
+    assert.match(appSearch, /play\.google\.com\/store\/search/, "Android app discovery must provide the Play Store search");
+    assert.match(await tools.apps("everyday-tools-smoke", { action: "download", platform: "android", url: "http://bad.example/app.apk" }), /HTTPS/, "app downloads must reject insecure HTTP");
+    assert.match(await tools.apps("everyday-tools-smoke", { action: "install", platform: "windows" }), /Winget package ID/, "Windows install must require an exact package ID");
+    console.log("EVERYDAY_TOOLS_SMOKE_PASS: US map prospecting, public contact enrichment, source links, app discovery and download/install validation.");
+  } finally {
+    global.fetch = originalFetch;
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+})().catch(error => {
+  console.error("EVERYDAY_TOOLS_SMOKE_FAIL:", error.stack || error.message);
+  process.exitCode = 1;
+});
