@@ -425,8 +425,8 @@ async function android(userId, args = {}) {
   }
   if (action === "play_store_status") {
     const playStore = await cmd("shell", "pm", "path", "com.android.vending");
-    if (String(playStore).startsWith("error:") || !String(playStore).includes("package:")) return "ANDROID_PLAY_STORE_INSTALLED=false\\n" + String(playStore);
-    return "ANDROID_PLAY_STORE_INSTALLED=true\\n" + String(playStore);
+    if (String(playStore).startsWith("error:") || !String(playStore).includes("package:")) return "ANDROID_PLAY_STORE_INSTALLED=false\n" + String(playStore);
+    return "ANDROID_PLAY_STORE_INSTALLED=true\n" + String(playStore);
   }
   if (action === "apps") return cmd("shell", "pm", "list", "packages", "-3");
   if (action === "back") return cmd("shell", "input", "keyevent", "4");
