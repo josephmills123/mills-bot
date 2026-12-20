@@ -217,7 +217,7 @@ async function apolloCompanyProspects(query, location, limit, country = "United 
       person: row.person ? { ...row.person, ...(byId.get(String(row.person.id)) || {}) } : null,
       personError: row.personError
     })),
-    creditNote: "Apollo company search costs 1 credit per page. People search costs 0 credits. Work-email enrichment may consume credits per person (typically 1–9 depending on returned fields); personal email and direct phone reveal were disabled."
+    creditNote: "Apollo company search costs 1 credit per page; people search costs 0 credits. Bulk work-email/demographic enrichment costs 1 credit per person when credit-consuming data is returned (0 when none is found). Direct mobile phone reveal is disabled; Apollo charges an additional 8 credits if a mobile phone is returned."
   };
 }
 async function prospectSearch(userId, args = {}) {
