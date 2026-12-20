@@ -14,6 +14,8 @@ on:
       - "scripts/upgrade-runtime.py"
       - "scripts/upgrade-runtime-free-ai.py"
       - "scripts/upgrade-runtime-provider-switch.py"
+      - "scripts/upgrade-runtime-toolcalling.py"
+      - "scripts/whatsapp-tooling-smoke.js"
       - "scripts/provider-switch-smoke.js"
       - "scripts/upgrade-runtime-followups.py"
       - "scripts/task-control-smoke.js"
@@ -110,6 +112,8 @@ jobs:
           cp scripts/upgrade-runtime.py "$APP_DIR/scripts/upgrade-runtime.py"
           cp scripts/upgrade-runtime-free-ai.py "$APP_DIR/scripts/upgrade-runtime-free-ai.py"
           cp scripts/upgrade-runtime-provider-switch.py "$APP_DIR/scripts/upgrade-runtime-provider-switch.py"
+          cp scripts/upgrade-runtime-toolcalling.py "$APP_DIR/scripts/upgrade-runtime-toolcalling.py"
+          cp scripts/whatsapp-tooling-smoke.js "$APP_DIR/scripts/whatsapp-tooling-smoke.js"
           cp scripts/provider-switch-smoke.js "$APP_DIR/scripts/provider-switch-smoke.js"
           cp scripts/upgrade-runtime-followups.py "$APP_DIR/scripts/upgrade-runtime-followups.py"
           cp scripts/upgrade-runtime-task-controls.py "$APP_DIR/scripts/upgrade-runtime-task-controls.py"
@@ -131,14 +135,16 @@ jobs:
           npm ci
           node --check scripts/patch-upgrade.js
           node scripts/patch-upgrade.js
-          python -m py_compile scripts/upgrade-runtime.py scripts/upgrade-runtime-followups.py scripts/upgrade-runtime-task-controls.py scripts/upgrade-runtime-docker.py scripts/upgrade-runtime-free-ai.py scripts/upgrade-runtime-provider-switch.py scripts/validate-skill-system.py
+          python -m py_compile scripts/upgrade-runtime.py scripts/upgrade-runtime-toolcalling.py scripts/upgrade-runtime-followups.py scripts/upgrade-runtime-task-controls.py scripts/upgrade-runtime-docker.py scripts/upgrade-runtime-free-ai.py scripts/upgrade-runtime-provider-switch.py scripts/validate-skill-system.py
           python scripts/upgrade-runtime.py .
           python scripts/upgrade-runtime-followups.py .
           python scripts/upgrade-runtime-task-controls.py .
           python scripts/upgrade-runtime-docker.py .
           python scripts/upgrade-runtime-free-ai.py .
           python scripts/upgrade-runtime-provider-switch.py .
+          python scripts/upgrade-runtime-toolcalling.py .
           node scripts/provider-switch-smoke.js
+          node scripts/whatsapp-tooling-smoke.js
           python scripts/validate-skill-system.py .
           node --check start.js
           node --check src/provider_switch.js
