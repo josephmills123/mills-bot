@@ -85,7 +85,7 @@ cmd = '''    const providerCommand = providerSwitch.parse(messageText);
       if (providerCommand.provider === "status") {
         const current = providerSwitch.selected(botName) || "default";
         const options = providerSwitch.available().map(item => item.name + " (" + item.model + ")").join(", ");
-        await telegram.sendText(chatId, (botName === "favour" ? "Favour" : "Mills") + " provider: " + current + "\\nAvailable: " + options + "\\nCommands: /provider free-ai, /provider notrack, /provider default"); return;
+        await telegram.sendText(chatId, (botName === "favour" ? "Favour" : "Mills") + " provider: " + current + "\\nAvailable: " + options + "\\nCommands: /provider free-ai, /provider uncensored, /provider default"); return;
       }
       try {
         const chosen = providerCommand.provider === "default" ? providerSwitch.clear(botName) : providerSwitch.set(botName, providerCommand.provider);
