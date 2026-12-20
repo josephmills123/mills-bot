@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Wire the durable task journal and optional companion gateway into the existing Mills Telegram runtime."""
+"""Wire the durable task journal and optional companion gateway into the existing Mills Telegram runtime.
+This patch runs after the Studio task-control overlay and before provider/runtime finalization."""
 from pathlib import Path
 import sys
 
