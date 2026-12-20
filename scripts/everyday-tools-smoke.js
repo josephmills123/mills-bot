@@ -10,6 +10,7 @@ const path = require("node:path");
   process.env.ADMIN_ID = "everyday-tools-smoke";
   const tools = require("../src/everyday_tools");
   const originalFetch = global.fetch;
+  let lastGeocodeCountry = "";
   global.fetch = async (input) => {
     const url = String(input);
     const make = (payload, type = "json", finalUrl = url) => ({
@@ -34,6 +35,7 @@ const path = require("node:path");
       }] });
     }
     if (url.includes("nominatim.openstreetmap.org")) {
+      lastGeocodeCountry = new URL(url).searchParams.get("countrycodes") || "";
       return make([{ lat: "32.7767", lon: "-96.7970", display_name: "Dallas, Texas, United States" }]);
     }
     if (url.includes("overpass-api.de") || url.includes("overpass.kumi.systems")) {
@@ -78,6 +80,9 @@ const path = require("node:path");
     assert.match(googleResult, /Maps Roofing Pros/, "Google Places API results must be included when configured and approved");
     assert.match(googleResult, /maps\.google\.com/, "Google Places Maps URI must be preserved");
     assert.match(googleResult, /GOOGLE MAPS PLACES RESULTS/, "Google Maps source must be identified");
+    await tools.prospectSearch("everyday-tools-smoke", { action: "search", query: "roofing contractors", location: "Lagos", country: "Nigeria", limit: 3 });
+    assert.equal(lastGeocodeCountry, "ng", "prospecting must geocode Nigeria with the correct country code");
+
 
     const appSearch = await tools.apps("everyday-tools-smoke", { action: "search", query: "WhatsApp", platform: "android" });
     assert.match(appSearch, /play\.google\.com\/store\/search/, "Android app discovery must provide the Play Store search");
