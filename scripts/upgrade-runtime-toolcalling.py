@@ -29,8 +29,11 @@ new = '''          const choice = data.choices && data.choices[0];
           if (calls.length) return [text, ...calls].filter(Boolean).join("\\n\\n");
           if (!text.trim()) throw new ApiError("BAD", "request failed: provider returned an empty response with no usable tool call");
           return text;'''
-if old not in s: raise SystemExit("tool-call adapter: client response anchor missing")
-p.write_text(s.replace(old, new, 1), encoding="utf-8")
+if old in s:
+    s = s.replace(old, new, 1)
+elif "const text = normaliseCompletion(data);" not in s:
+    raise SystemExit("tool-call adapter: client response anchor missing and normaliseCompletion adapter is absent")
+p.write_text(s, encoding="utf-8")
 
 # Parse DSML calls and reject malformed JSON rather than executing empty arguments.
 p = root / "src/toolcalls.js"
@@ -99,32 +102,22 @@ p.write_text(s, encoding="utf-8")
 # Accept WhatsApp list/button/native-flow callback replies as command text.
 p = root / "src/whatsapp.js"
 s = p.read_text(encoding="utf-8")
-old = '''    const text =
-      inner.conversation ||
-      inner.extendedTextMessage?.text ||
-      inner.imageMessage?.caption ||
-      inner.videoMessage?.caption ||
-      inner.documentMessage?.caption ||
-      "";'''
-new = '''    let nativeChoice = "";
+if "nativeFlowResponseMessage" not in s:
+    anchor = '''    const text =
+      inner.conversation ||'''
+    replacement = '''    let nativeChoice = "";
     const nativeFlow = inner.interactiveResponseMessage?.nativeFlowResponseMessage;
     if (nativeFlow && nativeFlow.paramsJson) {
       try { const params = JSON.parse(nativeFlow.paramsJson); nativeChoice = String(params.id || params.selectedId || params.rowId || ""); } catch {}
     }
     const text =
-      inner.conversation ||
-      inner.extendedTextMessage?.text ||
-      inner.buttonsResponseMessage?.selectedButtonId ||
-      inner.listResponseMessage?.singleSelectReply?.selectedRowId ||
-      inner.templateButtonReplyMessage?.selectedId ||
-      nativeChoice ||
-      inner.imageMessage?.caption ||
-      inner.videoMessage?.caption ||
-      inner.documentMessage?.caption ||
-      "";'''
-if old in s: s = s.replace(old, new, 1)
-elif "nativeFlowResponseMessage" not in s: raise SystemExit("WhatsApp callback parsing anchor missing")
-p.write_text(s, encoding="utf-8")
+      inner.conversation ||'''
+    if anchor not in s: raise SystemExit("WhatsApp callback parser anchor missing")
+    s = s.replace(anchor, replacement, 1)
+    button_anchor = "      inner.templateButtonReplyMessage?.selectedId ||"
+    if button_anchor not in s: raise SystemExit("WhatsApp callback reply anchor missing")
+    s = s.replace(button_anchor, button_anchor + "\\n      nativeChoice ||", 1)
+    p.write_text(s, encoding="utf-8")
 
 # Explicitly tell both personas to continue until the requested end state is verified.
 p = root / "prompts/tool_manual.txt"
