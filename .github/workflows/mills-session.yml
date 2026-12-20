@@ -78,6 +78,7 @@ env:
   MCP_URL: https://mills-favour-mcp.josephego95.workers.dev
   MCP_TOKEN: ${{ secrets.MCP_TOKEN }}
   APOLLO_API_KEY: ${{ secrets.APOLLO_API_KEY }}
+  GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
   MS365_MCP_ORG_MODE: ${{ secrets.MS365_MCP_ORG_MODE }}
   MS365_MCP_TENANT_ID: ${{ secrets.MS365_MCP_TENANT_ID }}
   BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
