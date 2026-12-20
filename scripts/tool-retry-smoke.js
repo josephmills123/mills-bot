@@ -9,7 +9,13 @@ const path = require("node:path");
   process.env.VEX_DATA_DIR = dataDir;
   process.env.ADMIN_ID = "tool-retry-smoke";
   const tools = require("../src/tools");
-  const { Agent } = require("../src/agent");
+  let Agent;
+  try { ({ Agent } = require("../src/agent")); }
+  catch (error) {
+    const lines = agentSource.split("\n");
+    console.error("Generated agent.js around retry wrapper:\\n" + lines.slice(438, 466).map((line, index) => (439 + index) + ": " + line).join("\\n"));
+    throw error;
+  }
   const agentSource = fs.readFileSync(path.join(__dirname, "..", "src", "agent.js"), "utf8");
   assert.match(agentSource, /sameCallFailures\s*>=\s*2/, "runtime must cap identical failing tool calls at two attempts");
   assert.match(agentSource, /sameActionFailures\s*>=\s*4/, "runtime must cap repeated failures for one tool action");
