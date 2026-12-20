@@ -86,9 +86,9 @@ jobs:
           python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-task-controls.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-response-adapter.py "$GITHUB_WORKSPACE"
-          python scripts/upgrade-runtime-toolcalling.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-provider-switch.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-toolcalling.py "$GITHUB_WORKSPACE"
           node scripts/provider-switch-smoke.js
           node --check scripts/favour-local-smoke.js
       - name: Restore Favour local vision model cache
