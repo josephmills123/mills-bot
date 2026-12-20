@@ -1701,7 +1701,9 @@ if (nestedToolCall.length !== 1 || nestedToolCall[0].name !== "list_files" || ne
 # Shared task mailbox: Both gives Mills and Favour one collaboration ID and a
 # durable channel to exchange findings, questions and review notes.
 replace_once("src/tools.js", '''const ms365Mcp = require("./ms365_mcp");
+const everydayTools = require("./everyday_tools");
 ''', '''const ms365Mcp = require("./ms365_mcp");
+const everydayTools = require("./everyday_tools");
 const team = require("./team");
 ''', "load shared team mailbox")
 replace_once("src/tools.js", '''async function ms365Tool(userId, args) {
@@ -1716,13 +1718,21 @@ async function teamTool(userId, args) {
 }
 ''', "register team mailbox handler")
 replace_once("src/tools.js", '''  ms365: ms365Tool,
+  prospect: everydayTools.prospect,
+  app_finder: everydayTools.apps,
 };''', '''  ms365: ms365Tool,
+  prospect: everydayTools.prospect,
+  app_finder: everydayTools.apps,
   team: teamTool,
 };''', "expose team mailbox tool")
 replace_once("src/toolcalls.js", '''  "ms365",
   "device",
+  "prospect",
+  "app_finder",
 ];''', '''  "ms365",
   "device",
+  "prospect",
+  "app_finder",
   "team",
 ];''', "allow team tool calls")
 
