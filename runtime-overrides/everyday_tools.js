@@ -131,7 +131,7 @@ async function googlePlacesSearch(query, location, limit, regionCode = "US") {
     "places.id", "places.displayName", "places.formattedAddress",
     "places.nationalPhoneNumber", "places.internationalPhoneNumber",
     "places.websiteUri", "places.googleMapsUri", "places.types",
-    "places.businessStatus", "places.rating", "places.userRatingCount"
+    "places.businessStatus"
   ].join(",");
   const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
     method: "POST",
@@ -150,8 +150,6 @@ async function googlePlacesSearch(query, location, limit, regionCode = "US") {
     email: "",
     website: clean(place.websiteUri, 220),
     googleMapsUri: clean(place.googleMapsUri, 300),
-    rating: place.rating,
-    reviewCount: place.userRatingCount,
     businessStatus: place.businessStatus,
     source: "Google Maps Places API",
     sourceUrl: clean(place.googleMapsUri, 300)
@@ -282,7 +280,7 @@ async function prospectSearch(userId, args = {}) {
   const date = new Date().toISOString().slice(0, 10);
   const rows = records.map((r, i) => {
     const maps = r.googleMapsUri || ("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([r.name, r.address || location].filter(Boolean).join(" ")));
-    return [(i + 1) + ". " + r.name, "Category: " + (r.category || query), "Address: " + (r.address || "Not found in public map data"), "Phone: " + (r.phone || "Not publicly found"), "Email: " + (r.email || "Not publicly found"), "Website: " + (r.website || "Not found"), "Rating: " + (r.rating ? String(r.rating) + " (" + String(r.reviewCount || 0) + " reviews)" : "Not available"), "Business status: " + (r.businessStatus || "Not available"), "Google Maps: " + maps, "Source: " + (r.sourceUrl || r.source) + (r.emailSource ? " | Email checked: " + r.emailSource : "") + (r.phoneSource ? " | Phone checked: " + r.phoneSource : "")].join("\n");
+    return [(i + 1) + ". " + r.name, "Category: " + (r.category || query), "Address: " + (r.address || "Not found in public map data"), "Phone: " + (r.phone || "Not publicly found"), "Email: " + (r.email || "Not publicly found"), "Website: " + (r.website || "Not found"), "Business status: " + (r.businessStatus || "Not available"), "Google Maps: " + maps, "Source: " + (r.sourceUrl || r.source) + (r.emailSource ? " | Email checked: " + r.emailSource : "") + (r.phoneSource ? " | Phone checked: " + r.phoneSource : "")].join("\n");
   });
   const apolloRows = apolloResult && Array.isArray(apolloResult.peopleByCompany) ? apolloResult.peopleByCompany.map((row, i) => {
     const company = row.company || {};
