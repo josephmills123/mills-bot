@@ -6,7 +6,7 @@ const path = require("node:path");
 process.env.VEX_DATA_DIR = path.join(os.tmpdir(), "mills-provider-switch-" + process.pid);
 const sw = require("../src/provider_switch");
 assert.equal(sw.parse("/provider free-ai")?.provider, "apisfreellm");
-assert.equal(sw.parse("switch to uncensored")?.provider, "notrack");
+assert.equal(sw.parse("switch to uncensored")?.provider, "inferway");\nassert.equal(sw.parse("/provider inferway")?.provider, "inferway");
 assert.equal(sw.parse("/provider default")?.provider, "default");
 assert.equal(sw.parse("/provider status")?.provider, "status");
 assert.ok(sw.available().some(p => p.id === "apisfreellm"), "keyless provider must always be available");
@@ -23,4 +23,4 @@ assert.ok(start.includes("providerSwitch.parse(messageText)"), "Telegram provide
 assert.ok(start.includes("providerSwitch.orderFor(selectedProvider)"), "provider selection not wired into client creation");
 assert.ok(start.includes("Your existing conversation history is preserved"), "switch must confirm transcript continuity");
 fs.rmSync(process.env.VEX_DATA_DIR, { recursive: true, force: true });
-console.log("PROVIDER_SWITCH_SMOKE_PASS: command parsing, persistent independent agent selection, NoTrack key gate, and runtime routing.");
+console.log("PROVIDER_SWITCH_SMOKE_PASS: command parsing, persistent independent agent selection, Inferway/NoTrack secret gates, and runtime routing.");
