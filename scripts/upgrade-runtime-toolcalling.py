@@ -117,7 +117,7 @@ replacement = """const toolFailureKey = String(call.name) + ":" + JSON.stringify
                   "Inspect this error, choose a safe recovery or fallback, and continue the original task.";
               }
             }"""
-s, count = re.subn(pattern, replacement, s, count=1)
+s, count = re.subn(pattern, lambda match: replacement, s, count=1)
 if count != 1: raise SystemExit("Agent task-control tool runner anchor missing")
 
 s = s.replace('const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);', 'const trimmed = String(output ?? "").slice(0, config.TOOL_RESULT_CAP);', 1)
