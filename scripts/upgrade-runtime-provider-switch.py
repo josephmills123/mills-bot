@@ -379,12 +379,7 @@ if command_anchor not in s:
 if 'case "/provider":' not in s:
     s = s.replace(command_anchor, provider_case, 1)
 
-callback_anchor = '''    if (!telegram || chatId === undefined || !userId) return;
-
-    const editStatus = async (text, keepButtons = true) => {'''
-callback_case = '''    if (!telegram || chatId === undefined || !userId) return;
-
-    if (data.startsWith("provider:")) {
+provider_callback = '''    if (data.startsWith("provider:")) {
       const choice = data.slice("provider:".length);
       if (!config.isAdmin(userId)) {
         await telegram.sendText(chatId, "Only the operator can change the AI provider.");
@@ -409,10 +404,17 @@ callback_case = '''    if (!telegram || chatId === undefined || !userId) return;
       }
       return;
     }
-
-    const editStatus = async (text, keepButtons = true) => {'''
-if callback_anchor not in s:
-    raise SystemExit("Telegram callback dispatcher anchor missing")
+'''
+if 'data.startsWith("provider:")' not in s:
+    callback_method = re.search(r"async incomingTelegramCallback\\(botName, query\\)\\s*\\{", s)
+    if not callback_method:
+        raise SystemExit("Telegram callback dispatcher method missing")
+    data_anchor = 'const data = String(query && query.data || "");'
+    data_index = s.find(data_anchor, callback_method.end())
+    if data_index < 0:
+        raise SystemExit("Telegram callback data declaration missing")
+    insert_at = data_index + len(data_anchor)
+    s = s[:insert_at] + "\\n" + provider_callback + s[insert_at:]
 if 'data.startsWith("provider:")' not in s:
     s = s.replace(callback_anchor, callback_case, 1)
 startp.write_text(s, encoding="utf-8")
