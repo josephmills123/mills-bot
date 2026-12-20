@@ -742,6 +742,9 @@ const parserSource = fs.readFileSync(path.join(root, "src/toolcalls.js"), "utf8"
 const queueSource = fs.readFileSync(path.join(root, "src/mcp_queue.js"), "utf8");
 const startSource = fs.readFileSync(path.join(root, "start.js"), "utf8");
 if (!toolsModule.HANDLERS.ms365) throw new Error("Outlook MCP handler missing");
+if (!toolsModule.HANDLERS.prospect || !toolsModule.HANDLERS.app_finder) throw new Error("everyday prospecting and app discovery handlers missing");
+if (!parserSource.includes('"prospect"') || !parserSource.includes('"app_finder"')) throw new Error("everyday tool parser allowlist missing");
+
 if (!parserSource.includes('"ms365"')) throw new Error("Outlook MCP tool parser missing");
 if (queueSource.includes("this.timer.unref")) throw new Error("MCP worker queue must keep the worker process alive");
 if (!queueSource.includes("DEVICE_TASK_JSON:") || !queueSource.includes("MILLS_WORKER_TYPE") || !queueSource.includes("/runner/next?worker=") || !queueSource.includes("worker_id") || !queueSource.includes("workerId") || !queueSource.includes("process.pid") || !queueSource.includes("prompt.setActiveAgent(userId, agentName)") || !queueSource.includes('require("./prompt")') || !queueSource.includes('["screenshot", "open_url"].includes(action)') || !queueSource.includes("120000")) throw new Error("device jobs must be assigned to a unique runner with enough time for full page navigation");
