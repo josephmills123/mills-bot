@@ -33,4 +33,4 @@ jobs:
           node --check companion/companion.js
           python -m py_compile scripts/upgrade-runtime-durable-engine.py
       - name: Exercise persistence, leases, checkpoints, approvals, retries and gateway auth
-        run: node scripts/durable-engine-smoke.js
+        run: timeout 45s node scripts/durable-engine-smoke.js
