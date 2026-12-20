@@ -453,7 +453,7 @@ replace_once("src/mcp_queue.js", '''    let task = null;
           const payload = JSON.parse(String(task.task).slice(devicePrefix.length));
           if (!payload || !["android", "windows"].includes(payload.target)) throw new Error("invalid deterministic device task");
           const action = String(payload.args && payload.args.action || "status").toLowerCase();
-          const timeoutMs = action === "install" ? 300000 : ["screenshot", "open_url"].includes(action) ? 120000 : 90000;
+          const timeoutMs = ["install", "install_file"].includes(action) ? 300000 : action === "download" ? 180000 : ["screenshot", "open_url"].includes(action) ? 120000 : 90000;
           console.log("[mcp] device action started: " + payload.target + "/" + action + " (" + timeoutMs + "ms limit)");
           let timeoutHandle;
           let output;
