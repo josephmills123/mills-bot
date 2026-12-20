@@ -5,7 +5,7 @@ export function middleware(request: NextRequest) {
   const password = process.env.DASHBOARD_PASSWORD || "";
   if (!username || !password) return new NextResponse("Dashboard credentials are not configured.", { status: 503 });
   const auth = request.headers.get("authorization") || "";
-  const expected = "Basic " + Buffer.from(username + ":" + password).toString("base64");
+  const expected = "Basic " + btoa(username + ":" + password);
   if (auth !== expected) {
     return new NextResponse("Authentication required.", {
       status: 401,
