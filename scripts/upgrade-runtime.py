@@ -681,10 +681,10 @@ Use this specialist tool when the operator asks to find US companies, contractor
 
 Schema:
 ```tool_call
-{"name":"prospect","arguments":{"action":"search","query":"roofing contractors","location":"Dallas, TX","radius_km":20,"limit":10}}
+{"name":"prospect","arguments":{"action":"search","query":"roofing contractors","location":"Dallas, TX","country":"United States","radius_km":20,"limit":10}}
 ```
 
-- Required: a US city, state, ZIP code or metro in `location`.
+- Required: a city, state, ZIP/postal code or metro in `location`. `country` defaults to United States; use `country="Nigeria"` for Lagos/other Nigerian cities or pass a two-letter `country_code`.
 - `query` is the business type or service; `radius_km` is 1–50; `limit` is 1–20.
 - Search public map records and web results, then inspect company websites for published business phone numbers and email addresses.
 - Include Google Maps search links and the source URL for each company.
