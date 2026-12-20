@@ -478,10 +478,10 @@ if "this.sideEffectCalls.has(signature)" not in agent_source:
         if not trimmed_match:
             raise SystemExit("Agent side-effect guard: tool result trim anchor missing")
         trimmed_index = tool_index + trimmed_match.start()
-        catch_matches = list(re.finditer(r"} catch \\(error\\) \\{", agent_source[tool_index:trimmed_index]))
+        catch_matches = list(re.finditer(r"} catch \(error\) \{, agent_source[tool_index:trimmed_index]))
         if len(catch_matches) >= 2:
             outer_catch_index = tool_index + catch_matches[-1].start()
-            agent_source = agent_source[:outer_catch_index] + "          }\\n" + agent_source[outer_catch_index:]
+            agent_source = agent_source[:outer_catch_index] + "          }\n" + agent_source[outer_catch_index:]
         else:
             agent_source = agent_source[:trimmed_index] + "          }\\n" + agent_source[trimmed_index:]
     else:
