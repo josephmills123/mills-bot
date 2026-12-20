@@ -50,6 +50,7 @@ const { createCompanionGateway } = require("../src/companion_gateway");
   assert.strictEqual(mismatched.status, 204, "wrong worker type must not claim a queued task");
   const matched = await fetch(base + "/v1/tasks/next?worker=windows-worker&worker_type=windows", { headers });
   assert.strictEqual(matched.status, 200, "matching worker type should claim the queued task");
+  if (typeof server.server.closeAllConnections === "function") server.server.closeAllConnections();
   await new Promise(resolve => server.server.close(resolve));
   fs.rmSync(dir, { recursive: true, force: true });
   console.log("Durable engine smoke passed: restart persistence, worker leases, heartbeat, checkpoints, approval gates, retries, completion and authenticated companion gateway, task submission, worker-type routing and leased worker lifecycle.");
