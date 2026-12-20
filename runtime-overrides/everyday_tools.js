@@ -1,0 +1,238 @@
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const config = require("./config");
+const USER_AGENT = "UnknownTech-Mills/1.0 (+https://eunknowntech.com)";
+const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig;
+const PHONE_RE = /(?:\+?1[\s.-]?)?(?:\(?\d{3}\)?[\s.-]?)\d{3}[\s.-]?\d{4}/g;
+function clean(value, max = 300) { return String(value || "").replace(/\s+/g, " ").trim().slice(0, max); }
+function decode(value) {
+  return String(value || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16))).replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+}
+function absoluteUrl(base, value) { try { return new URL(value, base).href; } catch { return ""; } }
+async function request(url, options = {}, timeout = 12000) {
+  const response = await fetch(url, { ...options, headers: { "user-agent": USER_AGENT, "accept": "text/html,application/json;q=0.9,*/*;q=0.5", ...(options.headers || {}) }, signal: AbortSignal.timeout(timeout), redirect: "follow" });
+  if (!response.ok) throw new Error("HTTP " + response.status + " from " + new URL(url).hostname);
+  return response;
+}
+async function requestJson(url, options, timeout) { return (await request(url, options, timeout)).json(); }
+function extractContacts(html) {
+  const source = decode(String(html || "").replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " "));
+  const emails = new Set();
+  for (const match of source.matchAll(EMAIL_RE)) {
+    const email = match[0].replace(/[),.;:]+$/, "").toLowerCase();
+    if (!/\.(png|jpe?g|gif|svg|webp|css|js)$/i.test(email) && !/example\.com|domain\.com|email\.com/.test(email)) emails.add(email);
+  }
+  const phones = new Set();
+  for (const match of source.matchAll(/tel:([^"'? >]+)/gi)) {
+    const phone = decodeURIComponent(match[1]).replace(/[^\d+]/g, "");
+    if (phone.replace(/\D/g, "").length >= 10) phones.add(phone);
+  }
+  for (const match of source.matchAll(PHONE_RE)) if (match[0].replace(/\D/g, "").length >= 10) phones.add(match[0].trim());
+  return { emails: [...emails].slice(0, 8), phones: [...phones].slice(0, 8) };
+}
+function htmlLinks(html, base) {
+  const links = [];
+  for (const match of String(html || "").matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    const href = absoluteUrl(base, decode(match[1]));
+    const label = clean(decode(match[2].replace(/<[^>]+>/g, " ")), 120);
+    if (href && /^https?:/i.test(href)) links.push({ href, label });
+  }
+  return links;
+}
+function ddgResultLinks(html) {
+  const found = [];
+  for (const match of String(html || "").matchAll(/<a[^>]+class=["'][^"']*result__a[^"']*["'][^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    let href = decode(match[1]);
+    try { const parsed = new URL(href, "https://html.duckduckgo.com"); const target = parsed.searchParams.get("uddg"); if (target) href = decodeURIComponent(target); } catch {}
+    if (/^https?:/i.test(href)) found.push({ url: href, title: clean(decode(match[2].replace(/<[^>]+>/g, " ")), 150) });
+  }
+  return found.slice(0, 10);
+}
+async function webSearch(query, limit = 8) {
+  const response = await request("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query), { headers: { "accept": "text/html" } }, 14000);
+  return ddgResultLinks(await response.text()).slice(0, limit);
+}
+async function geocode(location) {
+  const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us&q=" + encodeURIComponent(location);
+  const results = await requestJson(url, { headers: { "accept": "application/json" } }, 12000);
+  if (!Array.isArray(results) || !results.length) throw new Error("Could not locate '" + location + "' in the United States. Try a city, state, ZIP code or metro area.");
+  return { lat: Number(results[0].lat), lon: Number(results[0].lon), label: results[0].display_name };
+}
+function osmAddress(tags) {
+  const street = [tags["addr:housenumber"], tags["addr:street"]].filter(Boolean).join(" ");
+  return [tags["addr:full"], street, tags["addr:city"], tags["addr:state"], tags["addr:postcode"], "USA"].filter(Boolean).join(", ");
+}
+function normalizeOsm(element) {
+  const tags = element && element.tags && typeof element.tags === "object" ? element.tags : {};
+  const center = element.center || element;
+  const website = tags["contact:website"] || tags.website || tags.url || "";
+  return {
+    name: clean(tags.name, 160),
+    category: ["craft", "office", "shop", "amenity", "healthcare", "industrial", "tourism", "leisure", "man_made"].map(k => tags[k] ? k + "=" + tags[k] : "").filter(Boolean).join(", "),
+    address: clean(osmAddress(tags), 250),
+    phone: clean(tags["contact:phone"] || tags.phone || tags.mobile, 80),
+    email: clean(tags["contact:email"] || tags.email, 140).toLowerCase(),
+    website: website && /^https?:/i.test(website) ? website : "",
+    lat: Number(center.lat), lon: Number(center.lon),
+    source: "OpenStreetMap",
+    sourceUrl: "https://www.openstreetmap.org/" + element.type + "/" + element.id
+  };
+}
+function relevant(record, query) {
+  const words = clean(query, 120).toLowerCase().split(/[^a-z0-9]+/).filter(x => x.length > 2 && !["company", "companies", "business", "businesses", "near", "find", "the", "and"].includes(x));
+  if (!words.length) return true;
+  const haystack = (record.name + " " + record.category).toLowerCase();
+  return words.some(word => haystack.includes(word));
+}
+async function overpassSearch(point, radius) {
+  const r = Math.max(1000, Math.min(50000, Number(radius || 15) * 1000));
+  const query = "[out:json][timeout:25];(node(around:" + r + "," + point.lat + "," + point.lon + ")[\"name\"];way(around:" + r + "," + point.lat + "," + point.lon + ")[\"name\"];relation(around:" + r + "," + point.lat + "," + point.lon + ")[\"name\"];);out center tags 100;";
+  const endpoints = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+  let lastError;
+  for (const endpoint of endpoints) {
+    try {
+      const response = await request(endpoint, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded;charset=UTF-8", "accept": "application/json" }, body: "data=" + encodeURIComponent(query) }, 30000);
+      const data = await response.json();
+      return Array.isArray(data.elements) ? data.elements : [];
+    } catch (error) { lastError = error; }
+  }
+  throw new Error("Business map search is temporarily unavailable: " + String(lastError && lastError.message || lastError));
+}
+async function enrichWebsite(record) {
+  if (!record.website) return record;
+  const urls = [record.website];
+  try {
+    const response = await request(record.website, {}, 10000);
+    const html = await response.text();
+    const contacts = extractContacts(html);
+    if (!record.email && contacts.emails.length) { record.email = contacts.emails[0]; record.emailSource = response.url || record.website; }
+    if (!record.phone && contacts.phones.length) { record.phone = contacts.phones[0]; record.phoneSource = response.url || record.website; }
+    urls.push(...htmlLinks(html, response.url || record.website).filter(link => /contact|about|location|support|get-in-touch/i.test(link.label + " " + link.href)).map(link => link.href).slice(0, 3));
+  } catch (error) { record.enrichmentNote = "Website not readable: " + String(error.message || error); }
+  for (const url of [...new Set(urls)].slice(0, 4)) {
+    if (record.email && record.phone) break;
+    try {
+      const response = await request(url, {}, 8000);
+      const contacts = extractContacts(await response.text());
+      if (!record.email && contacts.emails.length) { record.email = contacts.emails[0]; record.emailSource = response.url || url; }
+      if (!record.phone && contacts.phones.length) { record.phone = contacts.phones[0]; record.phoneSource = response.url || url; }
+    } catch {}
+  }
+  return record;
+}
+async function prospectSearch(userId, args = {}) {
+  const query = clean(args.query || args.category || "businesses", 120);
+  const location = clean(args.location, 160);
+  if (!location) return "Please include a US city, state, ZIP code or metro area so I can search the correct map area.";
+  const limit = Math.max(1, Math.min(20, Number(args.limit || 10)));
+  const radius = Math.max(1, Math.min(50, Number(args.radius_km || 15)));
+  const point = await geocode(location);
+  const elements = await overpassSearch(point, radius);
+  const seen = new Set();
+  let records = elements.map(normalizeOsm).filter(r => r.name && relevant(r, query)).filter(r => {
+    const key = (r.name + "|" + r.address).toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key); return true;
+  });
+  records = records.slice(0, Math.max(limit * 2, limit));
+  const webResults = await webSearch(query + " " + location + " company website contact", Math.min(8, limit)).catch(() => []);
+  for (const result of webResults) {
+    const host = (() => { try { return new URL(result.url).hostname.replace(/^www\./, ""); } catch { return ""; } })();
+    if (!host || /duckduckgo|google|bing|facebook|linkedin|yelp|yellowpages|bbb\.org/i.test(host)) continue;
+    if (records.some(r => r.website && (() => { try { return new URL(r.website).hostname.replace(/^www\./, "") === host; } catch { return false; } })())) continue;
+    const title = clean(result.title.replace(/\s+[|–-].*$/, ""), 120);
+    if (!title) continue;
+    records.push({ name: title, category: query, address: "", phone: "", email: "", website: result.url, source: "Web search result", sourceUrl: result.url });
+    if (records.length >= limit * 2) break;
+  }
+  records = await Promise.all(records.slice(0, limit).map(enrichWebsite));
+  const date = new Date().toISOString().slice(0, 10);
+  const rows = records.map((r, i) => {
+    const maps = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([r.name, r.address || location].filter(Boolean).join(" "));
+    return [(i + 1) + ". " + r.name, "Category: " + (r.category || query), "Address: " + (r.address || "Not found in public map data"), "Phone: " + (r.phone || "Not publicly found"), "Email: " + (r.email || "Not publicly found"), "Website: " + (r.website || "Not found"), "Google Maps: " + maps, "Source: " + (r.sourceUrl || r.source) + (r.emailSource ? " | Email checked: " + r.emailSource : "") + (r.phoneSource ? " | Phone checked: " + r.phoneSource : "")].join("\n");
+  });
+  return "US BUSINESS PROSPECT SEARCH\nQuery: " + query + "\nArea: " + point.label + "\nRadius: " + radius + " km\nChecked: " + date + "\nResults: " + records.length + "\n\n" + (rows.join("\n\n") || "No matching businesses were found in the available public map/web sources. Try a wider radius or a nearby city.") + "\n\nData quality: Public map and company website data only. Missing email/phone fields were not guessed. Verify the business is active and confirm details before outreach.";
+}
+function workspacePath(userId) {
+  const base = path.resolve(config.userWorkspace(userId));
+  const dir = path.join(base, "downloads", "apps");
+  fs.mkdirSync(dir, { recursive: true });
+  return { base, dir };
+}
+async function appSearch(userId, args = {}) {
+  const query = clean(args.query || args.app || "", 120);
+  if (!query) return "Tell me the app name and whether you want Android or Windows.";
+  const platform = String(args.platform || "both").toLowerCase();
+  const lines = ["APP DISCOVERY: " + query];
+  if (platform === "windows" || platform === "both") {
+    try {
+      const deviceTools = require("./device_tools");
+      const result = await deviceTools.device(userId, { target: "windows", action: "search_apps", query });
+      lines.push("Windows package search:\n" + String(result).slice(0, 5000));
+    } catch (error) { lines.push("Windows package search unavailable: " + String(error.message || error)); }
+    lines.push("Microsoft Store search: https://apps.microsoft.com/search?query=" + encodeURIComponent(query));
+  }
+  if (platform === "android" || platform === "both") lines.push("Google Play search: https://play.google.com/store/search?q=" + encodeURIComponent(query) + "&c=apps");
+  if (platform === "ios" || platform === "both") lines.push("Apple App Store search: https://www.apple.com/app-store/");
+  const results = await webSearch(query + " official app download " + (platform === "android" ? "Android APK" : platform === "windows" ? "Windows installer" : ""), 6).catch(() => []);
+  lines.push("Publisher/download pages:");
+  lines.push(...results.map((r, i) => (i + 1) + ". " + r.title + " — " + r.url));
+  lines.push("Choose the official publisher or app-store listing. Do not install repackaged APKs or installers from unknown mirrors.");
+  return lines.join("\n");
+}
+async function appDownload(userId, args = {}) {
+  const raw = String(args.url || "").trim();
+  let url;
+  try { url = new URL(raw); } catch { return "error: provide the exact HTTPS download URL from the app publisher or official store."; }
+  if (url.protocol !== "https:") return "error: app downloads must use HTTPS.";
+  if (url.username || url.password) return "error: credential-bearing download URLs are not accepted.";
+  const { base, dir } = workspacePath(userId);
+  const platform = String(args.platform || "android").toLowerCase();
+  const extension = platform === "android" ? ".apk" : (path.extname(url.pathname).toLowerCase() || ".exe");
+  if (platform === "android" && extension !== ".apk") return "error: Android downloads must be direct .apk files. A Play Store page is not an APK download.";
+  if (platform === "windows" && ![".exe", ".msi", ".msix", ".appx"].includes(extension)) return "error: Windows downloads must be .exe, .msi, .msix or .appx files.";
+  const response = await request(url.href, { headers: { "accept": "application/octet-stream,application/vnd.android.package-archive,*/*" } }, 30000);
+  const declared = Number(response.headers.get("content-length") || 0);
+  const maxBytes = 300 * 1024 * 1024;
+  if (declared > maxBytes) return "error: installer exceeds the 300 MB safety limit.";
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (!buffer.length || buffer.length > maxBytes) return "error: downloaded installer is empty or exceeds the 300 MB safety limit.";
+  if (platform === "android" && !(buffer[0] === 0x50 && buffer[1] === 0x4b)) return "error: the URL returned a web page or non-APK file, not an Android package.";
+  const requestedName = clean(args.filename || path.basename(url.pathname), 100).replace(/[^a-zA-Z0-9_.-]/g, "_");
+  const filename = requestedName.toLowerCase().endsWith(extension) ? requestedName : "app-" + Date.now() + extension;
+  const file = path.join(dir, filename);
+  fs.writeFileSync(file, buffer, { flag: "wx" });
+  const relative = path.relative(base, file).split(path.sep).join("/");
+  return "APP_DOWNLOAD_VERIFIED\nFile: " + relative + "\nBytes: " + buffer.length + "\nSHA-256: " + require("crypto").createHash("sha256").update(buffer).digest("hex") + "\nSource: " + response.url + "\nNext: install only after verifying the publisher and package identity.";
+}
+async function appInstall(userId, args = {}) {
+  const platform = String(args.platform || "android").toLowerCase();
+  const deviceTools = require("./device_tools");
+  if (platform === "windows") {
+    const packageId = clean(args.package_id || args.package || "", 140);
+    if (!packageId) return "error: provide the exact Winget package ID from the search result.";
+    return deviceTools.device(userId, { target: "windows", action: "install", package: packageId });
+  }
+  if (platform === "android") {
+    const { base } = workspacePath(userId);
+    const relative = String(args.file || "").trim();
+    const file = path.resolve(base, relative);
+    const rel = path.relative(base, file);
+    if (!relative || rel.startsWith("..") || path.isAbsolute(rel) || path.extname(file).toLowerCase() !== ".apk" || !fs.existsSync(file)) return "error: provide a downloaded APK path inside your Mills workspace (downloads/apps/<file>.apk).";
+    return deviceTools.device(userId, { target: "android", action: "install", file: path.relative(base, file) });
+  }
+  return "error: platform must be android or windows.";
+}
+async function apps(userId, args = {}) {
+  const action = String(args.action || "search").toLowerCase();
+  if (action === "search") return appSearch(userId, args);
+  if (action === "download") return appDownload(userId, args);
+  if (action === "install") return appInstall(userId, args);
+  return "Unsupported app_finder action. Use search, download or install.";
+}
+async function prospect(userId, args = {}) {
+  if (String(args.action || "search").toLowerCase() !== "search") return "Unsupported prospect action. Use search.";
+  return prospectSearch(userId, args);
+}
+module.exports = { prospect, apps, appSearch, appDownload, appInstall, prospectSearch, extractContacts };
