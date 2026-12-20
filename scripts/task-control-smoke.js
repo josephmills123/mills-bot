@@ -19,6 +19,8 @@ need("start.js", /incomingTelegramCallback/, "Controller must handle inline task
 need("start.js", /task:stop/, "Inline Stop button is missing");
 need("start.js", /task:pause/, "Inline Pause button is missing");
 need("start.js", /task:continue/, "Inline Continue button is missing");
+need("start.js", /previousTaskControl\.cancelToken\.cancelled = true/, "A newer Telegram instruction must cancel the previous task");
+need("start.js", /this\.activeTelegramTasks\.get\(userId\) === activeTaskControl/, "An older task must not close or delete the newer task status");
 const startSource = read("start.js");
 const telegramTurnAt = startSource.indexOf("async incomingTelegram(message)");
 const whatsappTurnAt = startSource.indexOf("async incomingWhatsApp(message)");
