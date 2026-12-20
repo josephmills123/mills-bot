@@ -21,9 +21,9 @@ Solve app-download problems end to end instead of stopping at a search link or a
 ## Workflow
 1. Call `app_finder` with `action=search`, app name and platform.
 2. Identify the publisher and official app-store listing. Prefer Google Play, Microsoft Store, Apple App Store or the publisher's own download page.
-3. For Windows, inspect Winget search output and use the exact package ID returned. If a publisher installer is preferable, use a direct HTTPS installer URL.
+3. For Windows, inspect Winget search output and use the exact package ID returned. If a publisher installer is preferable, use a direct HTTPS installer URL hosted on the publisher's own domain.
 4. For Android, prefer Google Play. If a direct APK is necessary, confirm it is published by the app publisher and ends in .apk. Do not substitute third-party APK mirrors.
-5. Call `app_finder` with `action=download` and the direct official URL. The download runs on the target worker, not on the controller's filesystem.
+5. Call `app_finder` with `action=download`, the direct official URL and `publisher_domain` set to the publisher's registered domain. The download runs on the target worker, not on the controller's filesystem.
 6. Inspect the download result, file type, size and checksum.
 7. Call `app_finder` with `action=install` using the exact Winget package ID or returned device-local file path.
 8. Verify package-manager output and installed-app inventory. If possible, launch the app and verify its first screen.
