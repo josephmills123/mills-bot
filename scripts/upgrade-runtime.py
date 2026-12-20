@@ -2507,6 +2507,36 @@ The skill system is domain-neutral: examples include Forex analysis, market rese
 if "## dynamic skill creation and use" not in system_prompt:
     system_prompt_path.write_text(system_prompt.rstrip() + "\n\n" + skill_system.strip() + "\n", encoding="utf-8")
 
+
+# Expose installed skills to the actual agent prompt, not just the repository.
+# The runtime workspace is rebuilt from the archived app at each session start,
+# so load the checked-out skill catalogue and SKILL.md files into the prompt.
+skill_root = root / "skills"
+skill_index_path = skill_root / "INDEX.md"
+if skill_index_path.is_file():
+    installed_skills = sorted(skill_root.glob("*/SKILL.md"))
+    skill_context = [
+        "## Installed skill catalogue (loaded at startup)",
+        read_text_smart(skill_index_path),
+        "## Full installed skill instructions",
+    ]
+    for skill_file in installed_skills:
+        skill_context.append(
+            "\\n### " + str(skill_file.relative_to(root)) + "\\n" +
+            read_text_smart(skill_file)
+        )
+    system_prompt = read_text_smart(system_prompt_path)
+    skill_block = "\\n\\n".join(skill_context)
+    if "## Installed skill catalogue (loaded at startup)" in system_prompt:
+        system_prompt = system_prompt.split("## Installed skill catalogue (loaded at startup)")[0].rstrip()
+    system_prompt_path.write_text(
+        system_prompt.rstrip() + "\\n\\n" + skill_block + "\\n",
+        encoding="utf-8",
+    )
+else:
+    raise SystemExit("FAIL: skills/INDEX.md is missing from the runtime workspace")
+
+
 # Multi-provider API router: OpenAI-compatible providers share the same Client contract.
 auth_path = root / "src/auth.js"
 auth_path.write_text('''"use strict";
