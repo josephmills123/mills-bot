@@ -386,7 +386,7 @@ startp.write_text(s, encoding="utf-8")
 # Make the control panel identify the correct platform.
 controlp = root / "src" / "control.js"
 control = controlp.read_text(encoding="utf-8")
-control = control.replace("*Mills · WhatsApp*\\n\\nI run on WhatsApp. This chat is the control panel.", "*Mills · Telegram*\\n\\nI run on Telegram. This chat is the control panel. WhatsApp linking is managed here.")
+control = control.replace("*Mills · WhatsApp*", "*Mills · Telegram*").replace("I run on WhatsApp. This chat is the control panel.", "I run on Telegram. This chat is the control panel. WhatsApp linking is managed here.")
 controlp.write_text(control, encoding="utf-8")
 
 # Add strict task-fidelity and evidence rules so the model cannot invent a motive or fake tool results.
