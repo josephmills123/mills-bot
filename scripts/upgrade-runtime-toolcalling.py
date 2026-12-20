@@ -36,38 +36,19 @@ elif "const text = normaliseCompletion(data);" not in s:
     raise SystemExit("tool-call adapter: client response anchor missing and normaliseCompletion adapter is absent")
 p.write_text(s, encoding="utf-8")
 
-# Parse DSML calls and reject malformed JSON rather than executing empty arguments.
+# Keep tool argument aliases and make malformed DSML enter the repair path.
 p = root / "src/toolcalls.js"
 s = p.read_text(encoding="utf-8")
-s = s.replace("let args = obj.arguments ?? obj.args ?? obj.parameters ?? obj.function?.arguments;", "let args = obj.arguments ?? obj.args ?? obj.parameters ?? obj.input ?? obj.function?.arguments ?? obj.function?.parameters;", 1)
-s = s.replace("""    } catch {
-      args = {};
-    }""", """    } catch {
-      return null;
-    }""", 1)
-anchor = '''  const full = normaliseDsml(text);
-  const calls = rawWriteFileCalls(full);
-'''
-insert = '''  const full = normaliseDsml(text);
-  const calls = rawWriteFileCalls(full);
-  const body = stripRawWriteFileFences(full);
-  const dsml = /<function\\s*=\\s*([a-z0-9_.-]+)\\s*>([\\s\\S]*?)<\\/function\\s*>/gi;
-  let fm;
-  while ((fm = dsml.exec(body)) !== null) {
-    const args = {};
-    const params = /<parameter\\s*=\\s*([a-z0-9_.-]+)\\s*>([\\s\\S]*?)<\\/parameter\\s*>/gi;
-    let pm;
-    while ((pm = params.exec(fm[2])) !== null) {
-      const raw = pm[2].trim();
-      try { args[pm[1]] = JSON.parse(raw); } catch { args[pm[1]] = raw; }
-    }
-    const call = fromObject({ name: fm[1], arguments: args });
-    if (call) calls.push(call);
-  }
-'''
-if anchor not in s: raise SystemExit("tool-call DSML insertion anchor missing")
-s = s.replace(anchor, insert, 1)
-s = s.replace('if (low.includes("tool_call") || low.includes("dsml")) return true;', 'if (low.includes("tool_call") || low.includes("dsml") || /<\\s*function\\s*=/i.test(text)) return true;', 1)
+s = s.replace(
+    "let args = obj.arguments ?? obj.args ?? obj.parameters ?? obj.function?.arguments;",
+    "let args = obj.arguments ?? obj.args ?? obj.parameters ?? obj.input ?? obj.function?.arguments ?? obj.function?.parameters;",
+    1
+)
+s = s.replace(
+    'if (low.includes("tool_call") || low.includes("dsml")) return true;',
+    'if (low.includes("tool_call") || low.includes("dsml") || /<\\\\s*function\\\\s*=/i.test(text)) return true;',
+    1
+)
 p.write_text(s, encoding="utf-8")
 
 # Keep the agent alive across tool errors and expose real checkpoints.
