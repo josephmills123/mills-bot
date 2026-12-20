@@ -692,6 +692,17 @@ Schema:
 - Distinguish map records from web-search candidates. Verify the company is active and check its website/contact page before outreach.
 - For US roofing lead generation, prioritise contractors and service areas; use the prospect list as unverified leads, not confirmed buyers.
 
+### prospect — Google Maps integration
+
+The public map/web workflow runs without a Google key. To return live Google Maps Places results, configure the optional `GOOGLE_MAPS_API_KEY` GitHub Actions secret and ask the operator to approve billable Places API use.
+
+Example:
+```tool_call
+{"name":"prospect","arguments":{"action":"search","query":"roofing contractors","location":"Dallas, TX","radius_km":20,"limit":10,"use_google_maps":true}}
+```
+
+The tool will not call the billable Google Places Text Search endpoint until the operator explicitly approves the usage and the agent sets `confirm_google_maps_billing=true`. It requests a narrow field mask for business name, address, phone, website, Maps URL and basic listing fields. If the key is missing or the request fails, it falls back to public map/web sources and reports the limitation.
+
 ### prospect — Apollo enrichment options
 
 The public map and website search works without an Apollo key. If the operator has configured the optional `APOLLO_API_KEY` GitHub Actions secret, the tool can also search Apollo companies and decision-makers.
