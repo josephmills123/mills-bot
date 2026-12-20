@@ -1800,7 +1800,7 @@ if (!mcpPromptSource.includes('selectedAgent === "favour"') || !mcpPromptSource.
 const compactManualSource = fs.readFileSync(path.join(root, "prompts/tool_manual_research.txt"), "utf8");
 if (!mcpPromptSource.includes("RESEARCH_TOOL_FILE") || !mcpPromptSource.includes("toolManual(userId)") || !compactManualSource.includes("### browser") || !compactManualSource.includes("### team") || !compactManualSource.includes("```tool_call") || !compactManualSource.includes('"name":"browser"')) throw new Error("MCP workers must use a compact research tool manual");
 const repairSource = fs.readFileSync(path.join(root, "src/agent.js"), "utf8");
-if (!repairSource.includes("const maxRepairs = 1;")) throw new Error("each agent must get one tool-call repair before checkpointing");
+if (!repairSource.includes("const maxRepairs = config.isAdmin(this.userId) ? 4 : 2;")) throw new Error("operator tasks must get four bounded tool-call repairs before checkpointing");
 const temperatureSource = fs.readFileSync(path.join(root, "src/client.js"), "utf8");
 const startConfigSource = fs.readFileSync(path.join(root, "start.js"), "utf8");
 if (!temperatureSource.includes("temperature: this.temperature ?? 0.6") || !startConfigSource.includes("client.temperature = 0.1;") || !startConfigSource.includes("client.maxTokens = 400;")) throw new Error("local agent calls must use deterministic, bounded generation");
