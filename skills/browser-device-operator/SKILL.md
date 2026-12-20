@@ -13,7 +13,7 @@ Make Mills behave like a careful operator: inspect, act, wait, inspect again and
 ## Activation
 "Use the browser", "open this website", "click this", "fill this form", "download", "install", "navigate", "use Android", "use Windows".
 
-## Required execution loop
+## Workflow
 1. Restate the intended end state internally, not just the next click.
 2. Inspect current page/device state. Use browser DOM/screenshot or device status/screenshot.
 3. Choose a visible, unique target. Prefer accessible names, labels, roles and stable selectors over guessed CSS selectors.
