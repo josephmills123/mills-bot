@@ -83,11 +83,14 @@ function relevant(record, query) {
   const words = clean(query, 120).toLowerCase().split(/[^a-z0-9]+/).filter(x => x.length > 2 && !["company", "companies", "business", "businesses", "near", "find", "the", "and"].includes(x));
   if (!words.length) return true;
   const haystack = (record.name + " " + record.category).toLowerCase();
-  return words.some(word => haystack.includes(word));
+  const synonyms = { roofing: ["roofer", "roof"], contractor: ["contractors", "craft"], contractors: ["contractor", "craft"], hvac: ["heating", "air conditioning"], plumber: ["plumbing"], electrician: ["electrical"] };
+  return words.some(word => [word, ...(synonyms[word] || [])].some(term => haystack.includes(term)));
 }
 async function overpassSearch(point, radius) {
   const r = Math.max(1000, Math.min(50000, Number(radius || 15) * 1000));
-  const query = "[out:json][timeout:25];(node(around:" + r + "," + point.lat + "," + point.lon + ")[\"name\"];way(around:" + r + "," + point.lat + "," + point.lon + ")[\"name\"];relation(around:" + r + "," + point.lat + "," + point.lon + ")[\"name\"];);out center tags;";
+  const keys = ["shop", "office", "craft", "amenity", "healthcare", "industrial", "tourism", "leisure"];
+  const selectors = ["node", "way", "relation"].flatMap(type => keys.map(key => type + "(around:" + r + "," + point.lat + "," + point.lon + ")[name][" + key + "];"));
+  const query = "[out:json][timeout:25];(" + selectors.join("") + ");out center tags;";
   const endpoints = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
   let lastError;
   for (const endpoint of endpoints) {
@@ -194,11 +197,19 @@ async function prospectSearch(userId, args = {}) {
     } else if (args.confirm_apollo_credits !== true) {
       apolloResult = { note: "Apollo is connected, but no Apollo calls were made. Company search costs 1 credit per page and work-email enrichment may consume 1–9 credits per person. Ask the operator to approve this credit use before setting confirm_apollo_credits=true." };
     } else {
-      apolloResult = await apolloCompanyProspects(query, location, limit);
+      try { apolloResult = await apolloCompanyProspects(query, location, limit); }
+      catch (error) { apolloResult = { note: "Apollo request failed; continuing with public map and web sources. " + String(error.message || error) }; }
     }
   }
-  const point = await geocode(location);
-  const elements = await overpassSearch(point, radius);
+  let point = { label: location };
+  let mapError = "";
+  try { point = await geocode(location); }
+  catch (error) { mapError = "Map geocoding unavailable: " + String(error.message || error); }
+  let elements = [];
+  if (Number.isFinite(point.lat) && Number.isFinite(point.lon)) {
+    try { elements = await overpassSearch(point, radius); }
+    catch (error) { mapError = "Map data unavailable: " + String(error.message || error); }
+  }
   const seen = new Set();
   let records = elements.map(normalizeOsm).filter(r => r.name && relevant(r, query)).filter(r => {
     const key = (r.name + "|" + r.address).toLowerCase();
@@ -229,7 +240,7 @@ async function prospectSearch(userId, args = {}) {
     return "APOLLO " + (i + 1) + ". " + clean(company.name, 140) + "\nCompany phone: " + clean(phone, 80) + "\nWebsite: " + clean(company.website_url || company.primary_domain, 180) + "\nDecision-maker: " + clean(person.name || [person.first_name, person.last_name].filter(Boolean).join(" "), 120) + "\nTitle: " + clean(person.title, 100) + "\nWork email: " + clean(person.email, 140) + "\nEmail status: " + clean(person.email_status || "not returned", 40) + "\nLinkedIn: " + clean(person.linkedin_url, 180);
   }) : [];
   const apolloText = apolloRows.length ? "\n\nAPOLLO COMPANY + CONTACT RESULTS\n" + apolloRows.join("\n\n") + "\n" + clean(apolloResult.creditNote, 500) : apolloResult && apolloResult.note ? "\n\nAPOLLO STATUS: " + apolloResult.note : "";
-  return "US BUSINESS PROSPECT SEARCH\nQuery: " + query + "\nArea: " + point.label + "\nRadius: " + radius + " km\nChecked: " + date + "\nPublic map/web results: " + records.length + "\n\n" + (rows.join("\n\n") || "No matching businesses were found in the available public map/web sources. Try a wider radius or a nearby city.") + apolloText + "\n\nData quality: Public map and company website data only. Missing email/phone fields were not guessed. Verify the business is active and confirm details before outreach.";
+  return "US BUSINESS PROSPECT SEARCH\nQuery: " + query + "\nArea: " + point.label + "\nRadius: " + radius + " km\nChecked: " + date + "\nPublic map/web results: " + records.length + "\n\n" + (rows.join("\n\n") || "No matching businesses were found in the available public map/web sources. Try a wider radius or a nearby city.") + apolloText + "\n\nData quality: Public map, web and optional Apollo data. Missing email/phone fields were not guessed. Verify the business is active and confirm details before outreach.";
 }
 function workspacePath(userId) {
   const base = path.resolve(config.userWorkspace(userId));
