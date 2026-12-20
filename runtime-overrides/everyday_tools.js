@@ -121,12 +121,82 @@ async function enrichWebsite(record) {
   }
   return record;
 }
+async function apolloPost(endpoint, body) {
+  const key = String(process.env.APOLLO_API_KEY || "").trim();
+  if (!key) throw new Error("APOLLO_API_KEY is not configured on the Mills workers.");
+  const response = await fetch("https://api.apollo.io/api/v1/" + endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json", "accept": "application/json", "cache-control": "no-cache", "x-api-key": key },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(20000)
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error("Apollo " + endpoint + " returned HTTP " + response.status + ": " + clean(payload.error || payload.message || payload.error_description || response.statusText, 240));
+  return payload;
+}
+async function apolloCompanyProspects(query, location, limit) {
+  const companyData = await apolloPost("mixed_companies/search", {
+    q_organization_keyword_tags: [query],
+    organization_locations: [location + ", US"],
+    per_page: Math.min(25, limit),
+    page: 1
+  });
+  const companies = Array.isArray(companyData.organizations) ? companyData.organizations : [];
+  const peopleByCompany = await Promise.all(companies.slice(0, limit).map(async company => {
+    const id = company.id || company.organization_id;
+    if (!id) return { company, person: null };
+    try {
+      const peopleData = await apolloPost("mixed_people/api_search", {
+        organization_ids: [id],
+        person_seniorities: ["owner", "founder", "c_suite", "partner"],
+        per_page: 1,
+        page: 1
+      });
+      const people = Array.isArray(peopleData.people) ? peopleData.people : [];
+      return { company, person: people[0] || null };
+    } catch (error) { return { company, personError: String(error.message || error) }; }
+  }));
+  const candidates = peopleByCompany.filter(row => row.person && row.person.id);
+  let enriched = [];
+  if (candidates.length) {
+    try {
+      const data = await apolloPost("people/bulk_match", {
+        details: candidates.slice(0, 10).map(row => ({ id: row.person.id })),
+        reveal_personal_emails: false,
+        reveal_phone_number: false
+      });
+      enriched = Array.isArray(data.matches) ? data.matches : Array.isArray(data.people) ? data.people : [];
+    } catch (error) {
+      return { companies, peopleByCompany, enrichmentError: String(error.message || error) };
+    }
+  }
+  const byId = new Map(enriched.map(person => [String(person.id || ""), person]));
+  return {
+    companies,
+    peopleByCompany: peopleByCompany.map(row => ({
+      company: row.company,
+      person: row.person ? { ...row.person, ...(byId.get(String(row.person.id)) || {}) } : null,
+      personError: row.personError
+    })),
+    creditNote: "Apollo company search costs 1 credit per page. People search costs 0 credits. Work-email enrichment may consume credits per person (typically 1–9 depending on returned fields); personal email and direct phone reveal were disabled."
+  };
+}
 async function prospectSearch(userId, args = {}) {
   const query = clean(args.query || args.category || "businesses", 120);
   const location = clean(args.location, 160);
   if (!location) return "Please include a US city, state, ZIP code or metro area so I can search the correct map area.";
   const limit = Math.max(1, Math.min(20, Number(args.limit || 10)));
   const radius = Math.max(1, Math.min(50, Number(args.radius_km || 15)));
+  let apolloResult = null;
+  if (args.use_apollo === true) {
+    if (!process.env.APOLLO_API_KEY) {
+      apolloResult = { note: "Apollo is not connected to Mills yet. Add the APOLLO_API_KEY repository secret to enable Apollo company and decision-maker search." };
+    } else if (args.confirm_apollo_credits !== true) {
+      apolloResult = { note: "Apollo is connected, but no Apollo calls were made. Company search costs 1 credit per page and work-email enrichment may consume 1–9 credits per person. Ask the operator to approve this credit use before setting confirm_apollo_credits=true." };
+    } else {
+      apolloResult = await apolloCompanyProspects(query, location, limit);
+    }
+  }
   const point = await geocode(location);
   const elements = await overpassSearch(point, radius);
   const seen = new Set();
@@ -152,7 +222,14 @@ async function prospectSearch(userId, args = {}) {
     const maps = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([r.name, r.address || location].filter(Boolean).join(" "));
     return [(i + 1) + ". " + r.name, "Category: " + (r.category || query), "Address: " + (r.address || "Not found in public map data"), "Phone: " + (r.phone || "Not publicly found"), "Email: " + (r.email || "Not publicly found"), "Website: " + (r.website || "Not found"), "Google Maps: " + maps, "Source: " + (r.sourceUrl || r.source) + (r.emailSource ? " | Email checked: " + r.emailSource : "") + (r.phoneSource ? " | Phone checked: " + r.phoneSource : "")].join("\n");
   });
-  return "US BUSINESS PROSPECT SEARCH\nQuery: " + query + "\nArea: " + point.label + "\nRadius: " + radius + " km\nChecked: " + date + "\nResults: " + records.length + "\n\n" + (rows.join("\n\n") || "No matching businesses were found in the available public map/web sources. Try a wider radius or a nearby city.") + "\n\nData quality: Public map and company website data only. Missing email/phone fields were not guessed. Verify the business is active and confirm details before outreach.";
+  const apolloRows = apolloResult && Array.isArray(apolloResult.peopleByCompany) ? apolloResult.peopleByCompany.map((row, i) => {
+    const company = row.company || {};
+    const person = row.person || {};
+    const phone = company.primary_phone && (company.primary_phone.sanitized_number || company.primary_phone.number) || company.phone || "Not available";
+    return "APOLLO " + (i + 1) + ". " + clean(company.name, 140) + "\nCompany phone: " + clean(phone, 80) + "\nWebsite: " + clean(company.website_url || company.primary_domain, 180) + "\nDecision-maker: " + clean(person.name || [person.first_name, person.last_name].filter(Boolean).join(" "), 120) + "\nTitle: " + clean(person.title, 100) + "\nWork email: " + clean(person.email, 140) + "\nEmail status: " + clean(person.email_status || "not returned", 40) + "\nLinkedIn: " + clean(person.linkedin_url, 180);
+  }) : [];
+  const apolloText = apolloRows.length ? "\n\nAPOLLO COMPANY + CONTACT RESULTS\n" + apolloRows.join("\n\n") + "\n" + clean(apolloResult.creditNote, 500) : apolloResult && apolloResult.note ? "\n\nAPOLLO STATUS: " + apolloResult.note : "";
+  return "US BUSINESS PROSPECT SEARCH\nQuery: " + query + "\nArea: " + point.label + "\nRadius: " + radius + " km\nChecked: " + date + "\nPublic map/web results: " + records.length + "\n\n" + (rows.join("\n\n") || "No matching businesses were found in the available public map/web sources. Try a wider radius or a nearby city.") + apolloText + "\n\nData quality: Public map and company website data only. Missing email/phone fields were not guessed. Verify the business is active and confirm details before outreach.";
 }
 function workspacePath(userId) {
   const base = path.resolve(config.userWorkspace(userId));
