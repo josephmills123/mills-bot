@@ -446,68 +446,16 @@ if "await this.waitWhilePaused();" not in agent_source:
       if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled(files);
 ''' + agent_source[round_anchor.end():]
 
-if "this.sideEffectCalls.has(signature)" not in agent_source:
+if "await this.waitWhilePaused();" not in agent_source:
     results_anchor = agent_source.find("const results = [];")
     loop_anchor = agent_source.find("for (const call of calls) {", results_anchor)
     if results_anchor < 0 or loop_anchor < 0:
-        raise SystemExit("Agent side-effect guard: tool-call loop not found")
+        raise SystemExit("Agent pause: tool-call loop not found")
     loop_end = loop_anchor + len("for (const call of calls) {")
-    guard = '''
+    agent_source = agent_source[:loop_end] + '''
         await this.waitWhilePaused();
         if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled(files);
-'''
-    agent_source = agent_source[:loop_end] + guard + agent_source[loop_end:]
-    tool_failure_anchor = "const toolFailureKey = String(call.name)"
-    if tool_failure_anchor in agent_source:
-        action_guard = '''const action = String(call.arguments && call.arguments.action || "").toLowerCase();
-          const sideEffecting = call.name === "device" ||
-            call.name === "write_file" || call.name === "send_file" ||
-            (call.name === "browser" && ["goto", "click", "type", "fill", "login", "flow", "record_start", "record_stop"].includes(action)) ||
-            (call.name === "http" && ["POST", "PUT", "PATCH", "DELETE"].includes(String(call.arguments && call.arguments.method || "GET").toUpperCase()));
-          const signature = call.name + ":" + JSON.stringify(call.arguments || {});
-          if (sideEffecting && this.sideEffectCalls.has(signature)) {
-            toolExecutionFailed = true;
-            output = "Duplicate side-effecting action suppressed. Inspect the previous tool result and continue from that verified state; do not submit the same action again.";
-          } else {
-            if (sideEffecting) this.sideEffectCalls.add(signature);
-            if (call.name === "device") await this.emitProgress("🔄 Started device action: " + (action || "status") + ".");
-'''
-        tool_index = agent_source.find(tool_failure_anchor)
-        agent_source = agent_source[:tool_index] + action_guard + agent_source[tool_index:]
-        trimmed_match = re.search(r"(?m)^\s*const trimmed = String\(output(?: \?\? \"\")?\)\.slice", agent_source[tool_index:])
-        if not trimmed_match:
-            raise SystemExit("Agent side-effect guard: tool result trim anchor missing")
-        trimmed_index = tool_index + trimmed_match.start()
-        catch_matches = list(re.finditer(r"} catch \(error\) \{", agent_source[tool_index:trimmed_index]))
-        if len(catch_matches) >= 2:
-            outer_catch_index = tool_index + catch_matches[-1].start()
-            agent_source = agent_source[:outer_catch_index] + "          }\n" + agent_source[outer_catch_index:]
-        else:
-            agent_source = agent_source[:trimmed_index] + "          }\n" + agent_source[trimmed_index:]
-    else:
-        tool_call = "output = await tools.run(this.userId, call);"
-        if tool_call not in agent_source:
-            tool_call = "const output = await tools.run(this.userId, call);"
-        if tool_call not in agent_source:
-            raise SystemExit("Agent side-effect guard: tools.run call anchor not found")
-        guarded_call = '''const action = String(call.arguments && call.arguments.action || "").toLowerCase();
-          const sideEffecting = call.name === "device" ||
-            call.name === "write_file" || call.name === "send_file" ||
-            (call.name === "browser" && ["goto", "click", "type", "fill", "login", "flow", "record_start", "record_stop"].includes(action)) ||
-            (call.name === "http" && ["POST", "PUT", "PATCH", "DELETE"].includes(String(call.arguments && call.arguments.method || "GET").toUpperCase()));
-          const signature = call.name + ":" + JSON.stringify(call.arguments || {});
-          if (sideEffecting && this.sideEffectCalls.has(signature)) {
-            output = "Duplicate side-effecting action suppressed. Inspect the previous tool result and continue from that verified state; do not submit the same action again.";
-          } else {
-            if (sideEffecting) this.sideEffectCalls.add(signature);
-            if (call.name === "device") await this.emitProgress("🔄 Started device action: " + (action || "status") + ".");
-            output = await tools.run(this.userId, call, {
-              cancelToken: this.cancelToken,
-              pauseToken: this.pauseToken,
-              progress: (message) => this.emitProgress(message)
-            });
-          }'''
-        agent_source = agent_source.replace(tool_call, guarded_call, 1)
+''' + agent_source[loop_end:]
 
 agent_path.write_text(agent_source, encoding="utf-8")
 
