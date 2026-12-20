@@ -174,8 +174,14 @@ async function apolloPost(endpoint, body = {}, params = {}) {
   return payload;
 }
 async function apolloCompanyProspects(query, location, limit, country = "United States") {
+  const normalizedQuery = query.toLowerCase();
+  const keywordTags = [query];
+  if (/roof|roofer/.test(normalizedQuery)) keywordTags.push("roofing", "roofer", "roof contractor", "roofing contractor");
+  if (/plumb/.test(normalizedQuery)) keywordTags.push("plumbing", "plumber");
+  if (/hvac|heating|air conditioning/.test(normalizedQuery)) keywordTags.push("hvac", "heating and air conditioning", "air conditioning contractor");
+  if (/electric/.test(normalizedQuery)) keywordTags.push("electrical", "electrician");
   const companyData = await apolloPost("mixed_companies/search", {}, {
-    q_organization_keyword_tags: [query],
+    q_organization_keyword_tags: [...new Set(keywordTags)],
     organization_locations: [location + ", " + country],
     per_page: Math.min(25, limit),
     page: 1
@@ -215,7 +221,7 @@ async function apolloCompanyProspects(query, location, limit, country = "United 
       person: row.person ? { ...row.person, ...(byId.get(String(row.person.id)) || {}) } : null,
       personError: row.personError
     })),
-    creditNote: "Apollo company search costs 1 credit per page; people search costs 0 credits. Bulk work-email/demographic enrichment costs 1 credit per person when credit-consuming data is returned (0 when none is found). Direct mobile phone reveal is disabled; Apollo charges an additional 8 credits if a mobile phone is returned."
+    creditNote: "Current Apollo plans: company search costs 1 credit per page; people search costs 0 credits. Bulk people enrichment costs 1 credit per person when demographic/email data is returned, plus 8 credits if a mobile phone is returned. Mobile-phone reveal is disabled. Legacy plans and waterfall configurations may differ; check Apollo Settings > Billing and credits > Credit usage."
   };
 }
 async function prospectSearch(userId, args = {}) {
