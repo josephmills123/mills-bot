@@ -65,6 +65,9 @@ const path = require("node:path");
     const contacts = tools.extractContacts("Contact hello@samplebusiness.com or call +1 (214) 555-0100");
     assert.ok(contacts.emails.includes("hello@samplebusiness.com"), "email extraction must return public email text");
     assert.ok(contacts.phones.length, "phone extraction must find a public phone number");
+    const nigerianContacts = tools.extractContacts("Call +234 803 123 4567");
+    assert.ok(nigerianContacts.phones.some(phone => phone.replace(/\D/g, "").startsWith("234")), "phone extraction must support Nigerian international numbers");
+
     const result = await tools.prospectSearch("everyday-tools-smoke", {
       action: "search", query: "roofing contractors", location: "Dallas, TX", radius_km: 15, limit: 5
     });
