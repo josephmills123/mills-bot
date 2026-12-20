@@ -31,6 +31,8 @@ assert.ok(start.includes("progress: async (stage)"), "WhatsApp must receive real
 assert.ok(start.includes("rowId: \"/provider uncensored\""), "WhatsApp model menu must include an uncensored action");
 assert.ok(start.includes("Mills switched successfully"), "WhatsApp provider switch must send explicit feedback");
 const control = fs.readFileSync(path.join(root, "src/control.js"), "utf8");
+const netTools = fs.readFileSync(path.join(root, "src/net_tools.js"), "utf8");
+assert.ok(netTools.includes("no visible text or links were extractable"), "empty scrape results must explain the blocker and recommend a real fallback");
 assert.ok(control.includes("*Mills · Telegram*"), "Telegram control panel must identify the correct platform");
 assert.ok(control.includes("/provider uncensored"), "WhatsApp help must list uncensored model switching");
 assert.ok(control.includes("/provider default"), "WhatsApp help must list default model switching");
