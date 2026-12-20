@@ -29,7 +29,7 @@ const path = require("node:path");
     };
     const agent = new Agent(client, "tool-retry-smoke", { progress: async value => progress.push(String(value)) });
     const result = await agent.turn("Complete the signup task and recover from browser failures.");
-    assert.equal(actualCalls, 2, "identical failed browser calls must not execute more than twice");
+    assert.equal(actualCalls, 2, "identical failed browser calls must not execute more than twice; actual calls=" + actualCalls);
     assert.ok(progress.some(value => /TOOL_RETRY_LIMIT/.test(value)), "retry limit must be visible to the agent");
     assert.match(result.text, /stopped repeating|reporting the blocker/i);
     console.log("TOOL_RETRY_SMOKE_PASS: identical failed actions are capped and the agent must choose a different recovery.");
