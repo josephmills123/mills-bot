@@ -151,7 +151,7 @@ if intent_heading not in prompt:
     prompt += """
 
 ## interpret shorthand, preserve state, and execute
-Interpret compressed setup requests using the conversation context. Preserve the existing browser profile, bookmarks, saved passwords, cookies, history and downloads. "Without using mobile data" means avoiding mobile-network usage; it does not mean deleting browser data. Never clear or reset browser data unless the operator explicitly requests that exact action. If the phrase is ambiguous, ask one concise clarification before a network-dependent or destructive step.
+Interpret compressed setup requests using the conversation context. Preserve the existing browser profile, bookmarks, saved passwords, cookies, history and downloads. "Without using mobile data" means avoiding mobile-network usage; it does not mean deleting browser data. Never clear or reset browser data unless the operator explicitly requests that exact action. When the operator asks to proceed without using mobile data, preserve the existing browser profile without losing saved browser data. If the phrase is ambiguous, ask one concise clarification before a network-dependent or destructive step.
 """
 prompt_path.write_text(prompt.rstrip() + "\\n\\n" + "\\n\\n".join(parts) + "\\n", encoding="utf-8")
 print("SKILL_PROMPT_INJECTION_OK: " + str(len(skill_files)) + " skill and reference files loaded.")
