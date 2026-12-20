@@ -227,11 +227,14 @@ if telegram_match and "const finishedTask =" not in start_source[telegram_match.
     if delete_match:
         indent = delete_match.group(1)
         cleanup = indent + '''const finishedTask = activeTaskControl;
-''' + indent + '''if (this.activeTelegramTasks.get(userId) === activeTaskControl && finishedTask && finishedTask.statusMessageId && typeof telegram.editText === "function") {
-''' + indent + '''  const finalLabel = finishedTask.cancelToken && finishedTask.cancelToken.cancelled
-''' + indent + '''    ? "🛑 Task stopped or superseded. The newer instruction takes priority."
-''' + indent + '''    : "✅ Task finished. The final response is above.";
-''' + indent + '''  await telegram.editText(chatId, finishedTask.statusMessageId, finalLabel, { reply_markup: { inline_keyboard: [] } }).catch(() => {});
+''' + indent + '''if (this.activeTelegramTasks.get(userId) === activeTaskControl) {
+''' + indent + '''  if (finishedTask && finishedTask.statusMessageId && typeof telegram.editText === "function") {
+''' + indent + '''    const finalLabel = finishedTask.cancelToken && finishedTask.cancelToken.cancelled
+''' + indent + '''      ? "🛑 Task stopped or superseded. The newer instruction takes priority."
+''' + indent + '''      : "✅ Task finished. The final response is above.";
+''' + indent + '''    await telegram.editText(chatId, finishedTask.statusMessageId, finalLabel, { reply_markup: { inline_keyboard: [] } }).catch(() => {});
+''' + indent + '''  }
+''' + indent + '''  this.activeTelegramTasks.delete(userId);
 ''' + indent + '''}
 '''
         absolute = telegram_match.start() + delete_match.start()
