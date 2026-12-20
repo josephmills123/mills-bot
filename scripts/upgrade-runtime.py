@@ -712,7 +712,7 @@ Example:
 {"name":"prospect","arguments":{"action":"search","query":"roofing contractors","location":"Dallas, TX","radius_km":20,"limit":10,"use_apollo":true}}
 ```
 
-Apollo company search consumes 1 credit per page. People search itself is 0 credits. Work-email enrichment can consume 1–9 credits per person depending on returned fields; personal email and direct-phone reveal are disabled by default. Before any Apollo credit-consuming call, explain the cost and obtain the operator's explicit approval. Only then set `confirm_apollo_credits=true`. Never claim Apollo is connected until the API key health check or a real request succeeds.
+Apollo company search consumes 1 credit per page. People search itself is 0 credits. With personal email and mobile-phone reveal disabled, bulk work-email/demographic enrichment consumes 1 credit per person when credit-consuming data is returned (0 if no such data is found). Enabling mobile-phone reveal adds 8 credits when a mobile number is returned. Before any Apollo credit-consuming call, explain the expected credit use and obtain the operator's explicit approval. Only then set `confirm_apollo_credits=true`. Never claim Apollo is connected until a real request succeeds.
 
 ### app_finder — find, download and install apps
 
