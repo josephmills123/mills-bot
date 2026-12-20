@@ -21,7 +21,7 @@ function createCompanionGateway(options = {}) {
       res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
       if (status === 204 || status === 304) return res.end();
       res.end(JSON.stringify(body));
-    };\n    };
+    };
     if (!safeEqual(req.headers.authorization?.replace(/^Bearer\s+/i, ""), token)) return send(401, { error: "unauthorized" });
     const url = new URL(req.url, "http://localhost");
     if (req.method === "GET" && url.pathname === "/health") return send(200, { ok: true, service: "mills-companion-gateway", at: new Date().toISOString() });
