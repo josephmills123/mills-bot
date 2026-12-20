@@ -37,8 +37,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: mills-bot-controller-v10
-  # The companion workflow retires only older controller runs, preserving this build and its checkpoints.
+  # Keep staging test sessions isolated from the production controller on main.
+  group: mills-bot-controller-v10-${{ github.ref }}
   cancel-in-progress: true
 
 env:
