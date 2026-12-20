@@ -87,7 +87,7 @@ function relevant(record, query) {
 }
 async function overpassSearch(point, radius) {
   const r = Math.max(1000, Math.min(50000, Number(radius || 15) * 1000));
-  const query = "[out:json][timeout:25];(node(around:" + r + "," + point.lat + "," + point.lon + ")[\"name\"];way(around:" + r + "," + point.lat + "," + point.lon + ")[\"name\"];relation(around:" + r + "," + point.lat + "," + point.lon + ")[\"name\"];);out center tags 100;";
+  const query = "[out:json][timeout:25];(node(around:" + r + "," + point.lat + "," + point.lon + ")[\"name\"];way(around:" + r + "," + point.lat + "," + point.lon + ")[\"name\"];relation(around:" + r + "," + point.lat + "," + point.lon + ")[\"name\"];);out center tags;";
   const endpoints = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
   let lastError;
   for (const endpoint of endpoints) {
@@ -185,31 +185,21 @@ async function appDownload(userId, args = {}) {
   const raw = String(args.url || "").trim();
   let url;
   try { url = new URL(raw); } catch { return "error: provide the exact HTTPS download URL from the app publisher or official store."; }
-  if (url.protocol !== "https:") return "error: app downloads must use HTTPS.";
-  if (url.username || url.password) return "error: credential-bearing download URLs are not accepted.";
-  const { base, dir } = workspacePath(userId);
+  if (url.protocol !== "https:" || url.username || url.password) return "error: app downloads require a credential-free HTTPS publisher URL.";
   const platform = String(args.platform || "android").toLowerCase();
-  const extension = platform === "android" ? ".apk" : (path.extname(url.pathname).toLowerCase() || ".exe");
+  const extension = path.extname(url.pathname).toLowerCase();
   if (platform === "android" && extension !== ".apk") return "error: Android downloads must be direct .apk files. A Play Store page is not an APK download.";
   if (platform === "windows" && ![".exe", ".msi", ".msix", ".appx"].includes(extension)) return "error: Windows downloads must be .exe, .msi, .msix or .appx files.";
-  const response = await request(url.href, { headers: { "accept": "application/octet-stream,application/vnd.android.package-archive,*/*" } }, 30000);
-  const declared = Number(response.headers.get("content-length") || 0);
-  const maxBytes = 300 * 1024 * 1024;
-  if (declared > maxBytes) return "error: installer exceeds the 300 MB safety limit.";
-  const buffer = Buffer.from(await response.arrayBuffer());
-  if (!buffer.length || buffer.length > maxBytes) return "error: downloaded installer is empty or exceeds the 300 MB safety limit.";
-  if (platform === "android" && !(buffer[0] === 0x50 && buffer[1] === 0x4b)) return "error: the URL returned a web page or non-APK file, not an Android package.";
-  const requestedName = clean(args.filename || path.basename(url.pathname), 100).replace(/[^a-zA-Z0-9_.-]/g, "_");
-  const filename = requestedName.toLowerCase().endsWith(extension) ? requestedName : "app-" + Date.now() + extension;
-  const file = path.join(dir, filename);
-  fs.writeFileSync(file, buffer, { flag: "wx" });
-  const relative = path.relative(base, file).split(path.sep).join("/");
-  return "APP_DOWNLOAD_VERIFIED\nFile: " + relative + "\nBytes: " + buffer.length + "\nSHA-256: " + require("crypto").createHash("sha256").update(buffer).digest("hex") + "\nSource: " + response.url + "\nNext: install only after verifying the publisher and package identity.";
+  if (!["android", "windows"].includes(platform)) return "error: platform must be android or windows.";
+  const deviceTools = require("./device_tools");
+  const filename = clean(args.filename || path.basename(url.pathname) || ("app-" + Date.now() + extension), 100).replace(/[^a-zA-Z0-9_.-]/g, "_");
+  return deviceTools.device(userId, { target: platform, action: "download", url: url.href, filename });
 }
 async function appInstall(userId, args = {}) {
   const platform = String(args.platform || "android").toLowerCase();
   const deviceTools = require("./device_tools");
   if (platform === "windows") {
+    if (args.file) return deviceTools.device(userId, { target: "windows", action: "install_file", file: args.file });
     const packageId = clean(args.package_id || args.package || "", 140);
     if (!packageId) return "error: provide the exact Winget package ID from the search result.";
     return deviceTools.device(userId, { target: "windows", action: "install", package: packageId });
