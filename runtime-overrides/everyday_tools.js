@@ -251,7 +251,7 @@ async function prospectSearch(userId, args = {}) {
     if (!process.env.APOLLO_API_KEY) {
       apolloResult = { note: "Apollo is not connected to Mills yet. Add the APOLLO_API_KEY repository secret to enable Apollo company and decision-maker search." };
     } else if (args.confirm_apollo_credits !== true) {
-      apolloResult = { note: "Apollo is connected, but no Apollo calls were made. Company search costs 1 credit per page and work-email enrichment may consume 1–9 credits per person. Ask the operator to approve this credit use before setting confirm_apollo_credits=true." };
+      apolloResult = { note: "Apollo is connected, but no Apollo calls were made. On current plans, company search costs 1 credit per page; people search costs 0 credits; bulk people enrichment costs 1 credit per person when demographic/email data is returned, plus 8 credits if a mobile phone is returned. Mobile-phone reveal is disabled; legacy plans and waterfall configurations may differ. Ask the operator to approve credit use before setting confirm_apollo_credits=true." };
     } else {
       try { apolloResult = await apolloCompanyProspects(query, location, limit, country); }
       catch (error) { apolloResult = { note: "Apollo request failed; continuing with public map and web sources. " + String(error.message || error) }; }
