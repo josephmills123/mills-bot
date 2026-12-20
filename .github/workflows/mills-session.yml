@@ -10,6 +10,7 @@ on:
     paths:
       - "scripts/upgrade-runtime.py"
       - "scripts/everyday-tools-smoke.js"
+      - "scripts/tool-retry-smoke.js"
       - "scripts/upgrade-runtime-free-ai.py"
       - "scripts/upgrade-runtime-provider-switch.py"
       - "scripts/upgrade-runtime-toolcalling.py"
@@ -154,6 +155,7 @@ jobs:
           node --check src/telegram.js
           node scripts/task-control-smoke.js
           node scripts/everyday-tools-smoke.js
+          node scripts/tool-retry-smoke.js
       - name: Restore npm dependency cache
         uses: actions/cache@v4
         with:
@@ -263,6 +265,7 @@ jobs:
           node --check src/telegram.js
           node scripts/task-control-smoke.js
           node scripts/everyday-tools-smoke.js
+          node scripts/tool-retry-smoke.js
       - name: Restore npm dependency cache
         uses: actions/cache@v4
         with:
@@ -354,6 +357,7 @@ jobs:
           node --check src/telegram.js
           node scripts/task-control-smoke.js
           node scripts/everyday-tools-smoke.js
+          node scripts/tool-retry-smoke.js
       - name: Restore npm dependency cache
         uses: actions/cache@v4
         with:
