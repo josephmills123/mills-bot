@@ -57,6 +57,7 @@ s = p.read_text(encoding="utf-8")
 s = s.replace("const MAX_REPAIRS = 1;", "const MAX_REPAIRS = 4;", 1)
 s = s.replace("const MAX_REPAIRS = 2;", "const MAX_REPAIRS = 4;", 1)
 s = s.replace("const rounds = config.maxRounds(this.userId);", "const rounds = config.maxRounds(this.userId) * (config.isAdmin(this.userId) ? 2 : 1);", 1)
+s = s.replace("const maxRepairs = 1;", "const maxRepairs = config.isAdmin(this.userId) ? 4 : 2;", 1)
 
 if 'if (!calls.length && !String(reply || "").trim()' not in s:
     anchor = "      let calls = toolcalls.parse(reply);"
