@@ -139,6 +139,16 @@ if "const activeTaskControl = {" not in start_source[telegram_start:]:
         raise SystemExit("Telegram task controls: Telegram turn start anchor not found")
     insert_at = stats_at + len("    this.stats.in += 1;")
     task_block = '''
+    // A newer Telegram message supersedes the previous task for this user.
+    const previousTaskControl = this.activeTelegramTasks.get(userId);
+    if (previousTaskControl && previousTaskControl.cancelToken) {
+      previousTaskControl.cancelToken.cancelled = true;
+      previousTaskControl.status = "superseded by newer Telegram instruction";
+      if (previousTaskControl.pauseToken) {
+        previousTaskControl.pauseToken.paused = false;
+        for (const wake of previousTaskControl.pauseToken.waiters.splice(0)) { try { wake(); } catch {} }
+      }
+    }
     const activeTaskControl = {
       agent: botName,
       task: String(messageText || "ongoing task").slice(0, 220),
@@ -216,16 +226,16 @@ if telegram_match and "const finishedTask =" not in start_source[telegram_match.
     delete_match = re.search(r"(?m)^(\s*)(?:if \(this\.activeTelegramTasks\) )?this\.activeTelegramTasks\.delete\(userId\);", chunk)
     if delete_match:
         indent = delete_match.group(1)
-        cleanup = indent + '''const finishedTask = this.activeTelegramTasks && this.activeTelegramTasks.get(userId);
-''' + indent + '''if (finishedTask && finishedTask.statusMessageId && typeof telegram.editText === "function") {
+        cleanup = indent + '''const finishedTask = activeTaskControl;
+''' + indent + '''if (this.activeTelegramTasks.get(userId) === activeTaskControl && finishedTask && finishedTask.statusMessageId && typeof telegram.editText === "function") {
 ''' + indent + '''  const finalLabel = finishedTask.cancelToken && finishedTask.cancelToken.cancelled
-''' + indent + '''    ? "🛑 Task stopped. The final response is above."
+''' + indent + '''    ? "🛑 Task stopped or superseded. The newer instruction takes priority."
 ''' + indent + '''    : "✅ Task finished. The final response is above.";
 ''' + indent + '''  await telegram.editText(chatId, finishedTask.statusMessageId, finalLabel, { reply_markup: { inline_keyboard: [] } }).catch(() => {});
 ''' + indent + '''}
 '''
         absolute = telegram_match.start() + delete_match.start()
-        start_source = start_source[:absolute] + cleanup + start_source[absolute:]
+        start_source = start_source[:absolute] + cleanup + start_source[absolute + delete_match[0].length:]
         start_path.write_text(start_source, encoding="utf-8")
     else:
         print("INFO: Telegram handler has no explicit active-task deletion anchor; callback state still expires at handler completion")
