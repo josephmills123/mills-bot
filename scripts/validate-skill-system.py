@@ -87,4 +87,23 @@ index_text = (root / "skills" / "INDEX.md").read_text(encoding="utf-8")
 if "Security Benchmark & Validation" not in index_text:
     raise SystemExit("FAIL: security benchmark skill is not registered in skills/INDEX.md")
 
+everyday_skills = [
+    ("business-prospecting", "US and Local Business Prospecting"),
+    ("app-discovery-installation", "App Discovery and Installation"),
+    ("browser-device-operator", "Browser and Virtual Device Operator"),
+    ("unknown-tech-project-operations", "Unknown Tech Project Operations"),
+    ("snapchat-lens-creator", "Snapchat Lens Creator"),
+    ("sportybet-match-research", "SportyBet Match Research"),
+    ("painting-and-business-estimates", "Painting and Small Business Estimates"),
+]
+for slug, title in everyday_skills:
+    skill_path = root / "skills" / slug / "SKILL.md"
+    if not skill_path.is_file():
+        raise SystemExit(f"FAIL: everyday skill file missing: {skill_path.relative_to(root)}")
+    skill_body = skill_path.read_text(encoding="utf-8")
+    if not skill_body.startswith("---\\n") or "version: 1.0.0" not in skill_body or "## Workflow" not in skill_body:
+        raise SystemExit(f"FAIL: everyday skill metadata/workflow incomplete: {slug}")
+    if title not in index_text:
+        raise SystemExit(f"FAIL: everyday skill is not registered in skills/INDEX.md: {title}")
+
 print("PASS: dynamic skill creation is enabled and the Forex skill has research references, workflow sections and test cases.")
