@@ -541,6 +541,15 @@ public class Mouse { [DllImport("user32.dll")] public static extern void SetCurs
       Write-Output "Successfully installed $id with Chocolatey."
     }
   }
+  'search_apps' {
+    $query = [string]$env:MILLS_DEVICE_QUERY
+    if ([string]::IsNullOrWhiteSpace($query)) { throw 'provide an app name to search for' }
+    $winget = Get-Command winget -ErrorAction SilentlyContinue
+    if (!$winget) { throw 'winget is not installed on this Windows worker; use the Microsoft Store search link.' }
+    $searchOutput = & winget search --query $query --accept-source-agreements 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) { throw "winget search failed with exit code $LASTEXITCODE. $searchOutput" }
+    Write-Output $searchOutput
+  }
   'apps' {
     $winget = Get-Command winget -ErrorAction SilentlyContinue
     if ($winget) { & winget list --accept-source-agreements; if ($LASTEXITCODE -ne 0) { throw "winget list failed with exit code $LASTEXITCODE" } }
@@ -553,7 +562,7 @@ public class Mouse { [DllImport("user32.dll")] public static extern void SetCurs
 
 async function windows(userId, args = {}) {
   const action = String(args.action || "status").toLowerCase();
-  const allowed = ["status", "network", "screenshot", "open_url", "click", "type", "key", "launch", "install", "apps", "processes"];
+  const allowed = ["status", "network", "screenshot", "open_url", "click", "type", "key", "launch", "install", "search_apps", "apps", "processes"];
   if (!allowed.includes(action)) return `unknown Windows action. use ${allowed.join(", ")}`;
   const { dir } = workspace(userId);
   const file = path.join(dir, safeName(args.filename, `windows-${Date.now()}.png`));
@@ -569,6 +578,7 @@ async function windows(userId, args = {}) {
   if (action === "key") env.MILLS_DEVICE_KEY = String(args.key || "");
   if (action === "launch") env.MILLS_DEVICE_TARGET = String(args.app || args.executable || (["windows", "pc", "android", "auto"].includes(String(args.target || "").toLowerCase()) ? "" : args.target) || "");
   if (action === "install") env.MILLS_DEVICE_TARGET = String(args.package || args.id || "");
+  if (action === "search_apps") env.MILLS_DEVICE_QUERY = String(args.query || "").slice(0, 120);
   const result = await new Promise((resolve) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", PS], {
     env, windowsHide: true, timeout: action === "install" ? 300000 : action === "open_url" ? 90000 : TIMEOUT, maxBuffer: 12 * 1024 * 1024, encoding: "utf8",
   }, (err, stdout, stderr) => {
