@@ -124,6 +124,39 @@ async function enrichWebsite(record) {
   }
   return record;
 }
+async function googlePlacesSearch(query, location, limit) {
+  const key = String(process.env.GOOGLE_MAPS_API_KEY || "").trim();
+  if (!key) throw new Error("GOOGLE_MAPS_API_KEY is not configured on the Mills workers.");
+  const fieldMask = [
+    "places.id", "places.displayName", "places.formattedAddress",
+    "places.nationalPhoneNumber", "places.internationalPhoneNumber",
+    "places.websiteUri", "places.googleMapsUri", "places.types",
+    "places.businessStatus", "places.rating", "places.userRatingCount"
+  ].join(",");
+  const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
+    method: "POST",
+    headers: { "content-type": "application/json", "accept": "application/json", "x-goog-api-key": key, "x-goog-fieldmask": fieldMask },
+    body: JSON.stringify({ textQuery: query + " in " + location, languageCode: "en", regionCode: "US", pageSize: Math.max(1, Math.min(20, limit)) }),
+    signal: AbortSignal.timeout(20000)
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error("Google Places Text Search returned HTTP " + response.status + ": " + clean(payload.error && payload.error.message || response.statusText, 240));
+  const places = Array.isArray(payload.places) ? payload.places : [];
+  return places.map(place => ({
+    name: clean(place.displayName && place.displayName.text, 160),
+    category: Array.isArray(place.types) ? place.types.slice(0, 5).join(", ") : query,
+    address: clean(place.formattedAddress, 250),
+    phone: clean(place.nationalPhoneNumber || place.internationalPhoneNumber, 80),
+    email: "",
+    website: clean(place.websiteUri, 220),
+    googleMapsUri: clean(place.googleMapsUri, 300),
+    rating: place.rating,
+    reviewCount: place.userRatingCount,
+    businessStatus: place.businessStatus,
+    source: "Google Maps Places API",
+    sourceUrl: clean(place.googleMapsUri, 300)
+  }));
+}
 async function apolloPost(endpoint, body) {
   const key = String(process.env.APOLLO_API_KEY || "").trim();
   if (!key) throw new Error("APOLLO_API_KEY is not configured on the Mills workers.");
@@ -190,6 +223,17 @@ async function prospectSearch(userId, args = {}) {
   if (!location) return "Please include a US city, state, ZIP code or metro area so I can search the correct map area.";
   const limit = Math.max(1, Math.min(20, Number(args.limit || 10)));
   const radius = Math.max(1, Math.min(50, Number(args.radius_km || 15)));
+  let googleResult = null;
+  if (args.use_google_maps === true) {
+    if (!process.env.GOOGLE_MAPS_API_KEY) {
+      googleResult = { note: "Google Maps Places API is not connected to Mills. Add the GOOGLE_MAPS_API_KEY repository secret to enable live Google Maps business results." };
+    } else if (args.confirm_google_maps_billing !== true) {
+      googleResult = { note: "Google Maps Places API is configured, but no request was made. Text Search is billable by the requested field-mask SKU. Ask the operator to approve Google Maps API usage before setting confirm_google_maps_billing=true." };
+    } else {
+      try { googleResult = { records: await googlePlacesSearch(query, location, limit) }; }
+      catch (error) { googleResult = { note: "Google Maps Places request failed; continuing with public map/web sources. " + String(error.message || error) }; }
+    }
+  }
   let apolloResult = null;
   if (args.use_apollo === true) {
     if (!process.env.APOLLO_API_KEY) {
@@ -211,7 +255,9 @@ async function prospectSearch(userId, args = {}) {
     catch (error) { mapError = "Map data unavailable: " + String(error.message || error); }
   }
   const seen = new Set();
-  let records = elements.map(normalizeOsm).filter(r => r.name && relevant(r, query)).filter(r => {
+  let records = elements.map(normalizeOsm).filter(r => r.name && relevant(r, query));
+  if (googleResult && Array.isArray(googleResult.records)) records = googleResult.records.concat(records);
+  records = records.filter(r => r.name).filter(r => {
     const key = (r.name + "|" + r.address).toLowerCase();
     if (seen.has(key)) return false;
     seen.add(key); return true;
@@ -230,7 +276,7 @@ async function prospectSearch(userId, args = {}) {
   records = await Promise.all(records.slice(0, limit).map(enrichWebsite));
   const date = new Date().toISOString().slice(0, 10);
   const rows = records.map((r, i) => {
-    const maps = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([r.name, r.address || location].filter(Boolean).join(" "));
+    const maps = r.googleMapsUri || ("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([r.name, r.address || location].filter(Boolean).join(" ")));
     return [(i + 1) + ". " + r.name, "Category: " + (r.category || query), "Address: " + (r.address || "Not found in public map data"), "Phone: " + (r.phone || "Not publicly found"), "Email: " + (r.email || "Not publicly found"), "Website: " + (r.website || "Not found"), "Google Maps: " + maps, "Source: " + (r.sourceUrl || r.source) + (r.emailSource ? " | Email checked: " + r.emailSource : "") + (r.phoneSource ? " | Phone checked: " + r.phoneSource : "")].join("\n");
   });
   const apolloRows = apolloResult && Array.isArray(apolloResult.peopleByCompany) ? apolloResult.peopleByCompany.map((row, i) => {
@@ -240,7 +286,8 @@ async function prospectSearch(userId, args = {}) {
     return "APOLLO " + (i + 1) + ". " + clean(company.name, 140) + "\nCompany phone: " + clean(phone, 80) + "\nWebsite: " + clean(company.website_url || company.primary_domain, 180) + "\nDecision-maker: " + clean(person.name || [person.first_name, person.last_name].filter(Boolean).join(" "), 120) + "\nTitle: " + clean(person.title, 100) + "\nWork email: " + clean(person.email, 140) + "\nEmail status: " + clean(person.email_status || "not returned", 40) + "\nLinkedIn: " + clean(person.linkedin_url, 180);
   }) : [];
   const apolloText = apolloRows.length ? "\n\nAPOLLO COMPANY + CONTACT RESULTS\n" + apolloRows.join("\n\n") + "\n" + clean(apolloResult.creditNote, 500) : apolloResult && apolloResult.note ? "\n\nAPOLLO STATUS: " + apolloResult.note : "";
-  return "US BUSINESS PROSPECT SEARCH\nQuery: " + query + "\nArea: " + point.label + "\nRadius: " + radius + " km\nChecked: " + date + "\nPublic map/web results: " + records.length + "\n\n" + (rows.join("\n\n") || "No matching businesses were found in the available public map/web sources. Try a wider radius or a nearby city.") + apolloText + "\n\nData quality: Public map, web and optional Apollo data. Missing email/phone fields were not guessed. Verify the business is active and confirm details before outreach.";
+  const googleText = googleResult && googleResult.note ? "\n\nGOOGLE MAPS STATUS: " + googleResult.note : googleResult && Array.isArray(googleResult.records) ? "\n\nGOOGLE MAPS PLACES RESULTS: " + googleResult.records.length + " live Google Maps results included." : "";
+  return "US BUSINESS PROSPECT SEARCH\nQuery: " + query + "\nArea: " + point.label + "\nRadius: " + radius + " km\nChecked: " + date + "\nPublic map/web results: " + records.length + "\n\n" + (rows.join("\n\n") || "No matching businesses were found in the available public map/web sources. Try a wider radius or a nearby city.") + googleText + apolloText + "\n\nData quality: Google Maps Places, public map, web and optional Apollo data. Missing email/phone fields were not guessed. Verify the business is active and confirm details before outreach.";
 }
 function workspacePath(userId) {
   const base = path.resolve(config.userWorkspace(userId));
