@@ -116,7 +116,7 @@ if "nativeFlowResponseMessage" not in s:
     s = s.replace(anchor, replacement, 1)
     button_anchor = "      inner.templateButtonReplyMessage?.selectedId ||"
     if button_anchor not in s: raise SystemExit("WhatsApp callback reply anchor missing")
-    s = s.replace(button_anchor, button_anchor + "\\n      nativeChoice ||", 1)
+    s = s.replace(button_anchor, button_anchor + "\n      nativeChoice ||", 1)
     p.write_text(s, encoding="utf-8")
 
 # Explicitly tell both personas to continue until the requested end state is verified.
