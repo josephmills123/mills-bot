@@ -407,7 +407,7 @@ if "this.sideEffectCalls.has(signature)" not in agent_source:
     if tool_call not in agent_source:
         raise SystemExit("Agent side-effect guard: tools.run call anchor not found")
     guarded_call = '''const action = String(call.arguments && call.arguments.action || "").toLowerCase();
-          const sideEffecting = call.name === "device" ||
+          const sideEffecting = (call.name === "device" && !["controls","history","follow","status","apps","processes"].includes(action)) ||
             call.name === "write_file" || call.name === "send_file" ||
             (call.name === "browser" && ["goto", "click", "type", "fill", "login", "flow", "record_start", "record_stop"].includes(action)) ||
             (call.name === "http" && ["POST", "PUT", "PATCH", "DELETE"].includes(String(call.arguments && call.arguments.method || "GET").toUpperCase()));
@@ -526,9 +526,15 @@ replace_once("runtime-overrides/device_tools.js",
     if (!taskId) return "error: remote device worker did not return a task ID";
     const action = String(args.action || "status").toLowerCase();
     const timeoutMs = action === "install" ? 8 * 60 * 1000 : action === "open_url" ? 4 * 60 * 1000 : 5 * 60 * 1000;
+    if(!/^[a-z0-9-]{1,80}$/i.test(taskId)) return 'error: unexpected job identifier';
+    if(!following) {
+      const dir=workspace(userId).dir;
+      fs.writeFileSync(path.join(dir,'job-'+taskId+'.json'),JSON.stringify({target}),{mode:0o600});
+      fs.appendFileSync(path.join(dir,'milestones.jsonl'),JSON.stringify({time:new Date().toISOString(),taskId,target,action:args.action})+String.fromCharCode(10),{mode:0o600});
+    }
     const deadline = Date.now() + timeoutMs;
     let lastCheckpoint = "";
-    if (typeof options.progress === "function") await options.progress("📡 " + (botName === "favour" ? "Favour" : "Mills") + " queued the " + target + " " + action + " action. Worker task: " + taskId + ".");
+    if (!following && typeof options.progress === "function") await options.progress("📡 " + (botName === "favour" ? "Favour" : "Mills") + " queued the " + target + " " + action + " action. Worker task: " + taskId + ".");
     while (Date.now() < deadline) {
       if (options.cancelToken && options.cancelToken.cancelled) {
         await call("cancel_task", { task_id: taskId }).catch(() => {});
@@ -550,6 +556,8 @@ replace_once("runtime-overrides/device_tools.js",
         if (typeof options.progress === "function") await options.progress("✅ " + (botName === "favour" ? "Favour" : "Mills") + " completed the " + target + " " + action + " action.");
         return result;
       }
+      if(following && state.status!=='failed') return 'Job '+taskId+': '+state.status+'; follow again, do not repeat';
+      if (['cancelled','canceled','expired'].includes(state.status)) return 'error: job '+taskId+' '+state.status;
       if (state.status === "failed") {
         if (/cancelled by requester/i.test(String(state.error || ""))) return "Task cancelled by the operator.";
         return "error: device worker failed: " + String(state.error || "unknown error");
@@ -597,7 +605,7 @@ replace_once("src/mcp_queue.js",
             };
             await reportDeviceProgress("Worker started " + payload.target + " " + action + ".");
             const cancelToken = { cancelled: false };
-            const cancelPoll = setInterval(async () => {
+            cancelPoll = setInterval(async () => {
               try {
                 const currentTask = await this.request("/runner/get_task?id=" + encodeURIComponent(task.id) + "&agent=" + encodeURIComponent(agentName));
                 if (!currentTask || currentTask.status !== "running") cancelToken.cancelled = true;
@@ -608,7 +616,7 @@ replace_once("src/mcp_queue.js",
 replace_once("src/mcp_queue.js",
 '''            output = await Promise.race([actionPromise, timeoutPromise]);''',
 '''            output = await Promise.race([actionPromise, timeoutPromise]);
-            await reportDeviceProgress("Worker completed " + payload.target + " " + action + ": " + String(output || "").slice(0, 1000));''',
+            await reportDeviceProgress("Worker returned a result for " + payload.target + " " + action);''',
 "persist device action completion checkpoint")
 
 # Replace CAPTCHA-solving guidance with a practical RSS and primary-source fallback.
