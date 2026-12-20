@@ -11,6 +11,8 @@ on:
       - "scripts/upgrade-runtime.py"
       - "scripts/upgrade-runtime-free-ai.py"
       - "scripts/upgrade-runtime-provider-switch.py"
+      - "scripts/upgrade-runtime-toolcalling.py"
+      - "scripts/whatsapp-tooling-smoke.js"
       - "scripts/provider-switch-smoke.js"
       - "skills/**"
       - "scripts/upgrade-runtime-followups.py"
@@ -108,7 +110,7 @@ jobs:
           DEST="$RUNNER_TEMP/mills-package"
           PATCH_DIR="$RUNNER_TEMP/mills-patch-assets"
           mkdir -p "$DEST" "$PATCH_DIR/scripts" "$PATCH_DIR/runtime-overrides" "$PATCH_DIR/runtime"
-          for file in patch-upgrade.js upgrade-runtime.py upgrade-runtime-free-ai.py upgrade-runtime-provider-switch.py upgrade-runtime-followups.py upgrade-runtime-task-controls.py upgrade-runtime-docker.py upgrade-response-adapter.py validate-skill-system.py task-heartbeat.js shell-smoke.js browser-smoke.js android-device-smoke.js windows-device-smoke.js favour-local-smoke.js network-diagnostics.js task-control-smoke.js provider-switch-smoke.js; do
+          for file in patch-upgrade.js upgrade-runtime.py upgrade-runtime-free-ai.py upgrade-runtime-provider-switch.py upgrade-runtime-followups.py upgrade-runtime-task-controls.py upgrade-runtime-docker.py upgrade-response-adapter.py validate-skill-system.py task-heartbeat.js shell-smoke.js browser-smoke.js android-device-smoke.js windows-device-smoke.js favour-local-smoke.js network-diagnostics.js task-control-smoke.js provider-switch-smoke.js whatsapp-tooling-smoke.js upgrade-runtime-toolcalling.py; do
             cp "scripts/$file" "$PATCH_DIR/scripts/$file"
           done
           cp runtime-overrides/*.js "$PATCH_DIR/runtime-overrides/"
@@ -137,7 +139,9 @@ jobs:
           python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-provider-switch.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-toolcalling.py "$GITHUB_WORKSPACE"
           node scripts/provider-switch-smoke.js
+          node scripts/whatsapp-tooling-smoke.js
           node --check src/provider_switch.js
           node scripts/free-ai-live-smoke.js
           node --check start.js
@@ -245,7 +249,9 @@ jobs:
           python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-provider-switch.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-toolcalling.py "$GITHUB_WORKSPACE"
           node scripts/provider-switch-smoke.js
+          node scripts/whatsapp-tooling-smoke.js
           node --check start.js
           node --check src/tools.js
           node --check src/device_tools.js
@@ -333,7 +339,9 @@ jobs:
           python scripts/upgrade-runtime-docker.py $env:GITHUB_WORKSPACE
           python scripts/upgrade-runtime-free-ai.py $env:GITHUB_WORKSPACE
           python scripts/upgrade-runtime-provider-switch.py $env:GITHUB_WORKSPACE
+          python scripts/upgrade-runtime-toolcalling.py $env:GITHUB_WORKSPACE
           node scripts/provider-switch-smoke.js
+          node scripts/whatsapp-tooling-smoke.js
           node --check start.js
           node --check src/tools.js
           node --check src/device_tools.js
