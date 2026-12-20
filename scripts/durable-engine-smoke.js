@@ -25,6 +25,8 @@ const { createCompanionGateway } = require("../src/companion_gateway");
   const lease = restored.claim(retry.id, "worker-b");
   assert(restored.fail(retry.id, "worker-b", lease.lease_token, "transient"), "failure should be recorded");
   assert(restored.get(retry.id).status === "queued", "transient failure should requeue");
+  const retryLease = restored.claim(retry.id, "retry-verifier");
+  assert(retryLease && restored.complete(retry.id, "retry-verifier", retryLease.lease_token, { retried: true }), "requeued task should be claimable and completable");
   const server = createCompanionGateway({ engine: restored, token: "test-token", port: 0, host: "127.0.0.1" });
   const address = await new Promise((resolve, reject) => { server.server.once("error", reject); server.server.listen(0, "127.0.0.1", () => resolve(server.server.address())); });
   const health = await fetch("http://127.0.0.1:"+address.port+"/health", { headers: { authorization: "Bearer test-token" } });
