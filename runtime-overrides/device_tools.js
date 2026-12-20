@@ -302,12 +302,12 @@ async function android(userId, args = {}) {
         } catch (error) {
           cdpError = "Chrome DOM verification: " + String(error.message || error);
           cdpFailures += 1;
-          if (cdpFailures >= 3) break;
+          // Keep polling: transient CDP startup/renderer errors are common while Chrome is still loading.
         }
       } catch (error) {
         cdpError = String(error.message || error);
         cdpFailures += 1;
-        if (cdpFailures >= 3) break;
+        // Keep polling: transient CDP startup/renderer errors are common while Chrome is still loading.
       }
     }
     // Some emulator builds do not expose Chrome's DevTools socket. In that
@@ -417,30 +417,37 @@ switch ($action) {
   'open_url' {
     $url = [uri]$env:MILLS_DEVICE_URL
     if ($url.Scheme -notin @('http','https')) { throw 'Only HTTP and HTTPS URLs are supported.' }
-    $httpStatus = 0
-    $httpError = ''
-    try {
-      $response = Invoke-WebRequest -Uri $url.AbsoluteUri -UseBasicParsing -MaximumRedirection 8 -TimeoutSec 30
-      $httpStatus = [int]$response.StatusCode
-    } catch {
-      try { $httpStatus = [int]$_.Exception.Response.StatusCode } catch {}
-      $httpError = $_.Exception.Message
+
+    # Launch first. A separate Invoke-WebRequest preflight can consume 30 seconds,
+    # follow a different proxy path, or fail while the real browser would work.
+    Start-Process -FilePath $url.AbsoluteUri -ErrorAction Stop
+    $browserWindow = $null
+    $lastTitle = ''
+    $stableTitleSamples = 0
+    $deadline = (Get-Date).AddSeconds(60)
+    while ((Get-Date) -lt $deadline) {
+      $candidate = Get-Process chrome,msedge,firefox -ErrorAction SilentlyContinue |
+        Where-Object { $_.MainWindowHandle -ne 0 -and -not [string]::IsNullOrWhiteSpace($_.MainWindowTitle) } |
+        Select-Object -First 1 ProcessName,MainWindowTitle,Id
+      if ($candidate) {
+        if ($candidate.MainWindowTitle -eq $lastTitle) { $stableTitleSamples++ }
+        else { $lastTitle = $candidate.MainWindowTitle; $stableTitleSamples = 0 }
+        $browserWindow = $candidate
+        if ($stableTitleSamples -ge 2) { break }
+      }
+      Start-Sleep -Seconds 1
     }
-    Start-Process -FilePath $url.AbsoluteUri
-    Start-Sleep -Seconds 6
-    $browserWindow = Get-Process chrome,msedge,firefox -ErrorAction SilentlyContinue |
-      Where-Object {$_.MainWindowHandle -ne 0} |
-      Select-Object -First 1 ProcessName,MainWindowTitle
+
     $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $bmp = New-Object System.Drawing.Bitmap($bounds.Width,$bounds.Height)
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.CopyFromScreen($bounds.Location,[System.Drawing.Point]::Empty,$bounds.Size)
     $bmp.Save($env:MILLS_DEVICE_FILE,[System.Drawing.Imaging.ImageFormat]::Png)
     $g.Dispose(); $bmp.Dispose()
-    if ($httpStatus -ge 200 -and $httpStatus -lt 500 -and $browserWindow) {
-      Write-Output ('WINDOWS_NAVIGATION_CHECK: HTTP=' + $httpStatus + '; browser=' + $browserWindow.ProcessName + '; title=' + $browserWindow.MainWindowTitle + '; screenshot=' + $env:MILLS_DEVICE_FILE)
+    if ($browserWindow) {
+      Write-Output ('WINDOWS_BROWSER_WINDOW_READY: process=' + $browserWindow.ProcessName + '; title=' + $browserWindow.MainWindowTitle + '; stableTitleSamples=' + $stableTitleSamples + '; screenshot=' + $env:MILLS_DEVICE_FILE + '; NOTE=browser window observed; page DOM/content is not independently verified on Windows.')
     } else {
-      Write-Output ('WINDOWS_NAVIGATION_NOT_VERIFIED: HTTP=' + $httpStatus + '; browser=' + [string]$browserWindow + '; detail=' + $httpError + '; screenshot=' + $env:MILLS_DEVICE_FILE)
+      Write-Output ('WINDOWS_BROWSER_WINDOW_NOT_VERIFIED: browser process did not expose a titled window within 60 seconds; screenshot=' + $env:MILLS_DEVICE_FILE)
     }
   }
   'network' {
@@ -603,7 +610,7 @@ async function remoteDeviceTask(userId, target, args = {}) {
     const submitted = await call("submit_task", { task: taskText, assigned_worker: target, agent: botName });
     const taskId = submitted.id;
     if (!taskId) return "error: remote device worker did not return a task ID";
-    const deadline = Date.now() + 120000;
+    const deadline = Date.now() + 180000;
     while (Date.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 2000));
       const state = await call("get_task", { id: taskId });
