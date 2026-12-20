@@ -38,6 +38,14 @@ const path = require("node:path");
     throw new Error("Unexpected URL in smoke test: " + url);
   };
   try {
+    const deviceSource = fs.readFileSync(path.join(__dirname, "..", "src", "device_tools.js"), "utf8");
+    assert.match(deviceSource, /ANDROID_APP_DOWNLOAD_VERIFIED/, "Android worker must verify downloaded APKs");
+    assert.match(deviceSource, /WINDOWS_APP_DOWNLOAD_VERIFIED/, "Windows worker must verify downloaded installers");
+    assert.match(deviceSource, /search_apps/, "Windows worker must expose Winget package search");
+    assert.match(deviceSource, /install_file/, "Windows worker must support verified installer execution");
+    const toolsSource = fs.readFileSync(path.join(__dirname, "..", "src", "tools.js"), "utf8");
+    assert.match(toolsSource, /app_finder/, "app_finder must be registered in the runtime tool handler");
+    assert.match(toolsSource, /prospect/, "prospect must be registered in the runtime tool handler");
     const contacts = tools.extractContacts("Contact hello@samplebusiness.com or call +1 (214) 555-0100");
     assert.ok(contacts.emails.includes("hello@samplebusiness.com"), "email extraction must return public email text");
     assert.ok(contacts.phones.length, "phone extraction must find a public phone number");
