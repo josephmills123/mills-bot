@@ -26,6 +26,9 @@ assert.ok(start.includes('this.getAgentClient("mills")'), "WhatsApp must use the
 assert.ok(start.includes("progress: async (stage)"), "WhatsApp must receive real tool progress checkpoints");
 assert.ok(start.includes("rowId: \"/provider uncensored\""), "WhatsApp model menu must include an uncensored action");
 assert.ok(start.includes("Mills switched successfully"), "WhatsApp provider switch must send explicit feedback");
+const control = fs.readFileSync(path.join(root, "src/control.js"), "utf8");
+assert.ok(control.includes("/provider uncensored"), "WhatsApp help must list uncensored model switching");
+assert.ok(control.includes("/provider default"), "WhatsApp help must list default model switching");
 assert.ok(start.includes("providerSwitch.orderFor(selectedProvider)"), "provider selection not wired into client creation");
 assert.ok(start.includes("Your existing conversation history is preserved"), "switch must confirm transcript continuity");
 fs.rmSync(process.env.VEX_DATA_DIR, { recursive: true, force: true });
