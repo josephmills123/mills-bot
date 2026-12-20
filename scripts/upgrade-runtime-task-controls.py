@@ -49,13 +49,13 @@ function save(value) {
 }
 function normaliseId(value) {
   const id = String(value || "").trim().replace(/^tg:/i, "");
-  if (!/^\\d{4,20}$/.test(id)) throw new Error("Telegram ID must be the numeric user ID, for example 123456789.");
+  if (!/^\d{4,20}$/.test(id)) throw new Error("Telegram ID must be the numeric user ID, for example 123456789.");
   return id;
 }
 function durationMs(value) {
   const raw = String(value || "").trim().toLowerCase();
   if (["forever", "permanent", "never"].includes(raw)) return null;
-  const match = raw.match(/^(\\d+)(m|h|d|w)$/);
+  const match = raw.match(/^(\d+)(m|h|d|w)$/);
   if (!match) throw new Error("Duration must be like 12h, 7d, 30d, or forever.");
   const amount = Number(match[1]);
   const unit = { m: 60000, h: 3600000, d: 86400000, w: 604800000 }[match[2]];
