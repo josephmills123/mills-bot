@@ -300,7 +300,7 @@ function workspacePath(userId) {
   fs.mkdirSync(dir, { recursive: true });
   return { base, dir };
 }
-async function appSearch(userId, args = {}) {
+async function appSearch(userId, args = {}, options = {}) {
   const query = clean(args.query || args.app || "", 120);
   if (!query) return "Tell me the app name and whether you want Android or Windows.";
   const platform = String(args.platform || "both").toLowerCase();
@@ -308,7 +308,7 @@ async function appSearch(userId, args = {}) {
   if (platform === "windows" || platform === "both") {
     try {
       const deviceTools = require("./device_tools");
-      const result = await deviceTools.device(userId, { target: "windows", action: "search_apps", query });
+      const result = await deviceTools.device(userId, { target: "windows", action: "search_apps", query }, options);
       lines.push("Windows package search:\n" + String(result).slice(0, 5000));
     } catch (error) { lines.push("Windows package search unavailable: " + String(error.message || error)); }
     lines.push("Microsoft Store search: https://apps.microsoft.com/search?query=" + encodeURIComponent(query));
@@ -321,7 +321,7 @@ async function appSearch(userId, args = {}) {
   lines.push("Choose the official publisher or app-store listing. Do not install repackaged APKs or installers from unknown mirrors.");
   return lines.join("\n");
 }
-async function appDownload(userId, args = {}) {
+async function appDownload(userId, args = {}, options = {}) {
   const raw = String(args.url || "").trim();
   let url;
   try { url = new URL(raw); } catch { return "error: provide the exact HTTPS download URL from the app publisher or official store."; }
@@ -336,31 +336,31 @@ async function appDownload(userId, args = {}) {
   if (!["android", "windows"].includes(platform)) return "error: platform must be android or windows.";
   const deviceTools = require("./device_tools");
   const filename = clean(args.filename || path.basename(url.pathname) || ("app-" + Date.now() + extension), 100).replace(/[^a-zA-Z0-9_.-]/g, "_");
-  return deviceTools.device(userId, { target: platform, action: "download", url: url.href, filename, publisher_domain: publisherDomain });
+  return deviceTools.device(userId, { target: platform, action: "download", url: url.href, filename, publisher_domain: publisherDomain }, options);
 }
-async function appInstall(userId, args = {}) {
+async function appInstall(userId, args = {}, options = {}) {
   const platform = String(args.platform || "android").toLowerCase();
   const deviceTools = require("./device_tools");
   if (platform === "windows") {
-    if (args.file) return deviceTools.device(userId, { target: "windows", action: "install_file", file: args.file });
+    if (args.file) return deviceTools.device(userId, { target: "windows", action: "install_file", file: args.file }, options);
     const packageId = clean(args.package_id || args.package || "", 140);
     if (!packageId) return "error: provide the exact Winget package ID from the search result.";
-    return deviceTools.device(userId, { target: "windows", action: "install", package: packageId });
+    return deviceTools.device(userId, { target: "windows", action: "install", package: packageId }, options);
   }
   if (platform === "android") {
     const relative = String(args.file || "").replace(/\\/g, "/").trim();
     if (!/^downloads\/apps\/[a-zA-Z0-9_.-]+\.apk$/i.test(relative)) return "error: provide the device-local APK path returned by app_finder download (downloads/apps/<file>.apk).";
     // The file is stored on the Android worker, not on the controller disk.
     // Let that same worker validate existence and the APK signature during install.
-    return deviceTools.device(userId, { target: "android", action: "install", file: relative });
+    return deviceTools.device(userId, { target: "android", action: "install", file: relative }, options);
   }
   return "error: platform must be android or windows.";
 }
-async function apps(userId, args = {}) {
+async function apps(userId, args = {}, options = {}) {
   const action = String(args.action || "search").toLowerCase();
-  if (action === "search") return appSearch(userId, args);
-  if (action === "download") return appDownload(userId, args);
-  if (action === "install") return appInstall(userId, args);
+  if (action === "search") return appSearch(userId, args, options);
+  if (action === "download") return appDownload(userId, args, options);
+  if (action === "install") return appInstall(userId, args, options);
   return "Unsupported app_finder action. Use search, download or install.";
 }
 async function prospect(userId, args = {}) {
