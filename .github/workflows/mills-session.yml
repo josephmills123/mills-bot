@@ -12,6 +12,7 @@ on:
       - "scripts/upgrade-runtime-free-ai.py"
       - "scripts/upgrade-runtime-provider-switch.py"
       - "scripts/provider-switch-smoke.js"
+      - "skills/**"
       - "scripts/upgrade-runtime-followups.py"
       - "scripts/task-control-smoke.js"
       - "scripts/upgrade-runtime-task-controls.py"
