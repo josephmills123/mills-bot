@@ -9,7 +9,7 @@ const path = require("node:path");
   process.env.VEX_DATA_DIR = dataDir;
   process.env.ADMIN_ID = "999999999";
   const access = require("../src/telegram_access");
-  const source = fs.readFileSync(path.join(__dirname, "..", "src", "start.js"), "utf8");
+  const source = fs.readFileSync(path.join(__dirname, "..", "start.js"), "utf8");
   try {
     assert.equal(access.isAllowed("123456789"), true, "access remains backward-compatible until an admin activates the allowlist");
     const added = access.add("123456789", "7d");
