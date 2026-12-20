@@ -28,8 +28,20 @@ function createCompanionGateway(options = {}) {
         if (Buffer.byteLength(body) > maxBody) return send(413, { error: "request_too_large" });
       }
       const data = body ? JSON.parse(body) : {};
+      if (req.method === "POST" && url.pathname === "/v1/tasks") {
+        const task = engine.create({
+          owner: String(data.owner || "companion-api"),
+          agent: String(data.agent || "mills"),
+          title: String(data.title || data.task || "Companion task"),
+          payload: data.payload ?? null,
+          max_attempts: data.max_attempts,
+          metadata: { ...(data.metadata || {}), worker_type: String(data.worker_type || "any") }
+        });
+        return send(201, task);
+      }
       if (req.method === "GET" && url.pathname === "/v1/tasks/next") {
-        const task = engine.list(null, 100).find(item => item.status === "queued" && (!data.worker_type || item.metadata?.worker_type === data.worker_type));
+        const workerType = url.searchParams.get("worker_type") || "any";
+        const task = engine.list(null, 100).find(item => item.status === "queued" && ["any", workerType].includes(String(item.metadata?.worker_type || "any")));
         if (!task) return send(204, {});
         const claim = engine.claim(task.id, url.searchParams.get("worker") || "companion");
         return send(claim ? 200 : 409, claim || { error: "claim_conflict" });
