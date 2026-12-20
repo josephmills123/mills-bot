@@ -75,22 +75,47 @@ if 'if (!calls.length && !String(reply || "").trim()' not in s:
     s = s.replace(anchor, recovery, 1)
 
 loop = "      for (const call of calls) {"
+if "this.toolFailureCounts" not in s:
+    s = s.replace(loop, """      if (!this.toolFailureCounts) this.toolFailureCounts = new Map();
+      if (!this.toolActionFailureCounts) this.toolActionFailureCounts = new Map();
+      for (const call of calls) {""", 1)
+
 if loop not in s: raise SystemExit("Agent tool-call loop anchor missing")
 if "let failed = false;" not in s:
     s = s.replace(loop, loop + chr(10) + "        let toolExecutionFailed = false;", 1)
 
 pattern = r'output = await tools\.run\(this\.userId, call, \{\s*cancelToken: this\.cancelToken,\s*pauseToken: this\.pauseToken,\s*progress: \(message\) => this\.emitProgress\(message\)\s*\}\);'
-replacement = """try {
-              output = await tools.run(this.userId, call, {
-                cancelToken: this.cancelToken,
-                pauseToken: this.pauseToken,
-                progress: (message) => this.emitProgress(message)
-              });
-              toolExecutionFailed = false;
-            } catch (error) {
+replacement = """const toolFailureKey = String(call.name) + ":" + JSON.stringify(call.arguments || {});
+            const toolActionKey = String(call.name) + ":" + String(call.arguments && call.arguments.action || "");
+            const sameCallFailures = this.toolFailureCounts.get(toolFailureKey) || 0;
+            const sameActionFailures = this.toolActionFailureCounts.get(toolActionKey) || 0;
+            if (sameCallFailures >= 2 || sameActionFailures >= 4) {
               toolExecutionFailed = true;
-              output = "TOOL_EXECUTION_ERROR: " + String(error && error.message || error) + String.fromCharCode(10) +
-                "Inspect this error, choose a safe recovery or fallback, and continue the original task.";
+              output = "TOOL_RETRY_LIMIT: this exact tool call has failed twice or this tool action has failed four times. Do not repeat it. Inspect the current page/device, switch to a materially different method, or report the precise blocker.";
+            } else {
+              try {
+                output = await tools.run(this.userId, call, {
+                  cancelToken: this.cancelToken,
+                  pauseToken: this.pauseToken,
+                  progress: (message) => this.emitProgress(message)
+                });
+                toolExecutionFailed = /^(?:error:|TOOL_EXECUTION_ERROR:|(?:Android|Windows|Browser|Tool) .{0,80}(?:failed|failure))/i.test(String(output || "").trim()) ||
+                  /"error"\s*:/i.test(String(output || ""));
+                if (toolExecutionFailed) {
+                  this.toolFailureCounts.set(toolFailureKey, sameCallFailures + 1);
+                  this.toolActionFailureCounts.set(toolActionKey, sameActionFailures + 1);
+                  output = String(output || "") + String.fromCharCode(10) + "Do not repeat the same failing call. Inspect the error and choose a different recovery.";
+                } else {
+                  this.toolFailureCounts.delete(toolFailureKey);
+                  this.toolActionFailureCounts.delete(toolActionKey);
+                }
+              } catch (error) {
+                toolExecutionFailed = true;
+                this.toolFailureCounts.set(toolFailureKey, sameCallFailures + 1);
+                this.toolActionFailureCounts.set(toolActionKey, sameActionFailures + 1);
+                output = "TOOL_EXECUTION_ERROR: " + String(error && error.message || error) + String.fromCharCode(10) +
+                  "Inspect this error, choose a safe recovery or fallback, and continue the original task.";
+              }
             }"""
 s, count = re.subn(pattern, replacement, s, count=1)
 if count != 1: raise SystemExit("Agent task-control tool runner anchor missing")
