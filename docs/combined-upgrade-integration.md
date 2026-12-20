@@ -29,4 +29,10 @@ Before enabling the standalone bot, set a restrictive `ADMIN_ID`, configure its 
 
 ## Current status
 
-The Studio v2 changes and final skill-prompt assembly are in the staging branch. CI is being rerun after fixing the installer anchor, the skill validator initialization order, and the Decepticon score string. Package A's bot self-test passed locally, but its full source has not yet been ported into the existing runtime. No production deployment or physical-device verification is claimed.
+- Studio v2 device routing, controls inspection, checkpoints/history, follow-without-resubmit, and cooperative Telegram task controls are integrated through the existing runtime patch chain.
+- Package A's durable task engine is integrated into the existing Mills Telegram turn lifecycle. Telegram requests are journaled, progress callbacks renew leases and save checkpoints, stop cancels the journal entry, completion is recorded, and expired leases are recovered at startup.
+- An authenticated companion gateway supports task submission/listing, worker-type routing, leases, heartbeats, checkpoints, completion and retry/failure reporting. A local companion worker process consumes tasks through an explicit user-supplied adapter module.
+- A separate Next.js control-plane dashboard has been scaffolded. It is read-only, protected by HTTP Basic Auth, reads tasks through the gateway, and optionally mirrors snapshots to PostgreSQL. Its Next.js production build passed in GitHub Actions.
+- The real archived Mills application package has been extracted and the durable integration patch applied successfully in CI. The full patch-validation job is still running through syntax and application regression tests; the dedicated durable-engine end-to-end test is also being rerun after fixing the gateway's empty HTTP 204 response.
+- The dashboard is not deployed, PostgreSQL is not provisioned, and no private gateway tunnel or physical-device companion has been paired. The file-backed task journal survives process restarts only while its configured storage path persists; GitHub-hosted runners do not share local disk between separate jobs.
+- No live Telegram session has been started. The session workflow requires manual dispatch and configured secrets. No production deployment or physical-device verification is claimed.
