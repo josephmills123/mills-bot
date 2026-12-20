@@ -62,7 +62,7 @@ if 'if (!calls.length && !String(reply || "").trim()' not in s:
     anchor = "      let calls = toolcalls.parse(reply);"
     recovery = """      let calls = toolcalls.parse(reply);
 
-      if (!calls.length && !String(reply || "").trim() && repairs < MAX_REPAIRS) {
+      if (!calls.length && !String(reply || "").trim() && repairs < maxRepairs) {
         repairs += 1;
         pending = toolcalls.NUDGE_PROMPT;
         this.save();
@@ -74,7 +74,7 @@ if 'if (!calls.length && !String(reply || "").trim()' not in s:
 loop = "      for (const call of calls) {"
 if loop not in s: raise SystemExit("Agent tool-call loop anchor missing")
 if "let failed = false;" not in s:
-    s = s.replace(loop, loop + chr(10) + "        let output;" + chr(10) + "        let failed = false;", 1)
+    s = s.replace(loop, loop + chr(10) + "        let failed = false;", 1)
 
 pattern = r'output = await tools\.run\(this\.userId, call, \{\s*cancelToken: this\.cancelToken,\s*pauseToken: this\.pauseToken,\s*progress: \(message\) => this\.emitProgress\(message\)\s*\}\);'
 replacement = """try {
