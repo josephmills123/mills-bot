@@ -724,11 +724,11 @@ Search:
 ```
 Download a direct publisher APK or Windows installer:
 ```tool_call
-{"name":"app_finder","arguments":{"action":"download","platform":"android","url":"EXACT_OFFICIAL_APK_URL","filename":"application.apk"}}
+{"name":"app_finder","arguments":{"action":"download","platform":"android","url":"EXACT_OFFICIAL_APK_URL","filename":"application.apk","publisher_domain":"publisher.example"}}
 ```
 Download a Windows publisher installer:
 ```tool_call
-{"name":"app_finder","arguments":{"action":"download","platform":"windows","url":"https://publisher.example/installer.exe","filename":"installer.exe"}}
+{"name":"app_finder","arguments":{"action":"download","platform":"windows","url":"https://publisher.example/installer.exe","filename":"installer.exe","publisher_domain":"publisher.example"}}
 ```
 Install a verified downloaded file or exact Winget package:
 ```tool_call
