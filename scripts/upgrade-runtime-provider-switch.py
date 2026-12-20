@@ -133,7 +133,7 @@ wa_command = r'''
       try {
         await this.wa.sock.sendMessage(message.chatId, {
           title: "Mills AI mode",
-          text: "Current mode: " + current + "\nActive provider: " + active + "\nChoose a mode below.",
+          text: "Current mode: " + current + "\nSelected primary provider: " + active + "\nChoose a mode below.",
           footer: "Mills · WhatsApp",
           buttonText: "Choose AI mode",
           sections: [{
@@ -164,7 +164,7 @@ wa_command = r'''
         const active = String(client.providerName || "Configured provider");
         const model = String(client.model || "model not reported");
         const available = providerSwitch.available().map((item) => item.name + " (" + item.model + ")").join("\n");
-        await this.reply(message.chatId, "Mills AI status\nMode: " + mode + "\nActive provider: " + active + "\nModel: " + model + "\n\nAvailable providers:\n" + available);
+        await this.reply(message.chatId, "Mills AI status\nMode: " + mode + "\nSelected primary provider: " + active + "\nPrimary model: " + model + "\n\nAvailable providers:\n" + available);
         return;
       }
       try {
@@ -178,7 +178,7 @@ wa_command = r'''
           : chosen === "default"
             ? "The configured default provider order is restored."
             : "APIsFreeLLM is selected for this agent.";
-        await this.reply(message.chatId, "✅ Mills switched successfully.\nMode: " + mode + "\nActive provider: " + active + "\nModel: " + model + "\n" + detail);
+        await this.reply(message.chatId, "✅ Mills switched successfully.\nMode: " + mode + "\nActive provider: " + active + "\nPrimary model: " + model + "\n" + detail);
       } catch (error) {
         await this.reply(message.chatId, "❌ Provider switch failed. " + String(error && error.message || error));
       }
