@@ -44,13 +44,14 @@ s = s.replace("""    } catch {
     }""", """    } catch {
       return null;
     }""", 1)
-anchor = '''  const body = normaliseDsml(text);
-  const calls = [];'''
-insert = '''  const body = normaliseDsml(text);
-  const calls = [];
+anchor = '''  const full = normaliseDsml(text);
+  const calls = rawWriteFileCalls(full);
+  const body = stripRawWriteFileFences(full);'''
+insert = '''  const full = normaliseDsml(text);
+  const calls = rawWriteFileCalls(full);
   const dsml = /<function\\s*=\\s*([a-z0-9_.-]+)\\s*>([\\s\\S]*?)<\\/function\\s*>/gi;
   let fm;
-  while ((fm = dsml.exec(body)) !== null) {
+  while ((fm = dsml.exec(full)) !== null) {
     const args = {};
     const params = /<parameter\\s*=\\s*([a-z0-9_.-]+)\\s*>([\\s\\S]*?)<\\/parameter\\s*>/gi;
     let pm;
@@ -60,7 +61,8 @@ insert = '''  const body = normaliseDsml(text);
     }
     const call = fromObject({ name: fm[1], arguments: args });
     if (call) calls.push(call);
-  }'''
+  }
+  const body = stripRawWriteFileFences(full);'''
 if anchor not in s: raise SystemExit("tool-call DSML insertion anchor missing")
 s = s.replace(anchor, insert, 1)
 s = s.replace('if (low.includes("tool_call") || low.includes("dsml")) return true;', 'if (low.includes("tool_call") || low.includes("dsml") || /<\\s*function\\s*=/i.test(text)) return true;', 1)
