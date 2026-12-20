@@ -309,7 +309,7 @@ async function appSearch(userId, args = {}) {
     lines.push("Microsoft Store search: https://apps.microsoft.com/search?query=" + encodeURIComponent(query));
   }
   if (platform === "android" || platform === "both") lines.push("Google Play search: https://play.google.com/store/search?q=" + encodeURIComponent(query) + "&c=apps");
-  if (platform === "ios" || platform === "both") lines.push("Apple App Store search: https://www.apple.com/app-store/");
+  if (platform === "ios" || platform === "both") lines.push("Apple App Store search: https://apps.apple.com/us/search?term=" + encodeURIComponent(query));
   const results = await webSearch(query + " official app download " + (platform === "android" ? "Android APK" : platform === "windows" ? "Windows installer" : ""), 6).catch(() => []);
   lines.push("Publisher/download pages:");
   lines.push(...results.map((r, i) => (i + 1) + ". " + r.title + " — " + r.url));
