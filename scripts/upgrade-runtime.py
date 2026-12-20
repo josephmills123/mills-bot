@@ -8,10 +8,17 @@ root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path.cwd()
 
 # Ship specialist everyday tools to every runner after extracting the base archive.
 import shutil
-everyday_source = root / "runtime-overrides" / "everyday_tools.js"
-if everyday_source.is_file():
-    (root / "src").mkdir(parents=True, exist_ok=True)
-    shutil.copy2(everyday_source, root / "src" / "everyday_tools.js")
+script_dir = Path(__file__).resolve().parent
+everyday_candidates = [
+    script_dir / "runtime-overrides" / "everyday_tools.js",
+    script_dir.parent / "runtime-overrides" / "everyday_tools.js",
+    root / "runtime-overrides" / "everyday_tools.js",
+]
+everyday_source = next((candidate for candidate in everyday_candidates if candidate.is_file()), None)
+if everyday_source is None:
+    raise SystemExit("everyday_tools.js is missing from runtime-overrides; refusing to leave a broken tools.js import")
+(root / "src").mkdir(parents=True, exist_ok=True)
+shutil.copy2(everyday_source, root / "src" / "everyday_tools.js")
 
 # GitHub Windows runners may use a legacy cp1252 locale. Runtime source and
 # prompts contain Unicode, so every default Path.write_text call must be UTF-8.
