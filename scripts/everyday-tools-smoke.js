@@ -19,6 +19,20 @@ const path = require("node:path");
       text: async () => String(payload),
       arrayBuffer: async () => Buffer.from(payload)
     });
+    if (url.includes("places.googleapis.com")) {
+      return make({ places: [{
+        id: "maps-place-1",
+        displayName: { text: "Maps Roofing Pros" },
+        formattedAddress: "100 Main St, Dallas, TX 75001, USA",
+        nationalPhoneNumber: "(214) 555-0144",
+        websiteUri: "",
+        googleMapsUri: "https://maps.google.com/?cid=maps-place-1",
+        types: ["roofing_contractor"],
+        businessStatus: "OPERATIONAL",
+        rating: 4.8,
+        userRatingCount: 52
+      }] });
+    }
     if (url.includes("nominatim.openstreetmap.org")) {
       return make([{ lat: "32.7767", lon: "-96.7970", display_name: "Dallas, Texas, United States" }]);
     }
@@ -56,6 +70,15 @@ const path = require("node:path");
     assert.match(result, /hello@acme\.example/, "prospect search must enrich public company email from its website");
     assert.match(result, /Google Maps:/, "prospect search must include a Google Maps search link");
     assert.match(result, /OpenStreetMap/, "prospect search must disclose its map data source");
+    process.env.GOOGLE_MAPS_API_KEY = "test-google-maps-key";
+    const googleResult = await tools.prospectSearch("everyday-tools-smoke", {
+      action: "search", query: "roofing contractors", location: "Dallas, TX", radius_km: 15, limit: 5,
+      use_google_maps: true, confirm_google_maps_billing: true
+    });
+    assert.match(googleResult, /Maps Roofing Pros/, "Google Places API results must be included when configured and approved");
+    assert.match(googleResult, /maps\.google\.com/, "Google Places Maps URI must be preserved");
+    assert.match(googleResult, /GOOGLE MAPS PLACES RESULTS/, "Google Maps source must be identified");
+
     const appSearch = await tools.apps("everyday-tools-smoke", { action: "search", query: "WhatsApp", platform: "android" });
     assert.match(appSearch, /play\.google\.com\/store\/search/, "Android app discovery must provide the Play Store search");
     assert.match(await tools.apps("everyday-tools-smoke", { action: "download", platform: "android", url: "http://bad.example/app.apk" }), /HTTPS/, "app downloads must reject insecure HTTP");
