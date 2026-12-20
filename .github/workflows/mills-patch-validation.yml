@@ -8,6 +8,8 @@ on:
       - "scripts/upgrade-runtime.py"
       - "scripts/upgrade-runtime-free-ai.py"
       - "scripts/upgrade-runtime-provider-switch.py"
+      - "scripts/upgrade-runtime-toolcalling.py"
+      - "scripts/whatsapp-tooling-smoke.js"
       - "scripts/provider-switch-smoke.js"
       - "scripts/upgrade-runtime-followups.py"
       - "scripts/task-control-smoke.js"
@@ -44,14 +46,16 @@ jobs:
           cp runtime-overrides/device_tools.js src/device_tools.js
           cp runtime-overrides/team.js src/team.js
           cp scripts/upgrade-runtime.py upgrade-runtime.py
-          python -m py_compile upgrade-runtime.py scripts/upgrade-runtime-free-ai.py scripts/upgrade-runtime-provider-switch.py scripts/upgrade-runtime-task-controls.py scripts/validate-skill-system.py
+          python -m py_compile upgrade-runtime.py scripts/upgrade-runtime-free-ai.py scripts/upgrade-runtime-provider-switch.py scripts/upgrade-runtime-toolcalling.py scripts/upgrade-runtime-task-controls.py scripts/validate-skill-system.py
           python upgrade-runtime.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-task-controls.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-provider-switch.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-toolcalling.py "$GITHUB_WORKSPACE"
           node scripts/provider-switch-smoke.js
+          node scripts/whatsapp-tooling-smoke.js
           python scripts/validate-skill-system.py "$GITHUB_WORKSPACE"
       - name: Syntax checks and tests
         run: |
