@@ -46,7 +46,7 @@ s = s.replace(
 )
 s = s.replace(
     'if (low.includes("tool_call") || low.includes("dsml")) return true;',
-    'if (low.includes("tool_call") || low.includes("dsml") || /<\\\\s*function\\\\s*=/i.test(text)) return true;',
+    'if (low.includes("tool_call") || low.includes("dsml") || /<\\s*function\\s*=/i.test(text)) return true;',
     1
 )
 p.write_text(s, encoding="utf-8")
