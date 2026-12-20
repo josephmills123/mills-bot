@@ -2528,15 +2528,15 @@ if skill_index_path.is_file():
     ]
     for skill_file in installed_skills + installed_references:
         skill_context.append(
-            "\\n### " + str(skill_file.relative_to(skill_root)) + "\\n" +
+            "\n### " + str(skill_file.relative_to(skill_root)) + "\\n" +
             read_text_smart(skill_file)
         )
     system_prompt = read_text_smart(system_prompt_path)
-    skill_block = "\\n\\n".join(skill_context)
+    skill_block = "\n\n".join(skill_context)
     if "## Installed skill catalogue (loaded at startup)" in system_prompt:
         system_prompt = system_prompt.split("## Installed skill catalogue (loaded at startup)")[0].rstrip()
     system_prompt_path.write_text(
-        system_prompt.rstrip() + "\\n\\n" + skill_block + "\\n",
+        system_prompt.rstrip() + "\n\n" + skill_block + "\n",
         encoding="utf-8",
     )
 else:
