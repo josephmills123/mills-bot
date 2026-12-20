@@ -321,6 +321,49 @@ replace_once("start.js",
   async prepareTelegramPrompt(message, userId) {''',
 "handle Telegram pause continue stop and status callbacks")
 
+# Provider-switch callbacks share the same Telegram callback dispatcher.
+start_source = read_text_smart(start_path)
+if 'data.startsWith("provider:")' not in start_source:
+    callback_method = re.search(r"async incomingTelegramCallback\(botName, query\)\s*\{", start_source)
+    if callback_method:
+        data_anchor = 'const data = String(query && query.data || "");'
+        data_index = start_source.find(data_anchor, callback_method.end())
+        if data_index >= 0:
+            provider_callback = '''    if (data.startsWith("provider:")) {
+      const choice = data.slice("provider:".length);
+      const newline = String.fromCharCode(10);
+      if (!config.isAdmin(userId)) {
+        await telegram.sendText(chatId, "Only the operator can change the AI provider.");
+        return;
+      }
+      const agentName = String(botName || "mills").toLowerCase();
+      if (choice === "status") {
+        const selected = providerSwitch.selected(agentName) || "default";
+        const client = this.getAgentClient(agentName);
+        const available = providerSwitch.available().map((item) => item.name + " (" + item.model + ")").join(newline);
+        const mode = selected === "inferway" ? "Uncensored rotation" : selected === "apisfreellm" ? "Free AI only" : "Default rotation";
+        await telegram.sendText(chatId, "AI provider status" + newline + "Mode: " + mode + newline + "Active provider: " + String(client.providerName || "not reported") + newline + "Model: " + String(client.model || "not reported") + newline + newline + "Available:" + newline + available);
+        return;
+      }
+      try {
+        const chosen = choice === "default" ? providerSwitch.clear(agentName) : providerSwitch.set(agentName, choice);
+        const client = this.getAgentClient(agentName);
+        const mode = chosen === "default" ? "Default rotation restored" : chosen === "inferway" ? "Uncensored rotation enabled; Inferway is first, with configured fallbacks" : "Free AI only enabled";
+        await telegram.sendText(chatId, "✅ " + mode + newline + "Active provider: " + String(client.providerName || "not reported") + newline + "Model: " + String(client.model || "not reported"));
+      } catch (error) {
+        await telegram.sendText(chatId, "❌ Provider switch failed: " + String(error && error.message || error));
+      }
+      return;
+    }
+'''
+            insert_at = data_index + len(data_anchor)
+            start_source = start_source[:insert_at] + "\\n" + provider_callback + start_source[insert_at:]
+            start_path.write_text(start_source, encoding="utf-8")
+        else:
+            print("INFO: provider callback data anchor not found; slash-command provider control remains available")
+    else:
+        print("INFO: provider callback method not found; slash-command provider control remains available")
+
 # Agent cooperative cancellation, pause, progress and duplicate side-effect protection.
 agent_path = root / "src/agent.js"
 agent_source = read_text_smart(agent_path)
