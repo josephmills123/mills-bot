@@ -37,7 +37,7 @@ Solve app-download problems end to end instead of stopping at a search link or a
 
 ## Platform notes
 - Windows: Winget search/install is preferred. Direct EXE/MSI/MSIX/AppX downloads are supported when the publisher provides a direct installer URL.
-- Android: APKs are downloaded and installed on the Android worker. Play Store pages are not APK files; the hosted emulator may not include the Play Store.
+- Android: the hosted worker uses a Google Play-enabled emulator image. Check `device` action `play_store_status` and use the Play Store listing first. A Google account sign-in may require the operator. Play Store pages are not APK files; use direct APK sideload only when the publisher provides it.
 - iOS: Mills cannot sideload or remotely install iOS apps. It can find the official App Store listing and guide the operator through installation on the iPhone.
 
 ## Quality checks
