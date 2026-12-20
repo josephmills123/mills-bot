@@ -20,7 +20,7 @@ shutil.copy2(everyday_source, root / "src" / "everyday_tools.js")
 # preserve sessions, and ask only when a real user-owned secret or approval is needed.
 autonomy_prompt = root / "prompts" / "system_prompt.txt"
 if autonomy_prompt.is_file():
-    prompt_text = read_text_smart(autonomy_prompt)
+    prompt_text = autonomy_prompt.read_text(encoding="utf-8")
     autonomy_marker = "## Independent operator decisions and sign-in recovery"
     if autonomy_marker not in prompt_text:
         prompt_text += """
