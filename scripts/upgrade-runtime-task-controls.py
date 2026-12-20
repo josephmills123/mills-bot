@@ -254,7 +254,7 @@ if "async handleTelegramAccessCommand(" not in start_source:
 # Route the new commands from WhatsApp before the normal agent turn.
 wa_call = '    if (await this.handleTelegramAccessCommand(String(message.text || ""), message.senderPhone || userId, (reply) => this.reply(message.chatId, reply))) return;'
 if wa_call not in start_source:
-    wa_match = re.search(r'(?m)^(\s*users\.touch\(userId,\s*null,\s*message\.pushName,\s*"whatsapp"\);\s*)$', start_source)
+    wa_match = re.search(r'(?m)^(\s*users\.touch\(userId,\s*null,\s*message\.pushName(?:,\s*"whatsapp")?\);\s*)$', start_source)
     if not wa_match:
         print("Telegram user access: WhatsApp touch anchor not found; nearby lines:")
         print("\n".join(line for line in start_source.splitlines() if "users.touch" in line or "pushName" in line)[:2000])
@@ -262,8 +262,7 @@ if wa_call not in start_source:
     start_source = start_source[:wa_match.end()] + "\n" + wa_call + start_source[wa_match.end():]
 # Admins can also manage users from the Telegram bot chat; once a grant exists,
 # all other Telegram users must be explicitly granted access.
-tg_anchor = '    users.touch(userId, null, message.firstName || message.username, "telegram");'
-tg_insert = '''    if (await this.handleTelegramAccessCommand(messageText, telegramUserId, (reply) => telegram.sendText(chatId, reply))) return;
+tg_call = '''    if (await this.handleTelegramAccessCommand(messageText, telegramUserId, (reply) => telegram.sendText(chatId, reply))) return;
     const telegramAccess = require("./src/telegram_access");
     if (!telegramAccess.isAllowed(telegramUserId)) {
       await telegram.sendText(chatId, "This Telegram account does not have access yet. Ask the administrator to add your Telegram ID.");
@@ -271,9 +270,12 @@ tg_insert = '''    if (await this.handleTelegramAccessCommand(messageText, teleg
     }
 '''
 if "const telegramAccess = require(\"./src/telegram_access\")" not in start_source:
-    if tg_anchor not in start_source:
+    tg_match = re.search(r'(?m)^(\s*users\.touch\(userId,\s*null,\s*message\.firstName\s*\|\|\s*message\.username(?:,\s*"telegram")?\);\s*)$', start_source)
+    if not tg_match:
+        print("Telegram user access: Telegram touch anchor not found; nearby lines:")
+        print("\n".join(line for line in start_source.splitlines() if "users.touch" in line or "firstName" in line)[:2000])
         raise SystemExit("Telegram user access: Telegram user registration anchor missing")
-    start_source = start_source.replace(tg_anchor, tg_insert + tg_anchor, 1)
+    start_source = start_source[:tg_match.start()] + tg_call + start_source[tg_match.start():]
 # Keep the existing control-bot command route working too.
 command_start = start_source.find("  async command(name, arg) {")
 if command_start >= 0:
