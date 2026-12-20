@@ -58,6 +58,8 @@ s = s.replace("const MAX_REPAIRS = 1;", "const MAX_REPAIRS = 4;", 1)
 s = s.replace("const MAX_REPAIRS = 2;", "const MAX_REPAIRS = 4;", 1)
 s = s.replace("const rounds = config.maxRounds(this.userId);", "const rounds = config.maxRounds(this.userId) * (config.isAdmin(this.userId) ? 2 : 1);", 1)
 s = s.replace("const maxRepairs = 1;", "const maxRepairs = config.isAdmin(this.userId) ? 4 : 2;", 1)
+s = s.replace("repairs < MAX_REPAIRS", "repairs < maxRepairs")
+s = s.replace("repairs >= MAX_REPAIRS", "repairs >= maxRepairs")
 
 if 'if (!calls.length && !String(reply || "").trim()' not in s:
     anchor = "      let calls = toolcalls.parse(reply);"
@@ -84,6 +86,7 @@ replacement = """try {
                 pauseToken: this.pauseToken,
                 progress: (message) => this.emitProgress(message)
               });
+              toolExecutionFailed = false;
             } catch (error) {
               toolExecutionFailed = true;
               output = "TOOL_EXECUTION_ERROR: " + String(error && error.message || error) + String.fromCharCode(10) +
@@ -93,10 +96,10 @@ s, count = re.subn(pattern, replacement, s, count=1)
 if count != 1: raise SystemExit("Agent task-control tool runner anchor missing")
 
 s = s.replace('const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);', 'const trimmed = String(output ?? "").slice(0, config.TOOL_RESULT_CAP);', 1)
-s = s.replace('if (call.name === "send_file") files.push(output);', 'if (call.name === "send_file" && !toolExecutionFailed) files.push(output);', 1)
+s = s.replace('if (call.name === "send_file") files.push(output);', 'if (call.name === "send_file" && !toolExecutionFailed && !failed) files.push(output);', 1)
 result_anchor = "        results.push([call.name, trimmed]);"
 progress_line = """        results.push([call.name, trimmed]);
-        await this.emitProgress((toolExecutionFailed ? "⚠️ Tool failed: " : "✅ Tool result: ") + call.name + " — " + String(trimmed).replace(/\\s+/g, " ").slice(0, 180) + (toolExecutionFailed ? " Retrying with recovery." : " Continuing the task."));"""
+        await this.emitProgress((toolExecutionFailed || failed ? "⚠️ Tool failed: " : "✅ Tool result: ") + call.name + " — " + String(trimmed).replace(/\\s+/g, " ").slice(0, 180) + (toolExecutionFailed || failed ? " Retrying with recovery." : " Continuing the task."));"""
 if result_anchor not in s: raise SystemExit("Agent tool result progress anchor missing")
 s = s.replace(result_anchor, progress_line, 1)
 p.write_text(s, encoding="utf-8")
