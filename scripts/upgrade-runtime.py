@@ -2512,20 +2512,23 @@ if "## dynamic skill creation and use" not in system_prompt:
 
 
 # Expose installed skills to the actual agent prompt, not just the repository.
-# The runtime workspace is rebuilt from the archived app at each session start,
-# so load the checked-out skill catalogue and SKILL.md files into the prompt.
+# The runtime workspace is rebuilt from the archived app at each session start.
+# Fall back to the checked-out repository when the extracted app archive omits skills.
 skill_root = root / "skills"
+if not (skill_root / "INDEX.md").is_file():
+    skill_root = Path(__file__).resolve().parent.parent / "skills"
 skill_index_path = skill_root / "INDEX.md"
 if skill_index_path.is_file():
     installed_skills = sorted(skill_root.glob("*/SKILL.md"))
+    installed_references = sorted(skill_root.glob("*/references/*.md"))
     skill_context = [
         "## Installed skill catalogue (loaded at startup)",
         read_text_smart(skill_index_path),
-        "## Full installed skill instructions",
+        "## Full installed skill instructions and references",
     ]
-    for skill_file in installed_skills:
+    for skill_file in installed_skills + installed_references:
         skill_context.append(
-            "\\n### " + str(skill_file.relative_to(root)) + "\\n" +
+            "\\n### " + str(skill_file.relative_to(skill_root)) + "\\n" +
             read_text_smart(skill_file)
         )
     system_prompt = read_text_smart(system_prompt_path)
@@ -2537,7 +2540,7 @@ if skill_index_path.is_file():
         encoding="utf-8",
     )
 else:
-    raise SystemExit("FAIL: skills/INDEX.md is missing from the runtime workspace")
+    raise SystemExit("FAIL: skills/INDEX.md is missing from both runtime and repository workspaces")
 
 
 # Multi-provider API router: OpenAI-compatible providers share the same Client contract.
