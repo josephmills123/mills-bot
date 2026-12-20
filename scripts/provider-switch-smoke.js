@@ -24,6 +24,7 @@ const start = fs.readFileSync(path.join(__dirname, "..", "start.js"), "utf8");
 assert.ok(start.includes("providerSwitch.parse(messageText)"), "Telegram provider command handler missing");
 assert.ok(start.includes("providerSwitch.parse(providerText)"), "WhatsApp provider command handler missing");
 assert.ok(start.includes('this.getAgentClient("mills")'), "WhatsApp must use the selected provider client");
+assert.ok(start.includes("client.model = selectedProvider || agentKey === \"favour\" ? selectedAuth.model : modelSwitch.current(this.auth.model);"), "Selected provider model must not be overwritten by the default model");
 assert.ok(start.includes("progress: async (stage)"), "WhatsApp must receive real tool progress checkpoints");
 assert.ok(start.includes("rowId: \"/provider uncensored\""), "WhatsApp model menu must include an uncensored action");
 assert.ok(start.includes("Mills switched successfully"), "WhatsApp provider switch must send explicit feedback");
