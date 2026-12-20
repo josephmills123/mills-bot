@@ -101,7 +101,7 @@ for slug, title in everyday_skills:
     if not skill_path.is_file():
         raise SystemExit(f"FAIL: everyday skill file missing: {skill_path.relative_to(root)}")
     skill_body = skill_path.read_text(encoding="utf-8")
-    if not skill_body.startswith("---\\n") or "version: 1.0.0" not in skill_body or "## Workflow" not in skill_body:
+    if not skill_body.startswith("---\n") or "version: 1.0.0" not in skill_body or "## Workflow" not in skill_body:
         raise SystemExit(f"FAIL: everyday skill metadata/workflow incomplete: {slug}")
     if title not in index_text:
         raise SystemExit(f"FAIL: everyday skill is not registered in skills/INDEX.md: {title}")
