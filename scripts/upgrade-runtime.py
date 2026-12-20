@@ -9,11 +9,8 @@ root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path.cwd()
 # Ship specialist everyday tools to every runner after extracting the base archive.
 import shutil
 script_dir = Path(__file__).resolve().parent
-everyday_candidates = [
-    script_dir / "runtime-overrides" / "everyday_tools.js",
-    script_dir.parent / "runtime-overrides" / "everyday_tools.js",
-    root / "runtime-overrides" / "everyday_tools.js",
-]
+search_roots = [script_dir, *script_dir.parents, root]
+everyday_candidates = [parent / "runtime-overrides" / "everyday_tools.js" for parent in search_roots]
 everyday_source = next((candidate for candidate in everyday_candidates if candidate.is_file()), None)
 if everyday_source is None:
     raise SystemExit("everyday_tools.js is missing from runtime-overrides; refusing to leave a broken tools.js import")
