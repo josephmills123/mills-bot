@@ -93,6 +93,19 @@ replacement = """const toolFailureKey = String(call.name) + ":" + JSON.stringify
               toolExecutionFailed = true;
               output = "TOOL_RETRY_LIMIT: this exact tool call has failed twice or this tool action has failed four times. Do not repeat it. Inspect the current page/device, switch to a materially different method, or report the precise blocker.";
             } else {
+              const action = String(call.arguments && call.arguments.action || "").toLowerCase();
+              const sideEffecting = call.name === "device" || call.name === "write_file" || call.name === "send_file" ||
+                (call.name === "browser" && ["goto", "click", "type", "fill", "login", "flow", "record_start", "record_stop"].includes(action)) ||
+                (call.name === "http" && ["POST", "PUT", "PATCH", "DELETE"].includes(String(call.arguments && call.arguments.method || "GET").toUpperCase()));
+              const signature = String(call.name) + ":" + JSON.stringify(call.arguments || {});
+              if (sideEffecting && this.sideEffectCalls && this.sideEffectCalls.has(signature)) {
+                toolExecutionFailed = true;
+                output = "Duplicate side-effecting action suppressed. Inspect the previous result and continue from the verified state.";
+              } else {
+                if (sideEffecting) {
+                  if (!this.sideEffectCalls) this.sideEffectCalls = new Set();
+                  this.sideEffectCalls.add(signature);
+                }
               try {
                 output = await tools.run(this.userId, call, {
                   cancelToken: this.cancelToken,
@@ -115,6 +128,7 @@ replacement = """const toolFailureKey = String(call.name) + ":" + JSON.stringify
                 this.toolActionFailureCounts.set(toolActionKey, sameActionFailures + 1);
                 output = "TOOL_EXECUTION_ERROR: " + String(error && error.message || error) + String.fromCharCode(10) +
                   "Inspect this error, choose a safe recovery or fallback, and continue the original task.";
+              }
               }
             }"""
 s, count = re.subn(pattern, lambda match: replacement, s, count=1)
