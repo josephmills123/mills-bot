@@ -410,14 +410,11 @@ if 'data.startsWith("provider:")' not in s:
     callback_method = re.search(r"async incomingTelegramCallback\(botName, query\)\s*\{", s)
     if not callback_method:
         raise SystemExit("Telegram callback dispatcher method missing")
-    data_anchor = 'const data = String(query && query.data || "");'
-    data_index = s.find(data_anchor, callback_method.end())
-    if data_index < 0:
-        raise SystemExit("Telegram callback data declaration missing")
-    insert_at = data_index + len(data_anchor)
-    s = s[:insert_at] + "\n" + provider_callback + s[insert_at:]
-if 'data.startsWith("provider:")' not in s:
-    s = s.replace(callback_anchor, callback_case, 1)
+    edit_anchor = 'const editStatus = async (text, keepButtons = true) => {'
+    edit_index = s.find(edit_anchor, callback_method.end())
+    if edit_index < 0:
+        raise SystemExit("Telegram callback status editor anchor missing")
+    s = s[:edit_index] + provider_callback + "\n    " + s[edit_index:]
 startp.write_text(s, encoding="utf-8")
 
 # Make the control panel identify the correct platform.
