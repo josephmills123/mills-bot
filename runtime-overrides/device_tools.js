@@ -422,10 +422,10 @@ switch ($action) {
     # default URL association (which can hand off to a non-interactive shell).
     $browserCandidates = @(
       (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe'),
-      (Join-Path \${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'),
+      (Join-Path [Environment]::GetEnvironmentVariable('ProgramFiles(x86)') 'Microsoft\Edge\Application\msedge.exe'),
       (Join-Path $env:LOCALAPPDATA 'Microsoft\Edge\Application\msedge.exe'),
       (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
-      (Join-Path \${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe')
+      (Join-Path [Environment]::GetEnvironmentVariable('ProgramFiles(x86)') 'Google\Chrome\Application\chrome.exe')
     )
     $browserExe = $browserCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
     if (-not $browserExe) {
