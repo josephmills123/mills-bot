@@ -84,7 +84,7 @@ if loop not in s: raise SystemExit("Agent tool-call loop anchor missing")
 if "let toolExecutionFailed = false;" not in s:
     s = s.replace(loop, loop + chr(10) + "        let toolExecutionFailed = false;", 1)
 
-pattern = r'output = await tools\.run\(this\.userId, call, \{\s*cancelToken: this\.cancelToken,\s*pauseToken: this\.pauseToken,\s*progress: \(message\) => this\.emitProgress\(message\)\s*\}\);'
+pattern = r'output = await tools\.run\(this\.userId,\s*call(?:\s*,\s*\{[\s\S]*?\})?\s*\);'
 replacement = """const toolFailureKey = String(call.name) + ":" + JSON.stringify(call.arguments || {});
             const toolActionKey = String(call.name) + ":" + String(call.arguments && call.arguments.action || "");
             const sameCallFailures = this.toolFailureCounts.get(toolFailureKey) || 0;
