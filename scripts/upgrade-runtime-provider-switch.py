@@ -381,6 +381,7 @@ if 'case "/provider":' not in s:
 
 provider_callback = '''    if (data.startsWith("provider:")) {
       const choice = data.slice("provider:".length);
+      const newline = String.fromCharCode(10);
       if (!config.isAdmin(userId)) {
         await telegram.sendText(chatId, "Only the operator can change the AI provider.");
         return;
@@ -389,16 +390,16 @@ provider_callback = '''    if (data.startsWith("provider:")) {
       if (choice === "status") {
         const selected = providerSwitch.selected(agentName) || "default";
         const client = this.getAgentClient(agentName);
-        const available = providerSwitch.available().map((item) => item.name + " (" + item.model + ")").join("\\\\n");
+        const available = providerSwitch.available().map((item) => item.name + " (" + item.model + ")").join(newline);
         const mode = selected === "inferway" ? "Uncensored rotation" : selected === "apisfreellm" ? "Free AI only" : "Default rotation";
-        await telegram.sendText(chatId, "AI provider status\\\\nMode: " + mode + "\\\\nActive provider: " + String(client.providerName || "not reported") + "\\\\nModel: " + String(client.model || "not reported") + "\\\\n\\\\nAvailable:\\\\n" + available);
+        await telegram.sendText(chatId, "AI provider status" + newline + "Mode: " + mode + newline + "Active provider: " + String(client.providerName || "not reported") + newline + "Model: " + String(client.model || "not reported") + newline + newline + "Available:" + newline + available);
         return;
       }
       try {
         const chosen = choice === "default" ? providerSwitch.clear(agentName) : providerSwitch.set(agentName, choice);
         const client = this.getAgentClient(agentName);
         const mode = chosen === "default" ? "Default rotation restored" : chosen === "inferway" ? "Uncensored rotation enabled; Inferway is first, with configured fallbacks" : "Free AI only enabled";
-        await telegram.sendText(chatId, "✅ " + mode + "\\\\nActive provider: " + String(client.providerName || "not reported") + "\\\\nModel: " + String(client.model || "not reported"));
+        await telegram.sendText(chatId, "✅ " + mode + newline + "Active provider: " + String(client.providerName || "not reported") + newline + "Model: " + String(client.model || "not reported"));
       } catch (error) {
         await telegram.sendText(chatId, "❌ Provider switch failed: " + String(error && error.message || error));
       }
