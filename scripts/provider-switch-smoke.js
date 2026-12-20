@@ -21,7 +21,9 @@ if (sw.available().some(p => p.id === "inferway")) { sw.set("mills", "uncensored
 else assert.throws(() => sw.set("mills", "uncensored"), /INFERWAY_API_KEY/);
 sw.clear("mills"); sw.clear("favour");
 const start = fs.readFileSync(path.join(__dirname, "..", "start.js"), "utf8");
-assert.ok(start.includes("providerSwitch.parse(messageText)"), "Telegram provider command handler missing");
+assert.ok(start.includes("providerSwitch.parse(messageText)"), "Telegram chat provider handler missing");
+assert.ok(start.includes('case "/provider":'), "Telegram slash-command dispatcher must handle /provider before the generic unknown-command fallback");
+assert.ok(start.includes('data.startsWith("provider:")'), "Telegram inline provider callbacks must be handled by the callback dispatcher");
 assert.ok(start.includes("providerSwitch.parse(providerText)"), "WhatsApp provider command handler missing");
 assert.ok(start.includes('this.getAgentClient("mills")'), "WhatsApp must use the selected provider client");
 assert.ok(start.includes("client.model = selectedProvider || agentKey === \"favour\" ? selectedAuth.model : modelSwitch.current(this.auth.model);"), "Selected provider model must not be overwritten by the default model");
@@ -29,9 +31,10 @@ assert.ok(start.includes("progress: async (stage)"), "WhatsApp must receive real
 assert.ok(start.includes("rowId: \"/provider uncensored\""), "WhatsApp model menu must include an uncensored action");
 assert.ok(start.includes("Mills switched successfully"), "WhatsApp provider switch must send explicit feedback");
 const control = fs.readFileSync(path.join(root, "src/control.js"), "utf8");
+assert.ok(control.includes("*Mills · Telegram*"), "Telegram control panel must identify the correct platform");
 assert.ok(control.includes("/provider uncensored"), "WhatsApp help must list uncensored model switching");
 assert.ok(control.includes("/provider default"), "WhatsApp help must list default model switching");
 assert.ok(start.includes("providerSwitch.orderFor(selectedProvider)"), "provider selection not wired into client creation");
 assert.ok(start.includes("Your existing conversation history is preserved"), "switch must confirm transcript continuity");
 fs.rmSync(process.env.VEX_DATA_DIR, { recursive: true, force: true });
-console.log("PROVIDER_SWITCH_SMOKE_PASS: WhatsApp + Telegram commands, Inferway uncensored rotation, default reset, callback menu, feedback, and per-agent provider routing.");
+console.log("PROVIDER_SWITCH_SMOKE_PASS: Telegram slash-command dispatcher, inline callback routing, Inferway uncensored rotation, default reset, explicit feedback, and per-agent provider routing.");
