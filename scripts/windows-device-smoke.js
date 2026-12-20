@@ -36,7 +36,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   if (!fs.existsSync(image) || fs.statSync(image).size < 1000) throw new Error("Windows screenshot file missing or empty");
   console.log(screenshot);
   const website = await tools.run(user, { name: "device", arguments: { target: "windows", action: "open_url", url: "https://example.com/", filename: "windows-website-smoke.png" } });
-  if (website.startsWith("error:") || !website.includes("WINDOWS_BROWSER_PAGE_READY:") || !website.includes("Windows desktop screenshot saved:")) throw new Error("Windows browser navigation/screenshot failed: " + website);
+  if (!website.includes("WINDOWS_BROWSER_PAGE_READY:") || website.includes("WINDOWS_BROWSER_PAGE_NOT_VERIFIED:") || !website.includes("Windows desktop screenshot saved:")) throw new Error("Windows browser navigation/screenshot failed: " + website);
   const websiteImage = path.join(config.userWorkspace(user), "device", "windows-website-smoke.png");
   if (!fs.existsSync(websiteImage) || fs.statSync(websiteImage).size < 1000) throw new Error("Windows website screenshot file missing or empty");
   console.log("WINDOWS WEBSITE NAVIGATION AND SCREENSHOT VERIFIED\\n" + website);
