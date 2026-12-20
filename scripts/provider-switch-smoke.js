@@ -16,6 +16,8 @@ assert.equal(sw.selected("mills"), "apisfreellm");
 assert.equal(sw.selected("favour"), "", "Mills and Favour provider selections must be independent");
 sw.set("favour", "free-ai");
 assert.equal(sw.selected("favour"), "apisfreellm");
+if (sw.available().some(p => p.id === "inferway")) { sw.set("mills", "inferway"); assert.equal(sw.selected("mills"), "inferway"); }
+else assert.throws(() => sw.set("mills", "inferway"), /INFERWAY_API_KEY/);
 if (sw.available().some(p => p.id === "notrack")) { sw.set("mills", "notrack"); assert.equal(sw.selected("mills"), "notrack"); }
 else assert.throws(() => sw.set("mills", "notrack"), /NOTRACK_API_KEY/);
 sw.clear("mills"); sw.clear("favour");
