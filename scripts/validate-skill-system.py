@@ -95,6 +95,8 @@ everyday_skills = [
     ("snapchat-lens-creator", "Snapchat Lens Creator"),
     ("sportybet-match-research", "SportyBet Match Research"),
     ("painting-and-business-estimates", "Painting and Small Business Estimates"),
+    ("daily-messages-and-creative", "Daily Messages and Creative Content"),
+    ("device-network-connectivity", "Device and Network Connectivity"),
 ]
 for slug, title in everyday_skills:
     skill_path = root / "skills" / slug / "SKILL.md"
