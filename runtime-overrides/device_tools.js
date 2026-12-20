@@ -418,22 +418,37 @@ switch ($action) {
     $url = [uri]$env:MILLS_DEVICE_URL
     if ($url.Scheme -notin @('http','https')) { throw 'Only HTTP and HTTPS URLs are supported.' }
 
-    # Launch first. A separate Invoke-WebRequest preflight can consume 30 seconds,
-    # follow a different proxy path, or fail while the real browser would work.
-    Start-Process -FilePath $url.AbsoluteUri -ErrorAction Stop
+    # Launch a concrete browser executable instead of relying on the runner's
+    # default URL association (which can hand off to a non-interactive shell).
+    $browserCandidates = @(
+      (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe'),
+      (Join-Path $env:ProgramFiles(x86) 'Microsoft\Edge\Application\msedge.exe'),
+      (Join-Path $env:LOCALAPPDATA 'Microsoft\Edge\Application\msedge.exe'),
+      (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
+      (Join-Path $env:ProgramFiles(x86) 'Google\Chrome\Application\chrome.exe')
+    )
+    $browserExe = $browserCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+    if (-not $browserExe) {
+      $command = Get-Command msedge.exe,chrome.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+      if ($command) { $browserExe = $command.Source }
+    }
+    if (-not $browserExe) { throw 'No supported browser executable (Microsoft Edge or Google Chrome) was found.' }
+    Start-Process -FilePath $browserExe -ArgumentList @('--new-window', $url.AbsoluteUri) -ErrorAction Stop
+    $browserName = [System.IO.Path]::GetFileNameWithoutExtension($browserExe)
     $browserWindow = $null
     $lastTitle = ''
     $stableTitleSamples = 0
     $deadline = (Get-Date).AddSeconds(60)
     while ((Get-Date) -lt $deadline) {
-      $candidate = Get-Process chrome,msedge,firefox -ErrorAction SilentlyContinue |
+      $candidate = Get-Process -Name $browserName -ErrorAction SilentlyContinue |
         Where-Object { $_.MainWindowHandle -ne 0 -and -not [string]::IsNullOrWhiteSpace($_.MainWindowTitle) } |
+        Sort-Object MainWindowHandle -Descending |
         Select-Object -First 1 ProcessName,MainWindowTitle,Id
       if ($candidate) {
         if ($candidate.MainWindowTitle -eq $lastTitle) { $stableTitleSamples++ }
-        else { $lastTitle = $candidate.MainWindowTitle; $stableTitleSamples = 0 }
+        else { $lastTitle = $candidate.MainWindowTitle; $stableTitleSamples = 1 }
         $browserWindow = $candidate
-        if ($stableTitleSamples -ge 2) { break }
+        if ($stableTitleSamples -ge 3) { break }
       }
       Start-Sleep -Seconds 1
     }
