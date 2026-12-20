@@ -36,6 +36,10 @@ const toolcalls = require("../src/toolcalls");
   });
   const raw = await response.text();
   if (!response.ok) {
+    if (response.status === 402 && /insufficient_balance|insufficient wallet balance|payment_required/i.test(raw)) {
+      console.warn("INFERWAY_TOOL_CALL_LIVE_SMOKE_BLOCKED: API key is accepted, but the Inferway wallet has insufficient balance. The uncensored mode will use the configured fallback providers until Inferway has credit.");
+      return;
+    }
     throw new Error("Inferway HTTP " + response.status + ": " + raw.slice(0, 500));
   }
   let data;
