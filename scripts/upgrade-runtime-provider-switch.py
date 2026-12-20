@@ -289,6 +289,40 @@ for rel in ["start.js", "src/whatsapp.js"]:
 
 
 
+
+# Make empty scrape results actionable: include HTTP status and tell the agent
+# when the page is likely JS-rendered instead of passing back an opaque "(empty)".
+netp = root / "src" / "net_tools.js"
+net = netp.read_text(encoding="utf-8")
+old_fetch = '''  const raw = await run("curl", [...curlArgs({ headers: args.headers, ua: args.ua }), url], { cwd: base, timeout: args.timeout || HTTP_TIMEOUT });
+  if (/^error:/.test(raw)) return raw;'''
+new_fetch = '''  const fetched = await run("curl", [...curlArgs({ headers: args.headers, ua: args.ua }), "-w", "\\\\n__MILLS_HTTP_META__%{http_code}|%{size_download}|%{content_type}", url], { cwd: base, timeout: args.timeout || HTTP_TIMEOUT });
+  if (/^error:/.test(fetched)) return fetched;
+  const metaMarker = "\\\\n__MILLS_HTTP_META__";
+  const metaAt = fetched.lastIndexOf(metaMarker);
+  const meta = metaAt >= 0 ? fetched.slice(metaAt + metaMarker.length).trim() : "";
+  const raw = metaAt >= 0 ? fetched.slice(0, metaAt) : fetched;
+  const [statusText = "unknown", byteText = "unknown", contentType = "unknown"] = meta.split("|");
+  const status = Number(statusText) || 0;
+  if (status >= 400) return "scrape error: HTTP " + status + " from " + url + " (content-type: " + contentType + "). Try another directory/search source.";
+  if (!raw.trim()) return "scrape warning: empty response body from " + url + " (HTTP " + statusText + ", " + byteText + " bytes, " + contentType + "). Try the registered browser tool or another source; do not invent results.";'''
+if old_fetch in net:
+    net = net.replace(old_fetch, new_fetch, 1)
+elif "const metaMarker = " not in net:
+    raise SystemExit("Scrape HTTP fetch anchor missing")
+old_result = '      resolve(clip(stdout || "(empty)"));'
+new_result = '''      const extracted = String(stdout || "").trim();
+      if (!extracted || extracted === "(empty)") return resolve("scrape warning: HTTP " + statusText + ", " + byteText + " bytes (" + contentType + "), but no visible text or links were extractable from " + url + ". The page may be JavaScript-rendered or block basic fetching. Try the registered browser tool, inspect the page, and report only verified results.");
+      resolve(clip(extracted + "\\\\n\\\\n[HTTP " + statusText + " | " + byteText + " bytes | " + contentType + "]"));'''
+if old_result in net:
+    net = net.replace(old_result, new_result, 1)
+elif "no visible text or links were extractable" not in net:
+    raise SystemExit("Scrape empty-result anchor missing")
+netp.write_text(net, encoding="utf-8")
+if "no visible text or links were extractable" not in net:
+    raise SystemExit("Scrape diagnostics patch was not applied")
+print("SCRAPE_DIAGNOSTICS_OK")
+
 # Telegram slash commands are dispatched by Control.handle -> start.command(),
 # not by incomingTelegram(), which only receives ordinary chat messages.
 startp = root / "start.js"
