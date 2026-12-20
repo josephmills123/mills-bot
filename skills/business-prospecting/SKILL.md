@@ -15,14 +15,14 @@ Build usable, source-backed lead lists for Unknown Tech and other operator proje
 
 ## Required inputs
 - Business category or service.
-- Location. US locations can use the `prospect` tool. Nigerian locations use browser search until geocoding coverage is added.
+- Location and country. Use `prospect` for US and Nigerian locations (for example `country="Nigeria"` for Lagos); other countries can be supplied with a two-letter `country_code`.
 - Desired result count and optional radius.
 - Whether Apollo data is requested. Ask before any credit-consuming Apollo enrichment.
 
 ## Workflow
 1. Convert the ask into a clear business category and target geography. Do not assume a buyer has budget or intent.
-2. For US searches, call `prospect` with `action=search`, `query`, `location`, `radius_km`, and `limit`. The tool searches OpenStreetMap business features, web results and published company contact pages, and provides Google Maps search links.
-3. For Nigerian/local searches, use browser search for Google Maps listings, business websites, Facebook pages, LinkedIn and BBB where relevant. Open each candidate and record its source.
+2. Call `prospect` with `action=search`, `query`, `location`, `country`, `radius_km`, and `limit`. The tool searches OpenStreetMap business features, web results and published company contact pages, and provides Google Maps search links. For live Google Maps Places results, use `use_google_maps=true` and ask before billable API use.
+3. For Nigerian/local searches, supplement map results with browser search for business websites, Facebook pages, LinkedIn and BBB where relevant. Open each candidate and record its source.
 4. Prefer official company websites for email and phone. Check Contact, About, Locations and footer sections. Never guess email patterns or invent phone numbers.
 5. If Apollo is connected, explain that company search costs 1 credit per page and work-email enrichment may consume 1–9 credits per person. Get explicit operator approval before using credits; only then call `prospect` with `use_apollo=true` and `confirm_apollo_credits=true`.
 6. When Apollo is not configured, use public sources and state that Apollo enrichment is unavailable. Do not claim the Apollo connection exists.
