@@ -22,7 +22,7 @@ module_lines = [
     r'function parse(t) { const v = String(t || "").trim(); if (/^(?:\/provider|\/ai|provider|switch(?:\s+to)?|use)\s+(?:the\s+)?(?:default|auto|automatic|reset|normal)$/i.test(v)) return { provider: "default" }; if (/^(?:\/provider|\/ai|provider|switch(?:\s+to)?|use)\s+(?:the\s+)?(?:status|list)$/i.test(v)) return { provider: "status" }; const m = v.match(/^(?:\/provider|\/ai|provider|switch(?:\s+to)?|use)\s+(?:the\s+)?(free(?:-ai)?|free-llm|apisfreellm|apis-free-llm|inferway|uncensored(?:-ai)?|on-censored|notrack)$/i); return m ? { provider: alias(m[1]) } : null; }',
     r'module.exports = { selected, available, set, clear, orderFor, parse };'
 ]
-(root / "src/provider_switch.js").write_text("\n".join(module_lines) + "\n", encoding="utf-8")("\n".join(module_lines) + "\n", encoding="utf-8")
+(root / "src/provider_switch.js").write_text("\n".join(module_lines) + "\n", encoding="utf-8")
 telegramp = root / "src" / "telegram.js"
 telegram_source = telegramp.read_text(encoding="utf-8")
 telegram_anchor = '  async handle(update) {'
