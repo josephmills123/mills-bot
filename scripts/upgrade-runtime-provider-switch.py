@@ -99,6 +99,17 @@ h = h.replace(anchor, anchor + "\n" + cmd, 1)
 s = s[:hs] + h + s[he:]
 startp.write_text(s, encoding="utf-8")
 
+# Add provider controls to the same help text shown in the WhatsApp control panel.
+controlp = root / "src" / "control.js"
+control = controlp.read_text(encoding="utf-8")
+help_anchor = "/help             this"
+help_addition = "*AI mode*" + chr(10) + "/provider             open the model menu" + chr(10) + "/provider status      show the selected model" + chr(10) + "/provider default     restore default rotation" + chr(10) + "/provider uncensored  Inferway first, then default fallbacks" + chr(10) + chr(10)
+if help_anchor not in control:
+    raise SystemExit("WhatsApp help menu anchor missing")
+if "/provider uncensored" not in control:
+    control = control.replace(help_anchor, help_addition + help_anchor, 1)
+    controlp.write_text(control, encoding="utf-8")
+
 # WhatsApp provider routing and selected-client wiring.
 wa_start = s.find("  async incomingWhatsApp(message) {")
 wa_end = s.find("\n  async incomingTelegram(message) {", wa_start)
