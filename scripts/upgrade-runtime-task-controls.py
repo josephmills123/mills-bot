@@ -527,7 +527,9 @@ replace_once("runtime-overrides/device_tools.js",
 replace_once("runtime-overrides/device_tools.js",
 '''    const taskId = submitted.id;
     if (!taskId) return "error: remote device worker did not return a task ID";
-    const deadline = Date.now() + 120000;
+    const remoteAction = String(args.action || "").toLowerCase();
+    const waitMs = ["install", "install_file"].includes(remoteAction) ? 360000 : remoteAction === "download" ? 240000 : 120000;
+    const deadline = Date.now() + waitMs;
     while (Date.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 2000));
       const state = await call("get_task", { id: taskId });
