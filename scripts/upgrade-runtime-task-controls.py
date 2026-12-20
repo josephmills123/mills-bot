@@ -815,6 +815,13 @@ for inspect_rel in ("start.js", "src/users.js", "src/allowed.js", "src/allowlist
         continue
     inspect_lines = read_text_smart(inspect_path).splitlines()
     hits = [i for i, line in enumerate(inspect_lines) if re.search(r"add.?user|remove.?user|/add|/remove|allowed\.add|allowed\.remove|\.add\(|\.remove\(|duration|expires|platforms", line, re.I)]
+    if inspect_rel == "start.js":
+        for lo, hi in ((420, 475), (710, 765), (1370, 1445)):
+            print("ACCESS_CONTROL_RANGE", inspect_rel, lo + 1, hi)
+            print("\\n".join(f"{n + 1}: {inspect_lines[n][:320]}" for n in range(max(0, lo), min(len(inspect_lines), hi))))
+    if inspect_rel == "src/users.js":
+        print("ACCESS_CONTROL_USERS_MODULE")
+        print("\\n".join(f"{n + 1}: {line[:320]}" for n, line in enumerate(inspect_lines[:180])))
     print("ACCESS_CONTROL_INSPECTION", inspect_rel, "matches", len(hits))
     for i in hits[:18]:
         lo, hi = max(0, i - 2), min(len(inspect_lines), i + 4)
