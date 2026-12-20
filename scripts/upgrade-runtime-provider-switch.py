@@ -128,7 +128,7 @@ wa_command = r'''
             title: "Provider mode",
             rows: [
               { title: "Default rotation", rowId: "/provider default", description: "Free AI first, then configured fallbacks." },
-              { title: "Uncensored rotation", rowId: "/provider uncensored", description: "NoTrack first, then configured fallbacks." },
+              { title: "Uncensored rotation", rowId: "/provider uncensored", description: "Inferway first, then configured fallbacks." },
               { title: "Free AI only", rowId: "/provider free-ai", description: "Use the current free AI provider." },
               { title: "Show status", rowId: "/provider status", description: "Show the selected mode and active model." }
             ]
@@ -148,7 +148,7 @@ wa_command = r'''
       if (providerCommand.provider === "status") {
         const selected = providerSwitch.selected("mills");
         const client = this.getAgentClient("mills");
-        const mode = selected === "notrack" ? "Uncensored rotation" : selected === "apisfreellm" ? "Free AI only" : "Default rotation";
+        const mode = selected === "inferway" ? "Uncensored rotation" : selected === "apisfreellm" ? "Free AI only" : "Default rotation";
         const active = String(client.providerName || "Configured provider");
         const model = String(client.model || "model not reported");
         const available = providerSwitch.available().map((item) => item.name + " (" + item.model + ")").join("\n");
@@ -174,9 +174,9 @@ wa_command = r'''
     }
 '''
 if wa_anchor not in wa:
-    raise SystemExit("WhatsApp provider upgrade: user touch anchor missing")
+    raise SystemExit("WhatsApp provider upgrade: command-dispatch anchor missing")
 if "providerSwitch.parse(providerText)" not in wa:
-    wa = wa.replace(wa_anchor, wa_anchor + "\n" + wa_command, 1)
+    wa = wa.replace(wa_anchor, wa_command + "\n" + wa_anchor, 1)
 wa = wa.replace("      this.getClient(),\n      this.allowed\n", '      this.getAgentClient("mills"),\n      this.allowed\n', 1)
 wa = wa.replace("new Agent(this.getClient(), userId, {", 'new Agent(this.getAgentClient("mills"), userId, {', 1)
 if 'new Agent(this.getAgentClient("mills"), userId, {' not in wa:
