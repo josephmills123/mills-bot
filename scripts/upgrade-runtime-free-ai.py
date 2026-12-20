@@ -39,6 +39,7 @@ if promptp.exists():
 
 ## Free and optional AI providers
 - APIsFreeLLM is the default free, keyless OpenAI-compatible text provider at https://api.apisfreellm.com/v1, model free-ai. Use the literal API key string free only as the OpenAI-compatible bearer placeholder; no account or secret is required.
+- Inferway Uncensored is available at https://api.inferway.ai/v1 with model qwen/qwen4-35b-a3b. It requires the private INFERWAY_API_KEY secret; never pretend it is active when the secret is absent.
 - NoTrack Uncensored is available at https://api.notrack.ai/v1 with model notrack-uncensored. It requires a private NOTRACK_API_KEY secret and prepaid provider credit; never pretend it is active when the secret is absent.
 - Preserve the full conversation transcript when changing providers. Keep provider credentials server-side. Respect provider-specific rate limits, retry-after values, and timeouts.
 - Both providers are text-only; keep existing device, browser, vision, and tool execution paths independent of the model provider.
