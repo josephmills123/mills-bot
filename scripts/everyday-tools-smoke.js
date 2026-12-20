@@ -82,6 +82,8 @@ const path = require("node:path");
     const appSearch = await tools.apps("everyday-tools-smoke", { action: "search", query: "WhatsApp", platform: "android" });
     assert.match(appSearch, /play\.google\.com\/store\/search/, "Android app discovery must provide the Play Store search");
     assert.match(await tools.apps("everyday-tools-smoke", { action: "download", platform: "android", url: "http://bad.example/app.apk" }), /HTTPS/, "app downloads must reject insecure HTTP");
+    assert.match(await tools.apps("everyday-tools-smoke", { action: "download", platform: "android", url: "https://mirror.example/app.apk", publisher_domain: "official.example" }), /publisher_domain/, "app downloads must reject third-party mirrors");
+
     assert.match(await tools.apps("everyday-tools-smoke", { action: "install", platform: "windows" }), /Winget package ID/, "Windows install must require an exact package ID");
     console.log("EVERYDAY_TOOLS_SMOKE_PASS: US map prospecting, public contact enrichment, source links, app discovery and download/install validation.");
   } finally {
