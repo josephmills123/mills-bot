@@ -321,6 +321,9 @@ async function appDownload(userId, args = {}) {
   let url;
   try { url = new URL(raw); } catch { return "error: provide the exact HTTPS download URL from the app publisher or official store."; }
   if (url.protocol !== "https:" || url.username || url.password) return "error: app downloads require a credential-free HTTPS publisher URL.";
+  const publisherDomain = clean(args.publisher_domain, 180).toLowerCase().replace(/^www\./, "");
+  const downloadHost = url.hostname.toLowerCase().replace(/^www\./, "");
+  if (!publisherDomain || !(downloadHost === publisherDomain || downloadHost.endsWith("." + publisherDomain))) return "error: provide publisher_domain and use a direct download hosted on that publisher's domain. Do not use third-party APK or installer mirrors.";
   const platform = String(args.platform || "android").toLowerCase();
   const extension = path.extname(url.pathname).toLowerCase();
   if (platform === "android" && extension !== ".apk") return "error: Android downloads must be direct .apk files. A Play Store page is not an APK download.";
@@ -328,7 +331,7 @@ async function appDownload(userId, args = {}) {
   if (!["android", "windows"].includes(platform)) return "error: platform must be android or windows.";
   const deviceTools = require("./device_tools");
   const filename = clean(args.filename || path.basename(url.pathname) || ("app-" + Date.now() + extension), 100).replace(/[^a-zA-Z0-9_.-]/g, "_");
-  return deviceTools.device(userId, { target: platform, action: "download", url: url.href, filename });
+  return deviceTools.device(userId, { target: platform, action: "download", url: url.href, filename, publisher_domain: publisherDomain });
 }
 async function appInstall(userId, args = {}) {
   const platform = String(args.platform || "android").toLowerCase();
