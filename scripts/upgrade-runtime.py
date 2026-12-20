@@ -726,12 +726,20 @@ Download a direct publisher APK or Windows installer:
 ```tool_call
 {"name":"app_finder","arguments":{"action":"download","platform":"android","url":"EXACT_OFFICIAL_APK_URL","filename":"application.apk"}}
 ```
+Download a Windows publisher installer:
+```tool_call
+{"name":"app_finder","arguments":{"action":"download","platform":"windows","url":"https://publisher.example/installer.exe","filename":"installer.exe"}}
+```
 Install a verified downloaded file or exact Winget package:
 ```tool_call
 {"name":"app_finder","arguments":{"action":"install","platform":"android","file":"downloads/apps/application.apk"}}
 ```
 ```tool_call
 {"name":"app_finder","arguments":{"action":"install","platform":"windows","package_id":"EXACT.WINGET.ID"}}
+```
+Or install a downloaded Windows installer:
+```tool_call
+{"name":"app_finder","arguments":{"action":"install","platform":"windows","file":"EXACT_WORKER_FILE_PATH_RETURNED_BY_DOWNLOAD"}}
 ```
 For a downloaded Windows installer, use `action=install` with `platform=windows` and the exact `file` path returned by the Windows worker download. For Android, use the relative APK path returned by the Android worker. The download and install actions execute on the selected virtual device, not the controller's local disk.
 
