@@ -28,6 +28,10 @@ function createCompanionGateway(options = {}) {
         if (Buffer.byteLength(body) > maxBody) return send(413, { error: "request_too_large" });
       }
       const data = body ? JSON.parse(body) : {};
+      if (req.method === "GET" && url.pathname === "/v1/tasks") {
+        const tasks = engine.list(url.searchParams.get("owner") || undefined, url.searchParams.get("limit") || 100);
+        return send(200, { tasks });
+      }
       if (req.method === "POST" && url.pathname === "/v1/tasks") {
         const task = engine.create({
           owner: String(data.owner || "companion-api"),
