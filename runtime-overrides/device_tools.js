@@ -418,7 +418,8 @@ switch ($action) {
     $url = [uri]$env:MILLS_DEVICE_URL
     if ($url.Scheme -notin @('http','https')) { throw 'Only HTTP and HTTPS URLs are supported.' }
 
-    # Use a dedicated browser profile and DevTools endpoint. Page readiness is checked from the requested URL, not a process title. Hosted Windows
+    # Use a dedicated browser profile and DevTools endpoint.
+    # This endpoint is also used by the controller's browser worker health checks. Page readiness is checked from the requested URL, not a process title. Hosted Windows
     # runners may launch Edge in a non-interactive process with no window title;
     # CDP confirms the actual page is loaded and usable by browser automation.
     $browserCandidates = @(
