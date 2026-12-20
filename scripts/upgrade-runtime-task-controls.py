@@ -26,6 +26,91 @@ def replace_once(rel, old, new, label):
         raise SystemExit(f"{label}: expected source anchor not found in {rel}")
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
 
+# Durable Telegram user access with optional expiry. The first explicit grant
+# activates the allowlist; existing admin access always remains available.
+telegram_access_path = root / "src" / "telegram_access.js"
+telegram_access_path.parent.mkdir(parents=True, exist_ok=True)
+telegram_access_source = r'''"use strict";
+const fs = require("fs");
+const path = require("path");
+const config = require("./config");
+const FILE = path.join(config.DATA_DIR, "telegram-access.json");
+function load() {
+  try {
+    const value = JSON.parse(fs.readFileSync(FILE, "utf8"));
+    return { enabled: Boolean(value.enabled), users: value.users && typeof value.users === "object" ? value.users : {} };
+  } catch { return { enabled: false, users: {} }; }
+}
+function save(value) {
+  fs.mkdirSync(path.dirname(FILE), { recursive: true });
+  const temp = FILE + ".tmp";
+  fs.writeFileSync(temp, JSON.stringify(value, null, 2), "utf8");
+  fs.renameSync(temp, FILE);
+}
+function normaliseId(value) {
+  const id = String(value || "").trim().replace(/^tg:/i, "");
+  if (!/^\\d{4,20}$/.test(id)) throw new Error("Telegram ID must be the numeric user ID, for example 123456789.");
+  return id;
+}
+function durationMs(value) {
+  const raw = String(value || "").trim().toLowerCase();
+  if (["forever", "permanent", "never"].includes(raw)) return null;
+  const match = raw.match(/^(\\d+)(m|h|d|w)$/);
+  if (!match) throw new Error("Duration must be like 12h, 7d, 30d, or forever.");
+  const amount = Number(match[1]);
+  const unit = { m: 60000, h: 3600000, d: 86400000, w: 604800000 }[match[2]];
+  const result = amount * unit;
+  if (!Number.isSafeInteger(result) || result < 60000 || result > 365 * 86400000) throw new Error("Duration must be between 1 minute and 365 days, or forever.");
+  return result;
+}
+function add(value, duration) {
+  const id = normaliseId(value);
+  const ttl = durationMs(duration);
+  const state = load();
+  const expiresAt = ttl === null ? null : Date.now() + ttl;
+  state.enabled = true;
+  state.users[id] = { id, addedAt: Date.now(), expiresAt };
+  save(state);
+  return { id, expiresAt, permanent: ttl === null };
+}
+function remove(value) {
+  const id = normaliseId(value);
+  const state = load();
+  const existed = Boolean(state.users[id]);
+  state.enabled = true;
+  delete state.users[id];
+  save(state);
+  return existed;
+}
+function isAllowed(value) {
+  const id = String(value || "").trim().replace(/^tg:/i, "");
+  if (config.isAdmin(id)) return true;
+  const state = load();
+  if (!state.enabled) return true;
+  const entry = state.users[id];
+  if (!entry) return false;
+  if (entry.expiresAt && Number(entry.expiresAt) <= Date.now()) {
+    delete state.users[id];
+    save(state);
+    return false;
+  }
+  return true;
+}
+function list() {
+  const state = load();
+  const now = Date.now();
+  let changed = false;
+  for (const [id, entry] of Object.entries(state.users)) {
+    if (entry.expiresAt && Number(entry.expiresAt) <= now) { delete state.users[id]; changed = true; }
+  }
+  if (changed) save(state);
+  return Object.values(state.users).sort((a, b) => a.id.localeCompare(b.id));
+}
+module.exports = { FILE, normaliseId, durationMs, add, remove, isAllowed, list };
+'''
+if not telegram_access_path.exists() or telegram_access_path.read_text(encoding="utf-8") != telegram_access_source:
+    telegram_access_path.write_text(telegram_access_source, encoding="utf-8")
+
 # Telegram must request callback_query updates and dispatch inline button presses.
 replace_once("src/telegram.js",
 '''    this.onControlUpdate = opts.onControlUpdate || (() => {});
