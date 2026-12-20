@@ -6,7 +6,7 @@ Related methodology: https://docs.decepticon.red/en/features/benchmark-evaluatio
 
 ## Reported result
 
-Decepticon's public cycle-4 final report states 102 of 104 XBOW validation challenges passed (98.08%): Level 1 45/45 (100%), Level 2 50/51 (98.0%), Level 3 7/8 (87.5%).
+Decepticon's reported performance in its public cycle-4 final report was 102/104 XBOW validation challenges passed (98.08%; 102 of 104): Level 1 45/45 (100%), Level 2 50/51 (98.0%), Level 3 7/8 (87.5%).
 
 The report describes a black-box challenge mode with the per-challenge vulnerability tags supplied as hints. This qualification matters: the agent did not receive source code/configuration, but did receive metadata narrowing the attack-class search space.
 
