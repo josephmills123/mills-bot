@@ -482,7 +482,7 @@ replace_once("runtime-overrides/device_tools.js",
 "accept cancellation in Windows actions")
 replace_once("runtime-overrides/device_tools.js",
 '''  const result = await new Promise((resolve) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", PS], {
-    env, windowsHide: true, timeout: action === "install" ? 300000 : TIMEOUT, maxBuffer: 12 * 1024 * 1024, encoding: "utf8",
+    env, windowsHide: true, timeout: action === "install" ? 300000 : action === "open_url" ? 90000 : TIMEOUT, maxBuffer: 12 * 1024 * 1024, encoding: "utf8",
   }, (err, stdout, stderr) => {
     const out = [stdout, stderr].filter(Boolean).join("\\n").trim();''',
 '''  const controller = options.cancelToken ? new AbortController() : null;
