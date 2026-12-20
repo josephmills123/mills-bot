@@ -10,6 +10,10 @@ Runs the Telegram bot on a GitHub runner for up to 5.75 hours when you start it,
    - `ADMIN_ID` - your numeric Telegram ID (message @userinfobot)
    - `BACKUP_PASSPHRASE` - a long random passphrase you invent. Keep a copy: without it the backup cannot be restored.
 
+Optional integrations for the everyday tools:
+- `GOOGLE_MAPS_API_KEY` - Google Maps Places Text Search. Requests are billing-gated inside Mills; public map/web search still works without this key.
+- `APOLLO_API_KEY` - Apollo company and decision-maker search/enrichment. Credit-consuming search/enrichment is gated by operator approval inside Mills.
+
 ## Each time
 Actions > "Mills Bot Session" > Run workflow. Wait for the "Run bot" step, then message your bot on Telegram.
 
