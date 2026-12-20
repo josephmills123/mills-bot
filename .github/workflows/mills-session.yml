@@ -43,7 +43,10 @@ env:
   DEEPSEEK_MODEL: deepseek/deepseek-v4.1-flash:free
   DEEPSEEK_ALLOWED_MODELS: deepseek/deepseek-v4.1-flash:free
   AI_PROVIDER_ORDER: ${{ vars.AI_PROVIDER_ORDER || 'apisfreellm,inferway,gemini,deepseek,openrouter' }}
-  NOTRACK_API_KEY: ${{ secrets.NOTRACK_API_KEY }}\n  INFERWAY_API_KEY: ${{ secrets.INFERWAY_API_KEY }}\n  INFERWAY_BASE_URL: https://api.inferway.ai/v1\n  INFERWAY_MODEL: qwen/qwen4-35b-a3b
+  NOTRACK_API_KEY: ${{ secrets.NOTRACK_API_KEY }}
+  INFERWAY_API_KEY: ${{ secrets.INFERWAY_API_KEY }}
+  INFERWAY_BASE_URL: https://api.inferway.ai/v1
+  INFERWAY_MODEL: qwen/qwen4-35b-a3b
   AI_MAX_PROVIDER_FALLBACKS: "5"
   OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
   OPENROUTER_BASE_URL: https://openrouter.ai/api/v1
