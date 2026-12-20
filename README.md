@@ -14,6 +14,10 @@ Optional integrations for the everyday tools:
 - `GOOGLE_MAPS_API_KEY` - Google Maps Places Text Search. Requests are billing-gated inside Mills; public map/web search still works without this key.
 - `APOLLO_API_KEY` - Apollo company and decision-maker search/enrichment. Credit-consuming search/enrichment is gated by operator approval inside Mills.
 
+Add these under **Repository → Settings → Secrets and variables → Actions → New repository secret**:
+- `GOOGLE_MAPS_API_KEY`: create a Google Cloud project, enable Places API (New), create an API key, and restrict it to Places API. Google requires a response field mask for Text Search; billing is controlled by the fields requested. Mills will ask before making a billable Places search.
+- `APOLLO_API_KEY`: create an API key in Apollo's API settings. Mills uses company search and optional work-email enrichment; it will ask before credit-consuming calls.
+
 ## Each time
 Actions > "Mills Bot Session" > Run workflow. Wait for the "Run bot" step, then message your bot on Telegram.
 
