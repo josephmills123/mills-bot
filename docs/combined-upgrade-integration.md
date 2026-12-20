@@ -21,6 +21,12 @@ Installer issue found during review: `upgrade/install.py` applies the `submit_ta
 3. Keep the Next.js/Postgres control plane as an optional separately deployed service; do not replace the current bot runtime or production web app.
 4. Run source validation, existing regression tests, both worker smoke checks, and Telegram staging tests before any production rollout.
 
+## Package A offline smoke-test result
+
+The supplied `bot/` package passed its local Node syntax checks and `node tests/smoke.js`: registry/parser agreement, simulated CapCut task, approval-gated client-site flow, companion round-trip, and learned playbooks. The doctor output showed no Telegram token and no admin allowlist, so it did not establish a live Telegram session or real-device pairing. The Next.js/Postgres control plane has not yet been built or deployed.
+
+Before enabling the standalone bot, set a restrictive `ADMIN_ID`, configure its Telegram token, use one poller per token, and put any remotely reachable gateway behind TLS with a strong gateway token.
+
 ## Current status
 
-This document records the integration boundary and the installer defect. It is not a claim that either package has been deployed or that physical-device control has been verified.
+The Studio v2 changes and final skill-prompt assembly are in the staging branch. CI is being rerun after fixing the installer anchor, the skill validator initialization order, and the Decepticon score string. Package A's bot self-test passed locally, but its full source has not yet been ported into the existing runtime. No production deployment or physical-device verification is claimed.
