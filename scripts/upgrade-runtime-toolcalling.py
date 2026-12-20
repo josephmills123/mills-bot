@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from pathlib import Path
 import sys
+import re
 
 root = Path(sys.argv[1]).resolve()
 
@@ -69,37 +70,53 @@ s = s.replace(anchor, insert, 1)
 s = s.replace('if (low.includes("tool_call") || low.includes("dsml")) return true;', 'if (low.includes("tool_call") || low.includes("dsml") || /<\\s*function\\s*=/i.test(text)) return true;', 1)
 p.write_text(s, encoding="utf-8")
 
-# Keep the agent alive across tool errors and expose actual step checkpoints.
+# Keep the agent alive across tool errors and expose real checkpoints.
 p = root / "src/agent.js"
 s = p.read_text(encoding="utf-8")
+s = s.replace("const MAX_REPAIRS = 1;", "const MAX_REPAIRS = 4;", 1)
 s = s.replace("const MAX_REPAIRS = 2;", "const MAX_REPAIRS = 4;", 1)
-s = s.replace("    this.out = opts.out || (() => {});", "    this.out = opts.out || (() => {});" + chr(10) + '    this.progress = typeof opts.progress === "function" ? opts.progress : null;', 1)
 s = s.replace("const rounds = config.maxRounds(this.userId);", "const rounds = config.maxRounds(this.userId) * (config.isAdmin(this.userId) ? 2 : 1);", 1)
-old = '''      for (const call of calls) {
-        const output = await tools.run(this.userId, call);
-        const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);
-        this.state.history.push({ role: "tool", content: trimmed });
-        results.push([call.name, trimmed]);
-        if (call.name === "send_file") files.push(output);'''
-new = '''      for (const call of calls) {
-        let output;
-        let failed = false;
-        try { output = await tools.run(this.userId, call); }
-        catch (error) {
-          failed = true;
-          output = "TOOL_EXECUTION_ERROR: " + String(error && error.message || error) + String.fromCharCode(10) + "Inspect this error, choose a safe recovery or fallback, and continue the original task.";
-        }
-        const trimmed = String(output ?? "").slice(0, config.TOOL_RESULT_CAP);
-        this.state.history.push({ role: "tool", content: trimmed });
-        results.push([call.name, trimmed]);
-        if (call.name === "send_file" && !failed) files.push(output);
-        if (this.progress) {
-          const preview = trimmed.replace(/\\s+/g, " ").slice(0, 200);
-          const isError = failed || /^(?:error:|failed:|tool_execution_error:)/i.test(trimmed);
-          try { await this.progress((isError ? "⚠️ " : "✅ ") + call.name + ": " + preview + (isError ? " — recovering." : " — continuing the task.")); } catch {}
-        }'''
-if old not in s: raise SystemExit("agent tool execution anchor missing")
-s = s.replace(old, new, 1)
+
+if "if (!calls.length && !String(reply || \\"\\").trim()" not in s:
+    anchor = "      let calls = toolcalls.parse(reply);"
+    recovery = """      let calls = toolcalls.parse(reply);
+
+      if (!calls.length && !String(reply || "").trim() && repairs < MAX_REPAIRS) {
+        repairs += 1;
+        pending = toolcalls.NUDGE_PROMPT;
+        this.save();
+        continue;
+      }"""
+    if anchor not in s: raise SystemExit("Agent empty-response recovery anchor missing")
+    s = s.replace(anchor, recovery, 1)
+
+loop = "      for (const call of calls) {"
+if loop not in s: raise SystemExit("Agent tool-call loop anchor missing")
+if "let failed = false;" not in s:
+    s = s.replace(loop, loop + "\\n        let output;\\n        let failed = false;", 1)
+
+pattern = r'output = await tools\\.run\\(this\\.userId, call, \\{\\s*cancelToken: this\\.cancelToken,\\s*pauseToken: this\\.pauseToken,\\s*progress: \\(message\\) => this\\.emitProgress\\(message\\)\\s*\\}\\);'
+replacement = """try {
+              output = await tools.run(this.userId, call, {
+                cancelToken: this.cancelToken,
+                pauseToken: this.pauseToken,
+                progress: (message) => this.emitProgress(message)
+              });
+            } catch (error) {
+              failed = true;
+              output = "TOOL_EXECUTION_ERROR: " + String(error && error.message || error) + String.fromCharCode(10) +
+                "Inspect this error, choose a safe recovery or fallback, and continue the original task.";
+            }"""
+s, count = re.subn(pattern, replacement, s, count=1)
+if count != 1: raise SystemExit("Agent task-control tool runner anchor missing")
+
+s = s.replace("const trimmed = String(output).slice(0, config.TOOL_RESULT_CAP);", "const trimmed = String(output ?? \\"\\").slice(0, config.TOOL_RESULT_CAP);", 1)
+s = s.replace('if (call.name === "send_file") files.push(output);', 'if (call.name === "send_file" && !failed) files.push(output);', 1)
+result_anchor = "        results.push([call.name, trimmed]);"
+progress_line = """        results.push([call.name, trimmed]);
+        await this.emitProgress((failed ? "⚠️ Tool failed: " : "✅ Tool result: ") + call.name + " — " + String(trimmed).replace(/\\\\s+/g, " ").slice(0, 180) + (failed ? " Retrying with recovery." : " Continuing the task."));"""
+if result_anchor not in s: raise SystemExit("Agent tool result progress anchor missing")
+s = s.replace(result_anchor, progress_line, 1)
 p.write_text(s, encoding="utf-8")
 
 # Accept WhatsApp list/button/native-flow callback replies as command text.
