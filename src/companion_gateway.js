@@ -17,7 +17,11 @@ function createCompanionGateway(options = {}) {
   if (!engine) throw new Error("Companion gateway requires a durable task engine");
   if (!token) throw new Error("MILLS_COMPANION_TOKEN is required; refusing unauthenticated startup");
   const server = http.createServer(async (req, res) => {
-    const send = (status, body) => {\n      res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });\n      if (status === 204 || status === 304) return res.end();\n      res.end(JSON.stringify(body));\n    };
+    const send = (status, body) => {
+      res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
+      if (status === 204 || status === 304) return res.end();
+      res.end(JSON.stringify(body));
+    };\n    };
     if (!safeEqual(req.headers.authorization?.replace(/^Bearer\s+/i, ""), token)) return send(401, { error: "unauthorized" });
     const url = new URL(req.url, "http://localhost");
     if (req.method === "GET" && url.pathname === "/health") return send(200, { ok: true, service: "mills-companion-gateway", at: new Date().toISOString() });
