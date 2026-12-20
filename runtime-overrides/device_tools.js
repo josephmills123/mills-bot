@@ -159,7 +159,7 @@ async function android(userId, args = {}) {
     const wifiLines = String(wifi).split(/\r?\n/).filter((line) => /Wi-Fi is|mWifiInfo|SSID|Supplicant state|WifiInfo|ConnectedState|NetworkInfo/i.test(line)).slice(0, 12).join("\n");
     return "Android network check · " + id + "\nAirplane mode: " + String(airplane).trim() + "\nDNS servers: " + (String(dnsServer).trim() || "none") + ", " + (String(dnsServer2).trim() || "none") + "\nConnectivity flag: " + active + "\nDNS ping: " + (dnsOk ? "PASS" : "NO REPLY") + "\nIP ping: " + (ipOk ? "PASS" : "NO REPLY") + "\nRoutes: " + String(route).trim().slice(0, 700) + "\nInterfaces: " + String(address).trim().slice(0, 700) + "\nDNS properties: " + String(dnsProps).trim().slice(0, 500) + "\nConnectivity detail:\n" + connLines + "\nWi-Fi detail:\n" + wifiLines + "\nAndroid curl: " + String(curlPath).trim() + "\nAndroid wget: " + String(wgetPath).trim() + "\nANDROID_CONNECTIVITY_ACTIVE=" + active + "\nANDROID_DEFAULT_ROUTE=" + routeOk + "\nANDROID_INTERNET_CAPABILITY=" + /\bINTERNET\b/i.test(String(connectivity)) + "\nANDROID_SYSTEM_VALIDATED=" + /\bVALIDATED\b/i.test(String(connectivity)) + "\nDNS from Android: " + ((String(connectivity).match(/DnsAddresses: \[([^\]]*)\]/i) || [])[1] || "not reported");
   }
-  if (action === "open_url") {
+  if (action === "open_url" || action === "download") {
     let url;
     try { url = new URL(String(args.url || "")); } catch { return "error: provide a valid website URL"; }
     if (!["http:", "https:"].includes(url.protocol)) return "error: website URL must use HTTP or HTTPS";
@@ -375,6 +375,25 @@ async function android(userId, args = {}) {
     return `Android device: ${id}\nModel: ${String(model).trim()}\nAndroid: ${String(version).trim()}\nDisplay: ${String(size).trim()}\n${top}`;
   }
   if (action === "screenshot") return captureAndroidScreenshot(userId, id, args);
+  if (action === "download") {
+    let url;
+    try { url = new URL(String(args.url || "")); } catch { return "error: provide a direct APK download URL"; }
+    if (url.protocol !== "https:" || !url.pathname.toLowerCase().endsWith(".apk")) return "error: Android app downloads require a direct HTTPS .apk URL";
+    const response = await fetch(url.href, { headers: { "user-agent": "UnknownTech-Mills/1.0 (+https://eunknowntech.com)", "accept": "application/vnd.android.package-archive,application/octet-stream" }, signal: AbortSignal.timeout(30000), redirect: "follow" });
+    if (!response.ok) return "error: APK download returned HTTP " + response.status;
+    const declared = Number(response.headers.get("content-length") || 0);
+    if (declared > 300 * 1024 * 1024) return "error: APK exceeds the 300 MB download limit";
+    const binary = Buffer.from(await response.arrayBuffer());
+    if (!binary.length || binary.length > 300 * 1024 * 1024 || binary[0] !== 0x50 || binary[1] !== 0x4b) return "error: download was not a valid APK archive";
+    const base = config.userWorkspace(userId);
+    const dir = path.join(base, "downloads", "apps");
+    fs.mkdirSync(dir, { recursive: true });
+    const filename = safeName(args.filename, "app-" + Date.now() + ".apk");
+    if (path.extname(filename).toLowerCase() !== ".apk") return "error: APK filename must end in .apk";
+    const file = path.join(dir, filename);
+    fs.writeFileSync(file, binary, { flag: "wx" });
+    return "ANDROID_APP_DOWNLOAD_VERIFIED\nFile: " + path.relative(base, file).split(path.sep).join("/") + "\nBytes: " + binary.length + "\nSHA-256: " + require("crypto").createHash("sha256").update(binary).digest("hex") + "\nSource: " + response.url;
+  }
   if (action === "install") {
     const apk = localFile(userId, args.file || args.path, ".apk");
     const result = await cmd("install", "-r", apk);
@@ -518,6 +537,32 @@ public class Mouse { [DllImport("user32.dll")] public static extern void SetCurs
     if ($target -notmatch '^[A-Za-z0-9 _.:\\/-]{1,240}$') { throw 'invalid application target' }
     Start-Process -FilePath $target -ErrorAction Stop; Write-Output 'launch requested'
   }
+  'download' {
+    $url = [uri]$env:MILLS_DEVICE_URL
+    if ($url.Scheme -ne 'https') { throw 'App downloads require HTTPS.' }
+    $extension = [System.IO.Path]::GetExtension($url.AbsolutePath).ToLowerInvariant()
+    if ($extension -notin @('.exe','.msi','.msix','.appx')) { throw 'Windows app download must be an .exe, .msi, .msix or .appx installer.' }
+    Invoke-WebRequest -Uri $url.AbsoluteUri -OutFile $env:MILLS_DEVICE_FILE -MaximumRedirection 5 -TimeoutSec 180
+    $download = Get-Item -LiteralPath $env:MILLS_DEVICE_FILE
+    if ($download.Length -le 0 -or $download.Length -gt 314572800) { Remove-Item -LiteralPath $env:MILLS_DEVICE_FILE -Force -ErrorAction SilentlyContinue; throw 'Downloaded installer is empty or exceeds 300 MB.' }
+    Write-Output ('WINDOWS_APP_DOWNLOAD_VERIFIED: file=' + $download.FullName + '; bytes=' + $download.Length + '; source=' + $url.Host)
+  }
+  'install_file' {
+    $installer = $env:MILLS_DEVICE_TARGET
+    if (!(Test-Path -LiteralPath $installer -PathType Leaf)) { throw 'Installer file does not exist in the Windows worker workspace.' }
+    $extension = [System.IO.Path]::GetExtension($installer).ToLowerInvariant()
+    if ($extension -eq '.msi') {
+      $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', ('"' + $installer + '"'), '/qn', '/norestart') -Wait -PassThru
+    } elseif ($extension -in @('.msix','.appx')) {
+      Add-AppxPackage -Path $installer -ErrorAction Stop
+      Write-Output ('WINDOWS_APP_INSTALL_VERIFIED: ' + $installer)
+      break
+    } elseif ($extension -eq '.exe') {
+      $process = Start-Process -FilePath $installer -Wait -PassThru
+    } else { throw 'Unsupported Windows installer extension.' }
+    if ($process.ExitCode -ne 0) { throw ('Installer exited with code ' + $process.ExitCode) }
+    Write-Output ('WINDOWS_APP_INSTALL_VERIFIED: file=' + $installer + '; exit=' + $process.ExitCode)
+  }
   'install' {
     $id = $env:MILLS_DEVICE_TARGET
     if ($id -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{1,120}$') { throw 'provide an exact winget package ID' }
@@ -562,10 +607,10 @@ public class Mouse { [DllImport("user32.dll")] public static extern void SetCurs
 
 async function windows(userId, args = {}) {
   const action = String(args.action || "status").toLowerCase();
-  const allowed = ["status", "network", "screenshot", "open_url", "click", "type", "key", "launch", "install", "search_apps", "apps", "processes"];
+  const allowed = ["status", "network", "screenshot", "open_url", "click", "type", "key", "launch", "install", "install_file", "download", "search_apps", "apps", "processes"];
   if (!allowed.includes(action)) return `unknown Windows action. use ${allowed.join(", ")}`;
   const { dir } = workspace(userId);
-  const file = path.join(dir, safeName(args.filename, `windows-${Date.now()}.png`));
+  const file = path.join(dir, safeName(args.filename, action === "download" ? "installer.exe" : `windows-${Date.now()}.png`));
   const env = { ...process.env, MILLS_DEVICE_ACTION: action, MILLS_DEVICE_FILE: file };
   if (action === "open_url") {
     let url;
@@ -578,9 +623,11 @@ async function windows(userId, args = {}) {
   if (action === "key") env.MILLS_DEVICE_KEY = String(args.key || "");
   if (action === "launch") env.MILLS_DEVICE_TARGET = String(args.app || args.executable || (["windows", "pc", "android", "auto"].includes(String(args.target || "").toLowerCase()) ? "" : args.target) || "");
   if (action === "install") env.MILLS_DEVICE_TARGET = String(args.package || args.id || "");
+  if (action === "install_file") env.MILLS_DEVICE_TARGET = localFile(userId, args.file || args.path, [".exe",".msi",".msix",".appx"].includes(path.extname(String(args.file || args.path || "")).toLowerCase()) ? path.extname(String(args.file || args.path || "")).toLowerCase() : null);
+
   if (action === "search_apps") env.MILLS_DEVICE_QUERY = String(args.query || "").slice(0, 120);
   const result = await new Promise((resolve) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", PS], {
-    env, windowsHide: true, timeout: action === "install" ? 300000 : action === "open_url" ? 90000 : TIMEOUT, maxBuffer: 12 * 1024 * 1024, encoding: "utf8",
+    env, windowsHide: true, timeout: ["install","install_file"].includes(action) ? 300000 : action === "download" ? 180000 : action === "open_url" ? 90000 : TIMEOUT, maxBuffer: 12 * 1024 * 1024, encoding: "utf8",
   }, (err, stdout, stderr) => {
     const out = [stdout, stderr].filter(Boolean).join("\n").trim();
     if (err) return resolve(`error: ${err.message}${out ? `\n${out}` : ""}`);
