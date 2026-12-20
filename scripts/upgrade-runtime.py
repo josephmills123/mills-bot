@@ -723,7 +723,6 @@ Install a verified downloaded file or exact Winget package:
 {"name":"app_finder","arguments":{"action":"install","platform":"windows","package_id":"EXACT.WINGET.ID"}}
 ```
 For a downloaded Windows installer, use `action=install` with `platform=windows` and the exact `file` path returned by the Windows worker download. For Android, use the relative APK path returned by the Android worker. The download and install actions execute on the selected virtual device, not the controller's local disk.
-```
 
 - Search returns Windows Winget matches, Microsoft Store and Google Play search links, plus publisher download pages.
 - Only download from the app publisher or an official store. Reject non-HTTPS, HTML pages disguised as APKs, unsupported file types and oversized files.
