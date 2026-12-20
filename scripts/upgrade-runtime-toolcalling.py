@@ -64,7 +64,7 @@ insert = '''  const full = normaliseDsml(text);
     const call = fromObject({ name: fm[1], arguments: args });
     if (call) calls.push(call);
   }
-  const body = stripRawWriteFileFences(full);'''
+'''
 if anchor not in s: raise SystemExit("tool-call DSML insertion anchor missing")
 s = s.replace(anchor, insert, 1)
 s = s.replace('if (low.includes("tool_call") || low.includes("dsml")) return true;', 'if (low.includes("tool_call") || low.includes("dsml") || /<\\s*function\\s*=/i.test(text)) return true;', 1)
