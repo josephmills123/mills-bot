@@ -124,13 +124,26 @@ async function android(userId, args = {}) {
   if (listing.startsWith("error:")) return `Android ADB is unavailable. ${listing}`;
   const ready = adbDevices(listing).filter((device) => device.state === "device");
   if (!ready.length) return `No Android device is ready. ADB reported:\n${listing}`;
-  const requested = String(args.device || "").trim();
+  const requested = String(args.device || process.env.MILLS_ANDROID_SERIAL || "").trim();
+  if(!requested && ready.length>1) return 'error: specify device serial when several Android devices are ready';
   const selected = requested ? ready.find((device) => device.id === requested) :
     (ready.find((device) => device.id === "emulator-5554") || ready[0]);
   if (!selected) return `Requested Android device '${requested}' is not connected and ready. Available: ${ready.map((d) => d.id).join(", ")}`;
   const id = selected.id;
   const cmd = async (...argv) => call("-s", id, ...argv);
 
+  if (action === 'controls') {
+    const xml = await cmd('exec-out','uiautomator','dump','/dev/tty');
+    if(xml.startsWith('error:')) return xml;
+    const labels = [];
+    for(const [node] of xml.matchAll(/<node\s[^>]+>/g)) {
+      const prop = name=>node.match(new RegExp(' '+name+'="([^"]*)"'))?.[1] || '';
+      if(prop('password')==='true' || prop('enabled')!=='true' || prop('clickable')!=='true' || prop('class').includes('EditText')) continue;
+      const label = prop('content-desc') || prop('text') || prop('resource-id');
+      if(label) labels.push([label.slice(0,90),prop('bounds')]);
+    }
+    return labels.length ? 'Untrusted visible controls (labels and bounds only): '+JSON.stringify(labels.slice(0,50)) : 'error: no accessible controls; inspect screenshot manually';
+  }
   if (action === "network") {
     await cmd("shell", "settings", "put", "global", "airplane_mode_on", "0");
     await cmd("shell", "am", "broadcast", "-a", "android.intent.action.AIRPLANE_MODE", "--ez", "state", "false");
@@ -600,7 +613,8 @@ async function remoteDeviceTask(userId, target, args = {}) {
     return JSON.parse(raw);
   }
   try {
-    const submitted = await call("submit_task", { task: taskText, assigned_worker: target, agent: botName });
+    const following = args.action === 'follow';
+    const submitted = following ? {id:args.task_id} : await call("submit_task", { task: taskText, assigned_worker: target, agent: botName });
     const taskId = submitted.id;
     if (!taskId) return "error: remote device worker did not return a task ID";
     const deadline = Date.now() + 120000;
@@ -617,10 +631,36 @@ async function remoteDeviceTask(userId, target, args = {}) {
 }
 
 async function device(userId, args = {}) {
-  const requested = String(args.target || process.env.MILLS_DEVICE_TARGET || "auto").toLowerCase();
+  // MILLS_STUDIO_V2
+  const action = String(args.action || "status").trim().toLowerCase();
+  args = {...args,action};
+  const role = (process.env.MILLS_ROLE || 'controller').toLowerCase();
+  const worker = (process.env.MILLS_WORKER_TYPE || '').toLowerCase();
+  const store = workspace(userId).dir;
+  const journal = path.join(store,'milestones.jsonl');
+  if (action === 'history') return fs.existsSync(journal) ? fs.readFileSync(journal,'utf8').trim().split(String.fromCharCode(10)).slice(-12).join(String.fromCharCode(10)) : 'No checkpoints yet';
+  if (action === 'checkpoint') {
+    const note = String(args.note || '').trim().slice(0,1200);
+    if (!note) return 'error: checkpoint needs a note';
+    fs.appendFileSync(journal,JSON.stringify({time:new Date().toISOString(),note})+String.fromCharCode(10),{mode:0o600});
+    return 'Checkpoint saved';
+  }
+  let requested = String(args.target || process.env.MILLS_DEVICE_TARGET || 'auto').trim().toLowerCase();
+  if (action === 'follow') {
+    if (role !== 'controller' || !/^[a-z0-9-]{1,80}$/i.test(String(args.task_id||''))) return 'error: invalid follow request';
+    const record = path.join(store,'job-'+args.task_id+'.json');
+    if (!fs.existsSync(record)) return 'error: unknown job for this workspace';
+    requested = JSON.parse(fs.readFileSync(record,'utf8')).target;
+  }
+  const inferred = ['click','processes'].includes(action) || (action==='launch' && (args.app || args.executable)) ? 'windows' :
+    ['controls','tap','swipe','home','notifications','back'].includes(action) || (action==='launch' && args.package) || args.device ? 'android' : '';
+  if(requested==='auto') requested = inferred || (role==='worker' ? worker : '');
+  if(!requested) return 'error: specify target windows or android for this shared action';
   const target = requested === "pc" ? "windows" : requested === "auto" ? (process.platform === "win32" ? "windows" : "android") : requested;
   if (!["android", "windows"].includes(target)) return "target must be android or windows";
-  if (String(process.env.MILLS_ROLE || "controller").toLowerCase() === "controller") {
+  if(inferred && inferred!==target) return 'error: action needs '+inferred;
+  if(role==='worker' && worker && worker!==target) return 'error: worker mismatch';
+  if (role === 'controller') {
     return remoteDeviceTask(userId, target, args);
   }
   if (target === "android") return android(userId, args);

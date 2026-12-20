@@ -1,0 +1,36 @@
+name: Mills Durable Engine Validation
+on:
+  push:
+    branches:
+      - feat/combined-mills-upgrade
+    paths:
+      - "src/durable_task_engine.js"
+      - "src/companion_gateway.js"
+      - "scripts/durable-engine-smoke.js"
+      - "scripts/upgrade-runtime-durable-engine.py"
+      - "companion/companion.js"
+      - ".github/workflows/mills-durable-engine-validation.yml"
+  workflow_dispatch:
+    inputs:
+      staging_only:
+        description: Run isolated durable-engine and gateway smoke tests
+        required: false
+        default: "true"
+jobs:
+  durable-engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Verify JavaScript syntax
+        run: |
+          node --check src/durable_task_engine.js
+          node --check src/companion_gateway.js
+          node --check scripts/durable-engine-smoke.js
+          node --check companion/companion.js
+          python -m py_compile scripts/upgrade-runtime-durable-engine.py
+      - name: Exercise persistence, leases, checkpoints, approvals, retries and gateway auth
+        run: timeout 45s node scripts/durable-engine-smoke.js

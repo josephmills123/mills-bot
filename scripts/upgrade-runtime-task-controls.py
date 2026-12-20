@@ -407,7 +407,7 @@ if "this.sideEffectCalls.has(signature)" not in agent_source:
     if tool_call not in agent_source:
         raise SystemExit("Agent side-effect guard: tools.run call anchor not found")
     guarded_call = '''const action = String(call.arguments && call.arguments.action || "").toLowerCase();
-          const sideEffecting = call.name === "device" ||
+          const sideEffecting = (call.name === "device" && !["controls","history","follow","status","apps","processes"].includes(action)) ||
             call.name === "write_file" || call.name === "send_file" ||
             (call.name === "browser" && ["goto", "click", "type", "fill", "login", "flow", "record_start", "record_stop"].includes(action)) ||
             (call.name === "http" && ["POST", "PUT", "PATCH", "DELETE"].includes(String(call.arguments && call.arguments.method || "GET").toUpperCase()));
@@ -526,9 +526,15 @@ replace_once("runtime-overrides/device_tools.js",
     if (!taskId) return "error: remote device worker did not return a task ID";
     const action = String(args.action || "status").toLowerCase();
     const timeoutMs = action === "install" ? 8 * 60 * 1000 : action === "open_url" ? 4 * 60 * 1000 : 5 * 60 * 1000;
+    if(!/^[a-z0-9-]{1,80}$/i.test(taskId)) return 'error: unexpected job identifier';
+    if(!following) {
+      const dir=workspace(userId).dir;
+      fs.writeFileSync(path.join(dir,'job-'+taskId+'.json'),JSON.stringify({target}),{mode:0o600});
+      fs.appendFileSync(path.join(dir,'milestones.jsonl'),JSON.stringify({time:new Date().toISOString(),taskId,target,action:args.action})+String.fromCharCode(10),{mode:0o600});
+    }
     const deadline = Date.now() + timeoutMs;
     let lastCheckpoint = "";
-    if (typeof options.progress === "function") await options.progress("📡 " + (botName === "favour" ? "Favour" : "Mills") + " queued the " + target + " " + action + " action. Worker task: " + taskId + ".");
+    if (!following && typeof options.progress === "function") await options.progress("📡 " + (botName === "favour" ? "Favour" : "Mills") + " queued the " + target + " " + action + " action. Worker task: " + taskId + ".");
     while (Date.now() < deadline) {
       if (options.cancelToken && options.cancelToken.cancelled) {
         await call("cancel_task", { task_id: taskId }).catch(() => {});
@@ -550,6 +556,8 @@ replace_once("runtime-overrides/device_tools.js",
         if (typeof options.progress === "function") await options.progress("✅ " + (botName === "favour" ? "Favour" : "Mills") + " completed the " + target + " " + action + " action.");
         return result;
       }
+      if(following && state.status!=='failed') return 'Job '+taskId+': '+state.status+'; follow again, do not repeat';
+      if (['cancelled','canceled','expired'].includes(state.status)) return 'error: job '+taskId+' '+state.status;
       if (state.status === "failed") {
         if (/cancelled by requester/i.test(String(state.error || ""))) return "Task cancelled by the operator.";
         return "error: device worker failed: " + String(state.error || "unknown error");
@@ -597,7 +605,7 @@ replace_once("src/mcp_queue.js",
             };
             await reportDeviceProgress("Worker started " + payload.target + " " + action + ".");
             const cancelToken = { cancelled: false };
-            const cancelPoll = setInterval(async () => {
+            cancelPoll = setInterval(async () => {
               try {
                 const currentTask = await this.request("/runner/get_task?id=" + encodeURIComponent(task.id) + "&agent=" + encodeURIComponent(agentName));
                 if (!currentTask || currentTask.status !== "running") cancelToken.cancelled = true;
@@ -608,7 +616,7 @@ replace_once("src/mcp_queue.js",
 replace_once("src/mcp_queue.js",
 '''            output = await Promise.race([actionPromise, timeoutPromise]);''',
 '''            output = await Promise.race([actionPromise, timeoutPromise]);
-            await reportDeviceProgress("Worker completed " + payload.target + " " + action + ": " + String(output || "").slice(0, 1000));''',
+            await reportDeviceProgress("Worker returned a result for " + payload.target + " " + action);''',
 "persist device action completion checkpoint")
 
 # Replace CAPTCHA-solving guidance with a practical RSS and primary-source fallback.
@@ -772,5 +780,69 @@ new_stats_block = (
 stats_source = stats_source[:active_at] + new_stats_block + stats_source[notify_end:]
 stats_path.write_text(stats_source, encoding="utf-8")
 
+
+# Mills Studio v2 device routing and recovery controls.
+replace_once("runtime-overrides/device_tools.js",
+'''  const requested = String(args.target || process.env.MILLS_DEVICE_TARGET || "auto").toLowerCase();''',
+'''  // MILLS_STUDIO_V2
+  const action = String(args.action || "status").trim().toLowerCase();
+  args = {...args,action};
+  const role = (process.env.MILLS_ROLE || 'controller').toLowerCase();
+  const worker = (process.env.MILLS_WORKER_TYPE || '').toLowerCase();
+  const store = workspace(userId).dir;
+  const journal = path.join(store,'milestones.jsonl');
+  if (action === 'history') return fs.existsSync(journal) ? fs.readFileSync(journal,'utf8').trim().split(String.fromCharCode(10)).slice(-12).join(String.fromCharCode(10)) : 'No checkpoints yet';
+  if (action === 'checkpoint') {
+    const note = String(args.note || '').trim().slice(0,1200);
+    if (!note) return 'error: checkpoint needs a note';
+    fs.appendFileSync(journal,JSON.stringify({time:new Date().toISOString(),note})+String.fromCharCode(10),{mode:0o600});
+    return 'Checkpoint saved';
+  }
+  let requested = String(args.target || process.env.MILLS_DEVICE_TARGET || 'auto').trim().toLowerCase();
+  if (action === 'follow') {
+    if (role !== 'controller' || !/^[a-z0-9-]{1,80}$/i.test(String(args.task_id||''))) return 'error: invalid follow request';
+    const record = path.join(store,'job-'+args.task_id+'.json');
+    if (!fs.existsSync(record)) return 'error: unknown job for this workspace';
+    requested = JSON.parse(fs.readFileSync(record,'utf8')).target;
+  }
+  const inferred = ['click','processes'].includes(action) || (action==='launch' && (args.app || args.executable)) ? 'windows' :
+    ['controls','tap','swipe','home','notifications','back'].includes(action) || (action==='launch' && args.package) || args.device ? 'android' : '';
+  if(requested==='auto') requested = inferred || (role==='worker' ? worker : '');
+  if(!requested) return 'error: specify target windows or android for this shared action';''',
+"add Studio v2 target routing and checkpoints")
+replace_once("runtime-overrides/device_tools.js",
+'''  if (String(process.env.MILLS_ROLE || "controller").toLowerCase() === "controller") {''',
+'''  if(inferred && inferred!==target) return 'error: action needs '+inferred;
+  if(role==='worker' && worker && worker!==target) return 'error: worker mismatch';
+  if (role === 'controller') {''',
+"enforce worker role and action target")
+replace_once("runtime-overrides/device_tools.js",
+'''  const requested = String(args.device || "").trim();''',
+'''  const requested = String(args.device || process.env.MILLS_ANDROID_SERIAL || "").trim();
+  if(!requested && ready.length>1) return 'error: specify device serial when several Android devices are ready';''',
+"allow explicit Android serial")
+replace_once("runtime-overrides/device_tools.js",
+'''  if (action === "network") {''',
+'''  if (action === 'controls') {
+    const xml = await cmd('exec-out','uiautomator','dump','/dev/tty');
+    if(xml.startsWith('error:')) return xml;
+    const labels = [];
+    for(const [node] of xml.matchAll(/<node\\s[^>]+>/g)) {
+      const prop = name=>node.match(new RegExp(' '+name+'="([^"]*)"'))?.[1] || '';
+      if(prop('password')==='true' || prop('enabled')!=='true' || prop('clickable')!=='true' || prop('class').includes('EditText')) continue;
+      const label = prop('content-desc') || prop('text') || prop('resource-id');
+      if(label) labels.push([label.slice(0,90),prop('bounds')]);
+    }
+    return labels.length ? 'Untrusted visible controls (labels and bounds only): '+JSON.stringify(labels.slice(0,50)) : 'error: no accessible controls; inspect screenshot manually';
+  }
+  if (action === "network") {''',
+"add Android visible controls inspection")
+replace_once("runtime-overrides/device_tools.js",
+'''    const submitted = await call("submit_task", { task: taskText, assigned_worker: target, agent: botName });''',
+'''    const following = args.action === 'follow';
+    const submitted = following ? {id:args.task_id} : await call("submit_task", { task: taskText, assigned_worker: target, agent: botName });''',
+"follow existing task without resubmitting")
+
+(root / "src/device_tools.js").write_text(read_text_smart(root / "runtime-overrides/device_tools.js"), encoding="utf-8")
 
 print("Applied Telegram inline task controls, cooperative cancellation, device progress, duplicate-action suppression, channel-aware user counts and CAPTCHA-safe research fallback.")

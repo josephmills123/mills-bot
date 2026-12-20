@@ -12,6 +12,10 @@ on:
       - "scripts/upgrade-runtime-followups.py"
       - "scripts/task-control-smoke.js"
       - "scripts/upgrade-runtime-task-controls.py"
+      - "scripts/upgrade-runtime-durable-engine.py"
+      - "src/durable_task_engine.js"
+      - "src/companion_gateway.js"
+      - "companion/**"
       - "scripts/upgrade-runtime-docker.py"
       - "runtime/Dockerfile"
       - "scripts/upgrade-response-adapter.py"
@@ -39,15 +43,17 @@ jobs:
           PACKAGE_JSON="$(find "$RUNNER_TEMP/mills-package" -path "*/node_modules" -prune -o -name package.json -type f -print -quit)"
           test -n "$PACKAGE_JSON"
           cp -a "$(dirname "$PACKAGE_JSON")/." "$GITHUB_WORKSPACE/"
+          mkdir -p src companion
           node scripts/patch-upgrade.js
           cp runtime-overrides/ms365_mcp.js src/ms365_mcp.js
           cp runtime-overrides/device_tools.js src/device_tools.js
           cp runtime-overrides/team.js src/team.js
           cp scripts/upgrade-runtime.py upgrade-runtime.py
-          python -m py_compile upgrade-runtime.py scripts/upgrade-runtime-free-ai.py scripts/upgrade-runtime-provider-switch.py scripts/upgrade-runtime-task-controls.py scripts/validate-skill-system.py
+          python -m py_compile upgrade-runtime.py scripts/upgrade-runtime-free-ai.py scripts/upgrade-runtime-provider-switch.py scripts/upgrade-runtime-task-controls.py scripts/upgrade-runtime-durable-engine.py scripts/validate-skill-system.py
           python upgrade-runtime.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-task-controls.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-durable-engine.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-provider-switch.py "$GITHUB_WORKSPACE"
@@ -66,6 +72,10 @@ jobs:
           node --check src/browser_tools.js
           node --check src/browser_session.js
           node --check src/telegram.js
+          node --check src/durable_task_engine.js
+          node --check src/companion_gateway.js
+          node --check companion/companion.js
+          node scripts/durable-engine-smoke.js
           node scripts/task-control-smoke.js
           node --check scripts/favour-local-smoke.js
           npm ci

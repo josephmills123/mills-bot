@@ -1,0 +1,25 @@
+name: Mills Control Plane Build
+on:
+  push:
+    branches: [feat/combined-mills-upgrade]
+    paths:
+      - "control-plane/**"
+      - ".github/workflows/mills-control-plane-validation.yml"
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: control-plane
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: control-plane/package.json
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build dashboard
+        run: npm run build
