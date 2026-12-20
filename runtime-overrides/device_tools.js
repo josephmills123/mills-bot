@@ -574,7 +574,7 @@ async function windows(userId, args = {}) {
   if (action === "launch") env.MILLS_DEVICE_TARGET = String(args.app || args.executable || (["windows", "pc", "android", "auto"].includes(String(args.target || "").toLowerCase()) ? "" : args.target) || "");
   if (action === "install") env.MILLS_DEVICE_TARGET = String(args.package || args.id || "");
   const result = await new Promise((resolve) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", PS], {
-    env, windowsHide: true, timeout: action === "install" ? 300000 : TIMEOUT, maxBuffer: 12 * 1024 * 1024, encoding: "utf8",
+    env, windowsHide: true, timeout: action === "install" ? 300000 : action === "open_url" ? 90000 : TIMEOUT, maxBuffer: 12 * 1024 * 1024, encoding: "utf8",
   }, (err, stdout, stderr) => {
     const out = [stdout, stderr].filter(Boolean).join("\n").trim();
     if (err) return resolve(`error: ${err.message}${out ? `\n${out}` : ""}`);
