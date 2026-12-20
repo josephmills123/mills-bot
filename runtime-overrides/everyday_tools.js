@@ -4,7 +4,7 @@ const path = require("path");
 const config = require("./config");
 const USER_AGENT = "UnknownTech-Mills/1.0 (+https://eunknowntech.com)";
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig;
-const PHONE_RE = /(?:\+?1[\s.-]?)?(?:\(?\d{3}\)?[\s.-]?)\d{3}[\s.-]?\d{4}/g;
+const PHONE_RE = /\+?\d[\d\s().-]{6,}\d/g;
 function clean(value, max = 300) { return String(value || "").replace(/\s+/g, " ").trim().slice(0, max); }
 function decode(value) {
   return String(value || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16))).replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
@@ -28,7 +28,10 @@ function extractContacts(html) {
     const phone = decodeURIComponent(match[1]).replace(/[^\d+]/g, "");
     if (phone.replace(/\D/g, "").length >= 10) phones.add(phone);
   }
-  for (const match of source.matchAll(PHONE_RE)) if (match[0].replace(/\D/g, "").length >= 10) phones.add(match[0].trim());
+  for (const match of source.matchAll(PHONE_RE)) {
+    const digits = match[0].replace(/\D/g, "");
+    if (digits.length >= 8 && digits.length <= 15) phones.add(match[0].trim());
+  }
   return { emails: [...emails].slice(0, 8), phones: [...phones].slice(0, 8) };
 }
 function htmlLinks(html, base) {
