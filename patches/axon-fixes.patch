@@ -94,6 +94,34 @@ index 6e45765..ff7a261 100644
          if (call.name === "send_file" && !toolExecutionFailed && !failed) files.push(output);
  
          // A picture this call produced becomes something the model can see on
+diff --git a/src/browser_runner.js b/src/browser_runner.js
+index 5a97437..75cc512 100644
+--- a/src/browser_runner.js
++++ b/src/browser_runner.js
+@@ -107,7 +107,22 @@ const recordOptions = p.record
+       return;
+     }
+ 
+-    const res = await perform(page, ctx, { workspace: p.workspace, action: p.action, url: p.url, selector: p.selector, text: p.text, key: p.key, ms: p.ms, code: p.code, fields: p.fields, submit: p.submit, screenshot: p.screenshot, fullPage: p.fullPage, waitUntil: p.waitUntil, timeout: p.timeout, kind: p.kind, term: p.term, x: p.x, y: p.y, nx: p.nx, ny: p.ny, px: p.px, py: p.py, hold: p.hold, from: p.from, times: p.times, steps: p.steps });
++    // A page that is still navigating tears its execution context down under a
++    // read, and the error ("Execution context was destroyed") looks like a
++    // broken browser when it is really "ask again in a second". One retry after
++    // the navigation settles turns that into a normal result.
++    const performStable = async (step) => {
++      try {
++        return await perform(page, ctx, step);
++      } catch (e) {
++        const text = String(e && e.message || e);
++        if (!/Execution context was destroyed|Target closed|detached from frame|Cannot find context/i.test(text)) throw e;
++        await page.waitForLoadState("domcontentloaded", { timeout: 10000 }).catch(() => {});
++        await new Promise((resolve) => setTimeout(resolve, 500));
++        return perform(page, ctx, step);
++      }
++    };
++    const res = await performStable({ workspace: p.workspace, action: p.action, url: p.url, selector: p.selector, text: p.text, key: p.key, ms: p.ms, code: p.code, fields: p.fields, submit: p.submit, screenshot: p.screenshot, fullPage: p.fullPage, waitUntil: p.waitUntil, timeout: p.timeout, kind: p.kind, term: p.term, x: p.x, y: p.y, nx: p.nx, ny: p.ny, px: p.px, py: p.py, hold: p.hold, from: p.from, times: p.times, steps: p.steps });
+ 
+     // remember where this session ended up, for the next call
+ 
 diff --git a/src/browser_tools.js b/src/browser_tools.js
 index 24bd165..c955838 100644
 --- a/src/browser_tools.js
