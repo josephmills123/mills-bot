@@ -34,7 +34,7 @@ index 8968cee..c44dbc2 100644
  Windows desktop examples:
  ```tool_call
 diff --git a/src/agent.js b/src/agent.js
-index 6e45765..e84565c 100644
+index 6e45765..d046c0e 100644
 --- a/src/agent.js
 +++ b/src/agent.js
 @@ -19,6 +19,29 @@ const vision = require("./vision");
@@ -105,18 +105,22 @@ index 6e45765..e84565c 100644
  
        if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled(files);
        const reply = result.text || "";
-@@ -491,9 +527,16 @@ class Agent {
+@@ -491,9 +527,20 @@ class Agent {
            const verbs = { write_file: "saved file", send_file: "sent file", image: "generated or edited image", video: "processed video", imgproc: "processed image", pack: "created archive", device: "completed device action" };
            if (detail) await this.emitProgress(persona + " · Successfully " + (verbs[call.name] || "completed task") + ": " + detail.slice(0, 180));
          }
 -        this.state.history.push({ role: "tool", content: trimmed });
++        // A remote worker that is still running is neither success nor failure.
++        const pending = /^PENDING:/i.test(trimmed);
 +        const broke = toolExecutionFailed || failed;
 +        // Tell the model the call failed, in the same message as the output.
 +        // Without this it reads "unknown action" as a step it completed and
 +        // goes on to the next thing, which is how a task drifts into nonsense.
-+        const correction = broke
-+          ? "\n[this call did not succeed. Do not report it as done. Fix the arguments or choose a different tool, then check the result before continuing.]"
-+          : "";
++        const correction = pending
++          ? "\n[this is NOT finished - the worker is still running it. Do not tell the person it is done. Either check it again with task_status, or say plainly that it is still in progress.]"
++          : broke
++            ? "\n[this call did not succeed. Do not report it as done. Fix the arguments or choose a different tool, then check the result before continuing.]"
++            : "";
 +        this.state.history.push({ role: "tool", content: trimmed + correction });
          results.push([call.name, trimmed]);
 -        await this.emitProgress((toolExecutionFailed || failed ? "⚠️ Tool failed: " : "✅ Tool result: ") + call.name + " — " + String(trimmed).replace(/\s+/g, " ").slice(0, 180) + (toolExecutionFailed || failed ? " Retrying with recovery." : " Continuing the task."));
@@ -536,7 +540,7 @@ index bfa5b87..de2e2c6 100644
      grant_type: "refresh_token",
    });
 diff --git a/src/device_tools.js b/src/device_tools.js
-index c22d56f..10a70c8 100644
+index c22d56f..ed993f4 100644
 --- a/src/device_tools.js
 +++ b/src/device_tools.js
 @@ -116,6 +116,37 @@ async function sendTelegramPhoto(file, args = {}) {
@@ -712,7 +716,42 @@ index c22d56f..10a70c8 100644
  }
  
  const PS = String.raw`
-@@ -717,4 +855,4 @@ async function device(userId, args = {}) {
+@@ -668,6 +806,20 @@ async function remoteDeviceTask(userId, target, args = {}) {
+   if (String(args.action || "").toLowerCase() === "screenshot" && !chatId) {
+     return "error: screenshot delivery needs an active Telegram chat";
+   }
++  // Checking a task that was already submitted: no new task is created.
++  if (String(args.action || "").toLowerCase() === "task_status") {
++    const id = String(args.task_id || "").trim();
++    if (!id) return "error: give the task_id to check";
++    try {
++      const state = await callOnce("get_task", { id });
++      if (state.status === "completed") return String(state.result || "Device action completed.");
++      if (state.status === "failed") return "error: device worker failed: " + String(state.error || "unknown error");
++      return "PENDING: device task " + id + " is still " + String(state.status || "running") + ". Not finished yet.";
++    } catch (error) {
++      return "error: could not check device task " + id + ": " + String(error.message || error);
++    }
++  }
++
+   const payloadArgs = { ...args, target, bot_name: botName, ...(chatId ? { chat_id: chatId } : {}) };
+   if (String(args.action || "").toLowerCase() === "launch" && args.target && !["android", "windows", "pc", "auto"].includes(String(args.target).toLowerCase())) payloadArgs.app = args.app || args.executable || args.target;
+   const payload = { target, args: payloadArgs };
+@@ -700,7 +852,12 @@ async function remoteDeviceTask(userId, target, args = {}) {
+       if (state.status === "completed") return String(state.result || "Device action completed.");
+       if (state.status === "failed") return "error: device worker failed: " + String(state.error || "unknown error");
+     }
+-    return "Device worker is still processing task " + taskId + ". The task remains queued/running and can be checked without repeating it.";
++    // PENDING is a distinct outcome, not success: the worker is still running.
++    // It is prefixed so the agent and the Telegram status cannot report it as
++    // finished, and it carries the id so it can be checked without resubmitting.
++    return "PENDING: device task " + taskId + " is still running on the " + target +
++      " worker. It is NOT finished. Check it with {\"target\":\"" + target + "\",\"action\":\"task_status\",\"task_id\":\"" + taskId + "\"} " +
++      "instead of repeating the action, and tell the person it is still in progress.";
+   } catch (error) {
+     return "error: remote " + target + " worker request failed: " + String(error.message || error);
+   }
+@@ -717,4 +874,4 @@ async function device(userId, args = {}) {
    return windows(userId, args);
  }
  
@@ -870,7 +909,7 @@ index ce8c86f..81aa1c5 100644
    }
  
 diff --git a/start.js b/start.js
-index 93bb4bd..f15228f 100644
+index 93bb4bd..7846ea7 100644
 --- a/start.js
 +++ b/start.js
 @@ -26,6 +26,7 @@ const { Control, HELP } = require("./src/control");
@@ -1013,7 +1052,33 @@ index 93bb4bd..f15228f 100644
            quickClient.maxRetries = 1;
            const quickAgent = new Agent(quickClient, quickUserId);
            const quickResult = await quickAgent.turn(
-@@ -1159,15 +1226,27 @@ class MillsWA {
+@@ -1062,7 +1129,13 @@ class MillsWA {
+             pauseToken: this.activeTelegramTasks.get(userId)?.pauseToken,
+             progress: (stage) => telegram.sendText(chatId, String(stage || ""))
+           }) || "Device task submitted.");
+-          await telegram.sendText(chatId, result);
++          // A queued task is not a finished one: remember it, so the status
++          // message under the reply says so instead of "✅ Task finished".
++          if (/^PENDING:/i.test(result)) {
++            const active = this.activeTelegramTasks.get(userId);
++            if (active) active.pendingDevice = result.slice(0, 300);
++          }
++          await telegram.sendText(chatId, result.replace(/^PENDING:\s*/i, "⏳ "));
+           return;
+         }
+         const agent = new Agent(this.getAgentClient(botName), userId, {
+@@ -1138,7 +1211,9 @@ class MillsWA {
+         if (finishedTask && finishedTask.statusMessageId && typeof telegram.editText === "function") {
+           const finalLabel = finishedTask.cancelToken && finishedTask.cancelToken.cancelled
+             ? "🛑 Task stopped or superseded. The newer instruction takes priority."
+-            : "✅ Task finished. The final response is above.";
++            : finishedTask.pendingDevice
++              ? "⏳ Still running on the device worker - not finished. " + String(finishedTask.pendingDevice).replace(/^PENDING:\s*/i, "").slice(0, 200)
++              : "✅ Task finished. The final response is above.";
+           await telegram.editText(chatId, finishedTask.statusMessageId, finalLabel, { reply_markup: { inline_keyboard: [] } }).catch(() => {});
+         }
+         this.activeTelegramTasks.delete(userId);
+@@ -1159,15 +1234,27 @@ class MillsWA {
      const telegram = this.telegramBots.get(String(botName || "mills").toLowerCase()) || this.telegram;
      const chatId = query && query.message && query.message.chat && query.message.chat.id;
      const userId = String(query && query.from && query.from.id || "");
@@ -1045,7 +1110,7 @@ index 93bb4bd..f15228f 100644
        return;
      }
      if (data.startsWith("provider:")) {
-@@ -1197,7 +1276,7 @@ class MillsWA {
+@@ -1197,7 +1284,7 @@ class MillsWA {
        return;
      }
  
@@ -1054,7 +1119,7 @@ index 93bb4bd..f15228f 100644
      if (!telegram || chatId === undefined || !userId) return;
  
      const editStatus = async (text, keepButtons = true) => {
-@@ -1251,7 +1330,7 @@ class MillsWA {
+@@ -1251,7 +1338,7 @@ class MillsWA {
          await editStatus("▶️ Continuing from the current checkpoint.");
          return;
        }
@@ -1063,7 +1128,7 @@ index 93bb4bd..f15228f 100644
        if (session && session.active_task && session.active_task.status === "paused") {
          await this.incomingTelegram({
            chatId, userId, text: "continue", botName: String(botName || "mills").toLowerCase(),
-@@ -1262,6 +1341,18 @@ class MillsWA {
+@@ -1262,6 +1349,18 @@ class MillsWA {
        }
        return telegram.sendText(chatId, "There is no paused task to continue.");
      }
@@ -1082,7 +1147,7 @@ index 93bb4bd..f15228f 100644
    }
  
    async prepareTelegramPrompt(message, userId) {
-@@ -1522,14 +1613,18 @@ class MillsWA {
+@@ -1522,14 +1621,18 @@ class MillsWA {
      try {
        if (action === "promote" || action === "demote") {
          const parts = args.split(/\s+/).filter(Boolean);
@@ -1104,7 +1169,7 @@ index 93bb4bd..f15228f 100644
              return true;
            }
          }
-@@ -1567,7 +1662,7 @@ class MillsWA {
+@@ -1567,7 +1670,7 @@ class MillsWA {
        }
        if (action === "addadmin") {
          const parts = args.split(/\s+/).filter(Boolean);
@@ -1113,7 +1178,7 @@ index 93bb4bd..f15228f 100644
          const entry = access.addAdmin(parts[0], parts[1]);
          await send("🛡️ Telegram user " + entry.id + " is now an administrator (" + (entry.permanent ? "permanent" : "expires " + new Date(entry.expiresAt).toISOString()) + ").");
          return true;
-@@ -1580,16 +1675,27 @@ class MillsWA {
+@@ -1580,16 +1683,27 @@ class MillsWA {
        }
        if (["listadmins", "telegramadmins"].includes(action)) {
          const admins = access.listAdmins();
@@ -1145,7 +1210,7 @@ index 93bb4bd..f15228f 100644
          const expiry = entry.permanent ? "no expiry" : "expires " + new Date(entry.expiresAt).toISOString();
          await send("✅ Telegram user " + entry.id + " added (" + expiry + "). They can now use Mills and Favour, but do not have admin privileges.");
          return true;
-@@ -1614,8 +1720,8 @@ class MillsWA {
+@@ -1614,8 +1728,8 @@ class MillsWA {
      }
    }
  
@@ -1156,7 +1221,7 @@ index 93bb4bd..f15228f 100644
  
      switch (name) {
        case "/start":
-@@ -1623,12 +1729,47 @@ class MillsWA {
+@@ -1623,12 +1737,47 @@ class MillsWA {
          await this.control.notify(HELP);
          return;
  
@@ -1205,7 +1270,7 @@ index 93bb4bd..f15228f 100644
              reply_markup: { inline_keyboard: [
                [{ text: "⚙️ Default rotation", callback_data: "provider:default" }],
                [{ text: "🧩 Uncensored (Inferway first)", callback_data: "provider:inferway" }],
-@@ -1644,16 +1785,17 @@ class MillsWA {
+@@ -1644,16 +1793,17 @@ class MillsWA {
          }
          if (parsed.provider === "status") {
            const client = this.getAgentClient(botName);
@@ -1227,7 +1292,7 @@ index 93bb4bd..f15228f 100644
          } catch (error) {
            await this.control.notify("❌ Provider switch failed: " + String(error && error.message || error));
          }
-@@ -1960,6 +2102,7 @@ class MillsWA {
+@@ -1960,6 +2110,7 @@ class MillsWA {
    async shutdown(signal) {
      log(`${signal}, shutting down`);
      try {
