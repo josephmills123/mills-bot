@@ -39,7 +39,7 @@ function load() {
   try {
     const value = JSON.parse(fs.readFileSync(FILE, "utf8"));
     return { enabled: Boolean(value.enabled), users: value.users && typeof value.users === "object" ? value.users : {}, admins: value.admins && typeof value.admins === "object" ? value.admins : {} };
-  } catch { return { enabled: false, users: {} }; }
+  } catch { return { enabled: false, users: {}, admins: {} }; }
 }
 function save(value) {
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
