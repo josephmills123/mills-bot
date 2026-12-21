@@ -249,7 +249,7 @@ if "async handleTelegramAccessCommand(" not in start_source:
     if command_at < 0:
         raise SystemExit("Telegram user access: command method anchor missing")
     access_method = r'''  async handleTelegramAccessCommand(text, actorId, send, context = {}) {
-    const match = String(text || "").trim().match(/^\/(adduser|addtelegram|removeuser|rmuser|rmtelegram|listusers|telegramusers|addadmin|removeadmin|rmadmin|listadmins|telegramadmins|promote|demote)\b(?:\s+(.+))?$/i);
+    const match = String(text || "").trim().match(/^\/?(adduser|addtelegram|removeuser|rmuser|rmtelegram|listusers|telegramusers|addadmin|removeadmin|rmadmin|listadmins|telegramadmins|promote|demote)\b(?:\s+(.+))?$/i);
     if (!match) return false;
     const access = require("./src/telegram_access");
     if (!access.isAdmin(actorId)) {
