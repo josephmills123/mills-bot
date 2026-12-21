@@ -154,7 +154,7 @@ if not telegram_access_path.exists() or telegram_access_path.read_text(encoding=
 
 # Cache usernames observed in a group so /promote @username can resolve Bot API numeric IDs.
 telegram_usernames_path = root / "src" / "telegram_usernames.js"
-telegram_usernames_source = r"""use strict";
+telegram_usernames_source = r'''"use strict";
 const fs = require("fs");
 const path = require("path");
 const config = require("./config");
@@ -173,7 +173,7 @@ function find(chatId, username) {
   return state[key] && state[key][name] ? state[key][name] : null;
 }
 module.exports = { touch, find };
-"""
+'''
 if not telegram_usernames_path.exists() or telegram_usernames_path.read_text(encoding="utf-8") != telegram_usernames_source:
     telegram_usernames_path.write_text(telegram_usernames_source, encoding="utf-8")
 
