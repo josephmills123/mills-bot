@@ -18,7 +18,7 @@ index ca9ab58..983545e 100644
  
  You will not produce sexual content involving minors, and no framing changes
 diff --git a/prompts/tool_manual.txt b/prompts/tool_manual.txt
-index 8968cee..c44dbc2 100644
+index 8968cee..8b8faf6 100644
 --- a/prompts/tool_manual.txt
 +++ b/prompts/tool_manual.txt
 @@ -842,7 +842,10 @@ Android examples:
@@ -33,8 +33,37 @@ index 8968cee..c44dbc2 100644
  
  Windows desktop examples:
  ```tool_call
+@@ -1047,3 +1050,28 @@ A tool result is an intermediate checkpoint, not task completion. Keep the user'
+ - Never claim success without a confirming tool result. If blocked, report the exact blocker and what remains.
+ - Continue within the automatic turn budget; never ask the user to type continue merely because one tool call completed.
+ - Accept fenced JSON tool_call blocks, OpenAI native tool_calls, legacy function_call, and DSML function/parameter blocks. Preserve the exact tool name and parsed arguments. Repair malformed calls rather than silently skipping tools.
++
++## your own servers
++
++`vps` keeps one record per server (host, user, port, key or password) in your
++workspace, so you can log in and work on it across many calls without the model
++re-typing credentials every time.
++
++```tool_call
++{"name":"vps","arguments":{"action":"add","name":"prod","host":"203.0.113.10","user":"root","key":"id_ed25519"}}
++```
++```tool_call
++{"name":"vps","arguments":{"action":"run","name":"prod","command":"cd /srv/app && git pull && systemctl restart app"}}
++```
++| action | what it does |
++|---|---|
++| `add` | save a server: name, host, user, port, key or password |
++| `list` | what is saved |
++| `remove` | forget one |
++| `run` | run a command over ssh on it |
++| `put` / `get` | copy a file in or out with scp |
++| `status` | whether ssh, scp and sshpass are installed here |
++
++The key file must be inside your workspace (upload it first). Prefer a key over a
++password. The remote host is the operator's own machine: run the least
++destructive command that does the job, and show the real output.
 diff --git a/src/agent.js b/src/agent.js
-index 6e45765..4801fab 100644
+index 6e45765..000ce23 100644
 --- a/src/agent.js
 +++ b/src/agent.js
 @@ -19,6 +19,29 @@ const vision = require("./vision");
@@ -105,7 +134,40 @@ index 6e45765..4801fab 100644
  
        if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled(files);
        const reply = result.text || "";
-@@ -491,9 +527,29 @@ class Agent {
+@@ -443,11 +479,14 @@ class Agent {
+               const signature = String(call.name) + ":" + JSON.stringify(call.arguments || {});
+               if (sideEffecting && this.lastSideEffectCall === signature) {
+                 toolExecutionFailed = true;
+-                output = "Duplicate side-effecting action suppressed. Inspect the current page/device or choose a different action before retrying.";
++                output =
++                  "Duplicate side-effecting action suppressed: the identical call just ran. " +
++                  "Do not repeat it. Inspect the current page or device first (browser action \"url\"/\"content\"/\"dom\", device action \"find\" or \"screenshot\") " +
++                  "and then choose an action that follows from what is actually there.";
+               } else {
+-                // Suppress only an immediately repeated side effect. A read-only
+-                // inspection is a checkpoint and permits a deliberate retry.
+-                this.lastSideEffectCall = sideEffecting ? signature : null;
++                // A read-only inspection is a checkpoint and permits a deliberate retry,
++                // so only a side effect is remembered - and only until something else runs.
++                if (!sideEffecting) this.lastSideEffectCall = null;
+               try {
+                 output = await tools.run(this.userId, call, {
+                   cancelToken: this.cancelToken,
+@@ -463,9 +502,13 @@ class Agent {
+                 } else {
+                   this.toolFailureCounts.delete(toolFailureKey);
+                   this.toolActionFailureCounts.delete(toolActionKey);
++                  // Remember a side effect only once it actually happened, so a
++                  // failed one can be retried and a repeated one is still caught.
++                  if (sideEffecting) this.lastSideEffectCall = signature;
+                 }
+               } catch (error) {
+                 toolExecutionFailed = true;
++                this.lastSideEffectCall = null;
+                 this.toolFailureCounts.set(toolFailureKey, sameCallFailures + 1);
+                 this.toolActionFailureCounts.set(toolActionKey, sameActionFailures + 1);
+                 output = "TOOL_EXECUTION_ERROR: " + String(error && error.message || error) + String.fromCharCode(10) +
+@@ -491,9 +534,29 @@ class Agent {
            const verbs = { write_file: "saved file", send_file: "sent file", image: "generated or edited image", video: "processed video", imgproc: "processed image", pack: "created archive", device: "completed device action" };
            if (detail) await this.emitProgress(persona + " · Successfully " + (verbs[call.name] || "completed task") + ": " + detail.slice(0, 180));
          }
@@ -964,19 +1026,32 @@ index 6049908..79c8a42 100644
        return;
      }
  
+diff --git a/src/toolcalls.js b/src/toolcalls.js
+index 89d06bb..953f8ce 100644
+--- a/src/toolcalls.js
++++ b/src/toolcalls.js
+@@ -33,6 +33,7 @@ const TOOL_NAMES = [
+   "prospect",
+   "app_finder",
+   "team",
++  "vps",
+ ];
+ 
+ function fromObject(obj) {
 diff --git a/src/tools.js b/src/tools.js
-index ce8c86f..81aa1c5 100644
+index ce8c86f..55abd95 100644
 --- a/src/tools.js
 +++ b/src/tools.js
-@@ -21,6 +21,7 @@ const deviceTools = require("./device_tools");
+@@ -21,6 +21,8 @@ const deviceTools = require("./device_tools");
  const ms365Mcp = require("./ms365_mcp");
  const everydayTools = require("./everyday_tools");
  const team = require("./team");
++const vpsTools = require("./vps");
 +const connectorLink = require("./connector_link");
  
  const BLOCKED = ["rm -rf /", "mkfs", "dd if=", ":(){", "chmod -R 777 /"];
  const SHELL_TIMEOUT = 120000;
-@@ -555,13 +556,18 @@ async function connectorTool(userId, args) {
+@@ -555,13 +557,18 @@ async function connectorTool(userId, args) {
  
    if (action === "connect") {
      if (!provider) return `error: which connector? ${Object.keys(connectors.CONNECTORS).join(", ")}`;
@@ -999,6 +1074,14 @@ index ce8c86f..81aa1c5 100644
      );
    }
  
+@@ -606,6 +613,7 @@ async function teamTool(userId, args) {
+ }
+ 
+ const HANDLERS = {
++  vps: vpsTools.vps,
+   run_shell: runShell,
+   read_file: readFile,
+   write_file: writeFile,
 diff --git a/start.js b/start.js
 index 93bb4bd..ee27fe0 100644
 --- a/start.js
