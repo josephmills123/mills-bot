@@ -131,3 +131,9 @@ need("start.js", /getChatMember/, "Promotion must inspect the bot's own rights b
 need("start.js", /can_promote_members/, "Promotion must require the bot's can_promote_members right");
 need("start.js", /action === "promote" \? botMember\[right\] === true/, "Promotions must grant only rights the bot itself holds");
 need("start.js", /action === "demote"/, "Telegram demotion command must be supported");
+
+need("start.js", /telegram_usernames.*find\(chatId, targetId\)/, "Telegram promotion must resolve a previously observed @username in the same chat");
+need("start.js", /targetUserId: message\.reply_to_message/, "Reply-to-message promotion must use the replied user's numeric Telegram ID");
+need("start.js", /telegram_usernames.*touch\(chatId, message\.from/, "Telegram messages must update the per-chat username cache");
+need("start.js", /I can't resolve that username in this group yet/, "Unknown usernames must fail clearly instead of guessing an ID");
+need("start.js", /Use \/" \+ action \+ " @username/, "Promotion help must advertise username and reply syntax");
