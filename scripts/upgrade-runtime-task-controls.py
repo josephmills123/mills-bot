@@ -23,6 +23,17 @@ def replace_once(rel, old, new, label):
     if new in source:
         return
     if old not in source:
+        # The base runtime may already contain an equivalent Telegram task-control
+        # block from an earlier patcher. Treat that as an idempotent success rather
+        # than aborting the entire extraction/startup pipeline.
+        if (
+            label == "support pause continue and reliable stop from typed Telegram controls"
+            and "const pauseRequest =" in source
+            and "const continueRequest =" in source
+            and "Stop requested." in source
+        ):
+            print("INFO: typed Telegram pause/continue/stop controls already exist; skipping duplicate patch")
+            return
         raise SystemExit(f"{label}: expected source anchor not found in {rel}")
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
 
