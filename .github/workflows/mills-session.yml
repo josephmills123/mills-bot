@@ -235,7 +235,19 @@ jobs:
           sudo chmod +x /usr/local/bin/cloudflared
           echo "CONNECTOR_REDIRECT_BASE=${CONNECTOR_PUBLIC_URL}" >> "$GITHUB_ENV"
           if [ -n "${CLOUDFLARE_TUNNEL_TOKEN:-}" ]; then
-            nohup cloudflared tunnel run --token "$CLOUDFLARE_TUNNEL_TOKEN" > "$RUNNER_TEMP/cloudflared.log" 2>&1 &
+            # The token carries the tunnel id but no ingress rules, so they are
+            # written here: the public hostname goes to the bot's callback port.
+            HOSTNAME_ONLY="${CONNECTOR_PUBLIC_URL#https://}"
+            HOSTNAME_ONLY="${HOSTNAME_ONLY#http://}"
+            HOSTNAME_ONLY="${HOSTNAME_ONLY%%/*}"
+            CFG="$RUNNER_TEMP/cloudflared.yml"
+            {
+              echo "ingress:"
+              echo "  - hostname: ${HOSTNAME_ONLY}"
+              echo "    service: http://localhost:${CONNECTOR_PORT:-8080}"
+              echo "  - service: http_status:404"
+            } > "$CFG"
+            nohup cloudflared tunnel --config "$CFG" run --token "$CLOUDFLARE_TUNNEL_TOKEN" > "$RUNNER_TEMP/cloudflared.log" 2>&1 &
           else
             echo "No tunnel token: a quick tunnel's URL changes every run."
             nohup cloudflared tunnel --url "http://localhost:${CONNECTOR_PORT:-8080}" > "$RUNNER_TEMP/cloudflared.log" 2>&1 &
