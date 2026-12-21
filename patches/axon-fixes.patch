@@ -34,7 +34,7 @@ index 8968cee..c44dbc2 100644
  Windows desktop examples:
  ```tool_call
 diff --git a/src/agent.js b/src/agent.js
-index 6e45765..7e6d592 100644
+index 6e45765..ff7a261 100644
 --- a/src/agent.js
 +++ b/src/agent.js
 @@ -19,6 +19,29 @@ const vision = require("./vision");
@@ -75,6 +75,48 @@ index 6e45765..7e6d592 100644
        await this.waitWhilePaused();
        if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled(files);
  
+@@ -491,9 +515,16 @@ class Agent {
+           const verbs = { write_file: "saved file", send_file: "sent file", image: "generated or edited image", video: "processed video", imgproc: "processed image", pack: "created archive", device: "completed device action" };
+           if (detail) await this.emitProgress(persona + " · Successfully " + (verbs[call.name] || "completed task") + ": " + detail.slice(0, 180));
+         }
+-        this.state.history.push({ role: "tool", content: trimmed });
++        const broke = toolExecutionFailed || failed;
++        // Tell the model the call failed, in the same message as the output.
++        // Without this it reads "unknown action" as a step it completed and
++        // goes on to the next thing, which is how a task drifts into nonsense.
++        const correction = broke
++          ? "\n[this call did not succeed. Do not report it as done. Fix the arguments or choose a different tool, then check the result before continuing.]"
++          : "";
++        this.state.history.push({ role: "tool", content: trimmed + correction });
+         results.push([call.name, trimmed]);
+-        await this.emitProgress((toolExecutionFailed || failed ? "⚠️ Tool failed: " : "✅ Tool result: ") + call.name + " — " + String(trimmed).replace(/\s+/g, " ").slice(0, 180) + (toolExecutionFailed || failed ? " Retrying with recovery." : " Continuing the task."));
++        await this.emitProgress((broke ? "⚠️ Tool failed: " : "✅ Tool result: ") + call.name + " — " + String(trimmed).replace(/\s+/g, " ").slice(0, 180) + (broke ? "" : "."));
+         if (call.name === "send_file" && !toolExecutionFailed && !failed) files.push(output);
+ 
+         // A picture this call produced becomes something the model can see on
+diff --git a/src/browser_tools.js b/src/browser_tools.js
+index 24bd165..c955838 100644
+--- a/src/browser_tools.js
++++ b/src/browser_tools.js
+@@ -84,7 +84,17 @@ async function browser(userId, args) {
+   const action = String(args.action || "goto").toLowerCase();
+   const ALLOWED = ["goto","click","type","fill","press","wait","screenshot","content","eval","login","cookies","url","close","back","forward","scroll","flow","captcha","solve","record_start","record_stop","tap","find","network","geometry","console","dom","har","extensions"];
+   if (!ALLOWED.includes(action)) {
+-    return `unknown action: ${action}. use ${ALLOWED.join(", ")}`;
++    // Name the tool that actually does it. A model told only "unknown action"
++    // tends to retry the same wrong call; told "use the scrape tool", it moves.
++    const elsewhere = {
++      scrape: "use the separate scrape tool: {name: scrape, url: ...}",
++      wget: "use the separate wget tool: {name: wget, url: ...}",
++      download: "use the separate wget tool: {name: wget, url: ...}",
++      http: "use the separate http tool: {name: http, url: ...}",
++      fetch: "use the separate http tool, or browser with action goto",
++      search: "use websearch if you have it, or browser with action goto to a search URL",
++    }[action];
++    return `unknown action: ${action}. ${elsewhere ? elsewhere + " " : ""}browser actions: ${ALLOWED.join(", ")}`;
+   }
+ 
+   const existingVideos = new Set(fs.readdirSync(root(userId)).filter((name) => name.endsWith(".webm") && name.startsWith("page@")));
 diff --git a/src/client.js b/src/client.js
 index e7ad863..5a66e20 100644
 --- a/src/client.js
