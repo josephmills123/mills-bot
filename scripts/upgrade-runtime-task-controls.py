@@ -152,6 +152,31 @@ module.exports = { FILE, normaliseId, durationMs, add, remove, isAdmin, addAdmin
 if not telegram_access_path.exists() or telegram_access_path.read_text(encoding="utf-8") != telegram_access_source:
     telegram_access_path.write_text(telegram_access_source, encoding="utf-8")
 
+# Cache usernames observed in a group so /promote @username can resolve Bot API numeric IDs.
+telegram_usernames_path = root / "src" / "telegram_usernames.js"
+telegram_usernames_source = r"""use strict";
+const fs = require("fs");
+const path = require("path");
+const config = require("./config");
+const FILE = path.join(config.DATA_DIR, "telegram-usernames.json");
+function load() { try { const v = JSON.parse(fs.readFileSync(FILE, "utf8")); return v && typeof v === "object" ? v : {}; } catch { return {}; } }
+function save(v) { fs.mkdirSync(path.dirname(FILE), { recursive: true }); const tmp = FILE + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(v, null, 2)); fs.renameSync(tmp, FILE); }
+function touch(chatId, user) {
+  if (!chatId || !user || !user.id || !user.username) return;
+  const state = load(), key = String(chatId), name = String(user.username).replace(/^@/, "").toLowerCase();
+  if (!state[key]) state[key] = {};
+  state[key][name] = { id: Number(user.id), username: name, first_name: user.first_name || "", seen_at: Date.now() };
+  save(state);
+}
+function find(chatId, username) {
+  const state = load(), key = String(chatId || ""), name = String(username || "").replace(/^@/, "").toLowerCase();
+  return state[key] && state[key][name] ? state[key][name] : null;
+}
+module.exports = { touch, find };
+"""
+if not telegram_usernames_path.exists() or telegram_usernames_path.read_text(encoding="utf-8") != telegram_usernames_source:
+    telegram_usernames_path.write_text(telegram_usernames_source, encoding="utf-8")
+
 # Telegram must request callback_query updates and dispatch inline button presses.
 replace_once("src/telegram.js",
 '''    this.onControlUpdate = opts.onControlUpdate || (() => {});
@@ -262,9 +287,18 @@ if "async handleTelegramAccessCommand(" not in start_source:
       if (action === "promote" || action === "demote") {
         const parts = args.split(/\s+/).filter(Boolean);
         const chatId = parts.length >= 2 ? parts[0] : context.chatId;
-        const targetId = parts.length >= 2 ? parts[1] : parts[0];
+        let targetId = parts.length >= 2 ? parts[1] : parts[0];
+        if (!targetId && context.targetUserId) targetId = String(context.targetUserId);
+        if (targetId && /^@?[A-Za-z0-9_]{5,32}$/.test(targetId) && !/^\d+$/.test(targetId)) {
+          const known = require("./src/telegram_usernames").find(chatId, targetId);
+          targetId = known ? String(known.id) : "";
+          if (!targetId) {
+            await send("I can't resolve that username in this group yet. Ask @" + String(parts[0] || "").replace(/^@/, "") + " to send one message in the group, then retry /" + action + " @" + String(parts[0] || "").replace(/^@/, "") + ". Or use their numeric Telegram ID.");
+            return true;
+          }
+        }
         if (!context.telegram || chatId === undefined || chatId === null || !/^\d{4,20}$/.test(String(targetId || ""))) {
-          await send("Usage in a group: /promote <TELEGRAM_USER_ID> or /demote <TELEGRAM_USER_ID>\nFrom a private chat: /promote <CHAT_ID> <TELEGRAM_USER_ID>.");
+          await send("Use /" + action + " @username, reply to the person's message with /" + action + ", or use /" + action + " <TELEGRAM_USER_ID>. From a private chat: /" + action + " <CHAT_ID> <TELEGRAM_USER_ID>.");
           return true;
         }
         const telegram = context.telegram;
@@ -357,7 +391,8 @@ if wa_call not in start_source:
     start_source = start_source[:wa_match.end()] + "\n" + wa_call + start_source[wa_match.end():]
 # Admins can also manage users from the Telegram bot chat; once a grant exists,
 # all other Telegram users must be explicitly granted access.
-tg_call = '''    if (await this.handleTelegramAccessCommand(messageText, telegramUserId, (reply) => telegram.sendText(chatId, reply), { telegram, chatId })) return;
+tg_call = '''    require("./src/telegram_usernames").touch(chatId, message.from || {});
+    if (await this.handleTelegramAccessCommand(messageText, telegramUserId, (reply) => telegram.sendText(chatId, reply), { telegram, chatId, targetUserId: message.reply_to_message && message.reply_to_message.from && message.reply_to_message.from.id })) return;
     const telegramAccess = require("./src/telegram_access");
     if (!telegramAccess.isAllowed(telegramUserId)) {
       await telegram.sendText(chatId, "This Telegram account does not have access yet. Ask the administrator to add your Telegram ID.");
