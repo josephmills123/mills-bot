@@ -220,6 +220,31 @@ jobs:
             exit 1
           ' > "$RUNNER_TEMP/favour-ollama-pull.log" 2>&1 </dev/null &
           echo "FAVOUR_LOCAL_LLM=true" >> "$GITHUB_ENV"
+      - name: Connector tunnel (Cloudflare)
+        # Optional. Without CONNECTOR_PUBLIC_URL this does nothing.
+        env:
+          CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
+          CONNECTOR_PUBLIC_URL: ${{ secrets.CONNECTOR_PUBLIC_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CONNECTOR_PUBLIC_URL:-}" ]; then
+            echo "No CONNECTOR_PUBLIC_URL; connector links stay on localhost."
+            exit 0
+          fi
+          sudo curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /usr/local/bin/cloudflared
+          sudo chmod +x /usr/local/bin/cloudflared
+          echo "CONNECTOR_REDIRECT_BASE=${CONNECTOR_PUBLIC_URL}" >> "$GITHUB_ENV"
+          if [ -n "${CLOUDFLARE_TUNNEL_TOKEN:-}" ]; then
+            nohup cloudflared tunnel run --token "$CLOUDFLARE_TUNNEL_TOKEN" > "$RUNNER_TEMP/cloudflared.log" 2>&1 &
+          else
+            echo "No tunnel token: a quick tunnel's URL changes every run."
+            nohup cloudflared tunnel --url "http://localhost:${CONNECTOR_PORT:-8080}" > "$RUNNER_TEMP/cloudflared.log" 2>&1 &
+          fi
+          for _ in $(seq 1 30); do
+            grep -qo "trycloudflare.com\|Registered tunnel connection" "$RUNNER_TEMP/cloudflared.log" && break
+            sleep 2
+          done
+          tail -20 "$RUNNER_TEMP/cloudflared.log" || true
       - name: Start controller
         run: bash scripts/run-session.sh
 
