@@ -761,10 +761,28 @@ index b423fb3..dbadc7c 100644
 -module.exports = { selected, available, set, clear, orderFor, parse };
 +module.exports = { selected, available, set, clear, orderFor, parse, UNCENSORED, isUncensored };
 diff --git a/src/telegram.js b/src/telegram.js
-index 6049908..2a1965c 100644
+index 6049908..79c8a42 100644
 --- a/src/telegram.js
 +++ b/src/telegram.js
-@@ -331,7 +331,7 @@ class Telegram {
+@@ -228,7 +228,16 @@ class Telegram {
+ 
+   isAdmin(userId) {
+     const ids = this.adminIds || (this.adminId ? [this.adminId] : []);
+-    return ids.map(String).includes(String(userId));
++    if (ids.map(String).includes(String(userId))) return true;
++    // The access list is the other half of "who may use this bot": a user
++    // added with /adduser was stored there and then still refused here,
++    // because this check only ever looked at ADMIN_ID.
++    try {
++      const access = require("./telegram_access");
++      return access.isAllowed(userId) || access.isAdmin(userId);
++    } catch {
++      return false;
++    }
+   }
+ 
+   async start() {
+@@ -331,7 +340,7 @@ class Telegram {
      if (!message) return;
  
      const chatId = message.chat && message.chat.id;
@@ -773,7 +791,7 @@ index 6049908..2a1965c 100644
  
      const rawText = (message.text || message.caption || "").trim();
      const keyboardRoutes = {
-@@ -366,7 +366,11 @@ class Telegram {
+@@ -366,7 +375,11 @@ class Telegram {
      }
  
      if (!this.isAdmin(userId)) {
@@ -822,7 +840,7 @@ index ce8c86f..81aa1c5 100644
    }
  
 diff --git a/start.js b/start.js
-index 93bb4bd..70debd2 100644
+index 93bb4bd..57c264a 100644
 --- a/start.js
 +++ b/start.js
 @@ -26,6 +26,7 @@ const { Control, HELP } = require("./src/control");
@@ -888,7 +906,19 @@ index 93bb4bd..70debd2 100644
        const botMention = botWasMentioned;
        const repliedToThisBot = message.replyToUsername && message.botUsername && String(message.replyToUsername).toLowerCase() === String(message.botUsername).toLowerCase();
        const isSwitch = /^\.switch(?:\s|$)/i.test(messageText);
-@@ -1162,12 +1184,20 @@ class MillsWA {
+@@ -961,7 +983,10 @@ class MillsWA {
+           const baseQuickClient = this.getAgentClient(botName);
+           const quickClient = Object.assign(Object.create(Object.getPrototypeOf(baseQuickClient)), baseQuickClient);
+           quickClient.maxTokens = 500;
+-          quickClient.timeoutMs = Math.min(Number(baseQuickClient.timeoutMs || 25000), 20000);
++          // 20s was shorter than a slow model needs for even a short answer,
++          // so the "quick" lane timed out and looked like silence. Give it
++          // the normal budget, capped so it cannot outlast the main task.
++          quickClient.timeoutMs = Math.min(Number(baseQuickClient.timeoutMs || 60000), 60000);
+           quickClient.maxRetries = 1;
+           const quickAgent = new Agent(quickClient, quickUserId);
+           const quickResult = await quickAgent.turn(
+@@ -1162,12 +1187,20 @@ class MillsWA {
      const data = String(query && query.data || "");
      if (data.startsWith("model:")) {
        if (!config.isAdmin(userId)) { await telegram.sendText(chatId, "Only the operator can change the model."); return; }
@@ -913,7 +943,7 @@ index 93bb4bd..70debd2 100644
        return;
      }
      if (data.startsWith("provider:")) {
-@@ -1522,14 +1552,18 @@ class MillsWA {
+@@ -1522,14 +1555,18 @@ class MillsWA {
      try {
        if (action === "promote" || action === "demote") {
          const parts = args.split(/\s+/).filter(Boolean);
@@ -935,7 +965,7 @@ index 93bb4bd..70debd2 100644
              return true;
            }
          }
-@@ -1567,7 +1601,7 @@ class MillsWA {
+@@ -1567,7 +1604,7 @@ class MillsWA {
        }
        if (action === "addadmin") {
          const parts = args.split(/\s+/).filter(Boolean);
@@ -944,7 +974,7 @@ index 93bb4bd..70debd2 100644
          const entry = access.addAdmin(parts[0], parts[1]);
          await send("🛡️ Telegram user " + entry.id + " is now an administrator (" + (entry.permanent ? "permanent" : "expires " + new Date(entry.expiresAt).toISOString()) + ").");
          return true;
-@@ -1580,16 +1614,27 @@ class MillsWA {
+@@ -1580,16 +1617,27 @@ class MillsWA {
        }
        if (["listadmins", "telegramadmins"].includes(action)) {
          const admins = access.listAdmins();
@@ -976,7 +1006,7 @@ index 93bb4bd..70debd2 100644
          const expiry = entry.permanent ? "no expiry" : "expires " + new Date(entry.expiresAt).toISOString();
          await send("✅ Telegram user " + entry.id + " added (" + expiry + "). They can now use Mills and Favour, but do not have admin privileges.");
          return true;
-@@ -1614,8 +1659,8 @@ class MillsWA {
+@@ -1614,8 +1662,8 @@ class MillsWA {
      }
    }
  
@@ -987,7 +1017,7 @@ index 93bb4bd..70debd2 100644
  
      switch (name) {
        case "/start":
-@@ -1623,12 +1668,47 @@ class MillsWA {
+@@ -1623,12 +1671,47 @@ class MillsWA {
          await this.control.notify(HELP);
          return;
  
@@ -1036,7 +1066,7 @@ index 93bb4bd..70debd2 100644
              reply_markup: { inline_keyboard: [
                [{ text: "⚙️ Default rotation", callback_data: "provider:default" }],
                [{ text: "🧩 Uncensored (Inferway first)", callback_data: "provider:inferway" }],
-@@ -1644,16 +1724,17 @@ class MillsWA {
+@@ -1644,16 +1727,17 @@ class MillsWA {
          }
          if (parsed.provider === "status") {
            const client = this.getAgentClient(botName);
@@ -1058,7 +1088,7 @@ index 93bb4bd..70debd2 100644
          } catch (error) {
            await this.control.notify("❌ Provider switch failed: " + String(error && error.message || error));
          }
-@@ -1960,6 +2041,7 @@ class MillsWA {
+@@ -1960,6 +2044,7 @@ class MillsWA {
    async shutdown(signal) {
      log(`${signal}, shutting down`);
      try {
