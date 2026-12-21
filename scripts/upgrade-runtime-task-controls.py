@@ -933,7 +933,8 @@ replace_once("src/telegram.js",
 
 # Make text-based controls behave like inline callback controls while a task is active.
 replace_once("start.js",
-'''      if (runningTask && stopRequest) {
+'''      const explicitStopIntent = /^(?:(?:please\\s+)?(?:end|stop|cancel|abort|terminate)(?:\\s+(?:this|the))?\\s+(?:task|job|work)|(?:please\\s+)?(?:stop|cancel|abort|end)(?:\\s+it)?)\\s*[.!]?$/i.test(incoming);
+      if (runningTask && (stopRequest || explicitStopIntent)) {
         if (runningTask.cancelToken) runningTask.cancelToken.cancelled = true;
         runningTask.status = "cancelling";
         await telegram.sendText(chatId, "🛑 Stop requested. I'll let the current non-interruptible tool finish safely, then stop before starting another action.");
