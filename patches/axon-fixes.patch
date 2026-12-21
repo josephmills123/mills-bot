@@ -716,7 +716,7 @@ index ce8c86f..81aa1c5 100644
    }
  
 diff --git a/start.js b/start.js
-index 93bb4bd..1e9321a 100644
+index 93bb4bd..078c9a1 100644
 --- a/start.js
 +++ b/start.js
 @@ -26,6 +26,7 @@ const { Control, HELP } = require("./src/control");
@@ -799,13 +799,12 @@ index 93bb4bd..1e9321a 100644
 +        let targetId = twoPart ? parts[1] : parts[0];
          if (!targetId && context.targetUserId) targetId = String(context.targetUserId);
          if (targetId && /^@?[A-Za-z0-9_]{5,32}$/.test(targetId) && !/^\d+$/.test(targetId)) {
--          const known = require("./src/telegram_usernames").find(chatId, targetId);
 +          const wanted = String(targetId).replace(/^@/, "");
-+          const known = require("./src/telegram_usernames").find(chatId, wanted);
+           const known = require("./src/telegram_usernames").find(chatId, targetId);
            targetId = known ? String(known.id) : "";
            if (!targetId) {
 -            await send("I can't resolve that username in this group yet. Ask @" + String(parts[0] || "").replace(/^@/, "") + " to send one message in the group, then retry /" + action + " @" + String(parts[0] || "").replace(/^@/, "") + ". Or use their numeric Telegram ID.");
-+            await send("I can't resolve @" + wanted + " in this group yet. Telegram only gives me their id after they speak here - ask them to send one message, then retry /" + action + ", or use their numeric id.");
++            await send("I can't resolve that username in this group yet: Telegram only gives me @" + wanted + "'s id after they speak here. Ask them to send one message, then retry /" + action + ", or use their numeric id.");
              return true;
            }
          }
