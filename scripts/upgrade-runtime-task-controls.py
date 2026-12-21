@@ -26,14 +26,18 @@ def replace_once(rel, old, new, label):
         # The base runtime may already contain an equivalent Telegram task-control
         # block from an earlier patcher. Treat that as an idempotent success rather
         # than aborting the entire extraction/startup pipeline.
-        if (
-            label == "support pause continue and reliable stop from typed Telegram controls"
-            and "const pauseRequest =" in source
-            and "const continueRequest =" in source
-            and "Stop requested." in source
-        ):
-            print("INFO: typed Telegram pause/continue/stop controls already exist; skipping duplicate patch")
-            return
+        if label == "support pause continue and reliable stop from typed Telegram controls" and rel == "start.js":
+            if "const pauseRequest =" in source and "const continueRequest =" in source and "Stop requested." in source:
+                print("INFO: typed Telegram pause/continue/stop controls already exist; skipping duplicate patch")
+                return
+            status_anchor = "      const statusRequest ="
+            status_at = source.find(status_anchor)
+            if status_at >= 0:
+                control_prefix = new.split(status_anchor, 1)[0]
+                source = source[:status_at] + control_prefix + source[status_at:]
+                path.write_text(source, encoding="utf-8")
+                print("INFO: inserted Telegram pause/continue/stop controls before existing status handler")
+                return
         raise SystemExit(f"{label}: expected source anchor not found in {rel}")
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
 
