@@ -760,22 +760,92 @@ index c22d56f..ed993f4 100644
 +module.exports = { device, android, windows, parseUiXml };
 \ No newline at end of file
 diff --git a/src/mcp_queue.js b/src/mcp_queue.js
-index 62ed0bf..05677bb 100644
+index 62ed0bf..c023a20 100644
 --- a/src/mcp_queue.js
 +++ b/src/mcp_queue.js
-@@ -22,7 +22,10 @@ class McpQueue {
+@@ -20,16 +20,72 @@ class McpQueue {
+   get enabled() { return ["worker", "controller"].includes(config.env("MILLS_ROLE", "controller").toLowerCase()) && Boolean(config.env("MCP_URL") && config.env("MCP_TOKEN")); }
+   async request(path, options = {}) {
      const base = config.env("MCP_URL").replace(/\/+$/, "");
-     const response = await fetch(`${base}${path}`, {
-       ...options,
+-    const response = await fetch(`${base}${path}`, {
+-      ...options,
 -      headers: { authorization: `Bearer ${config.env("MCP_TOKEN")}`, "content-type": "application/json", ...(options.headers || {}) },
-+      // A plain "node"/curl user agent gets a Cloudflare browser challenge when
-+      // the queue is behind Cloudflare and the caller is on a datacenter IP.
-+      // Naming the client keeps the bot's own requests out of that.
-+      headers: { authorization: `Bearer ${config.env("MCP_TOKEN")}`, "content-type": "application/json", "user-agent": "MillsBot/1.0", ...(options.headers || {}) },
-       signal: AbortSignal.timeout(25000)
-     });
-     if (!response.ok) {
-@@ -44,6 +47,9 @@ class McpQueue {
+-      signal: AbortSignal.timeout(25000)
+-    });
+-    if (!response.ok) {
+-      const detail = (await response.text().catch(() => "")).slice(0, 240);
+-      throw new Error(`MCP queue HTTP ${response.status}${detail ? `: ${detail}` : ""}`);
++    const url = `${base}${path}`;
++    const headers = {
++      authorization: `Bearer ${config.env("MCP_TOKEN")}`,
++      "content-type": "application/json",
++      // A plain "node" user agent gets a Cloudflare browser challenge when the
++      // queue is behind Cloudflare on a datacenter IP. Naming the client keeps
++      // the bot's own requests out of that.
++      "user-agent": "MillsBot/1.0",
++      ...(options.headers || {}),
++    };
++
++    let status = 0;
++    let text = "";
++    try {
++      const response = await fetch(url, {
++        ...options,
++        headers,
++        signal: AbortSignal.timeout(25000),
++      });
++      status = response.status;
++      text = await response.text();
++    } catch (error) {
++      text = String(error && error.message || error);
++    }
++
++    // Cloudflare's challenge is decided on the TLS fingerprint, which node cannot
++    // change: the same request through curl passes where fetch is challenged.
++    // So when the answer is a challenge page rather than the queue, retry once
++    // through curl instead of failing the whole task runner.
++    if (status === 403 || /just a moment|cf-chl|challenge/i.test(text.slice(0, 400))) {
++      const viaCurl = await this.requestWithCurl(url, options, headers);
++      if (viaCurl !== null) {
++        status = 200;
++        text = viaCurl;
++      }
+     }
+-    return response.json();
++
++    if (status < 200 || status >= 300) {
++      throw new Error(`MCP queue HTTP ${status}${text ? `: ${text.slice(0, 240)}` : ""}`);
++    }
++    try {
++      return JSON.parse(text || "{}");
++    } catch {
++      throw new Error("MCP queue returned something that is not JSON");
++    }
++  }
++
++  // The same request through curl, which Cloudflare lets through. Returns the
++  // body, or null when curl is not available or also fails.
++  requestWithCurl(url, options, headers) {
++    return new Promise((resolve) => {
++      const args = ["-sS", "-m", "30", "-X", options.method || "GET", "-w", "\n%{http_code}"];
++      for (const [key, value] of Object.entries(headers)) args.push("-H", `${key}: ${value}`);
++      if (options.body) args.push("--data-binary", String(options.body));
++      args.push(url);
++      const child = spawn("curl", args);
++      let out = "";
++      child.stdout.on("data", (chunk) => { out += chunk; });
++      child.on("error", () => resolve(null));
++      child.on("close", () => {
++        const cut = out.lastIndexOf("\n");
++        const code = Number(out.slice(cut + 1).trim());
++        const body = out.slice(0, cut);
++        resolve(code >= 200 && code < 300 ? body : null);
++      });
++    });
+   }
+   start(client) {
+     if (!this.enabled || this.running) return false;
+@@ -44,6 +100,9 @@ class McpQueue {
      if (!this.running || this.busy) return;
      this.busy = true;
      let task = null;
@@ -785,7 +855,7 @@ index 62ed0bf..05677bb 100644
      const worker = config.env("MILLS_WORKER_TYPE", "general").toLowerCase();
      const workerId = config.env("MILLS_WORKER_ID") || [worker, config.env("GITHUB_RUN_ID", "local"), config.env("GITHUB_RUN_ATTEMPT", "1"), config.env("GITHUB_JOB", "job"), process.pid].join(":");
      try {
-@@ -52,6 +58,7 @@ class McpQueue {
+@@ -52,6 +111,7 @@ class McpQueue {
        if (!task) return;
        const operator = config.env("ADMIN_ID") || "operator";
        const agentName = String(task.agent || "mills").toLowerCase() === "favour" ? "favour" : "mills";
@@ -793,7 +863,7 @@ index 62ed0bf..05677bb 100644
        const userId = `mcp-${operator}:tg:${agentName}`;
        prompt.setActiveAgent(userId, agentName);
        const heartbeat = setInterval(() => {
-@@ -182,7 +189,7 @@ class McpQueue {
+@@ -182,7 +242,7 @@ class McpQueue {
        await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, agent: agentName, worker, worker_id: workerId, result: failed ? "" : (finalText || "Task finished."), error: failed ? finalText : "" }) });
      } catch (error) {
        if (task?.id) {
