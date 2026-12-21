@@ -991,7 +991,7 @@ index ce8c86f..81aa1c5 100644
    }
  
 diff --git a/start.js b/start.js
-index 93bb4bd..a56ac77 100644
+index 93bb4bd..ee27fe0 100644
 --- a/start.js
 +++ b/start.js
 @@ -26,6 +26,7 @@ const { Control, HELP } = require("./src/control");
@@ -1121,15 +1121,37 @@ index 93bb4bd..a56ac77 100644
        this.wa = new WhatsApp({
          authDir: path.join(config.DATA_DIR, "whatsapp-auth"),
          onPairingCode: (code, phone) => this.deliverCode(code, phone),
-@@ -729,6 +802,7 @@ class MillsWA {
+@@ -725,12 +798,27 @@ class MillsWA {
+     let messageText = String(message.text || "").trim();
+     if (/^\/model(?:@\w+)?(?:\s|$)/i.test(messageText)) {
+       if (!config.isAdmin(telegramUserId)) { await telegram.sendText(chatId, "Only the operator can change the model."); return; }
+-      if (providerSwitch.selected(botName)) { await telegram.sendText(chatId, "Switch this agent to /provider default before selecting a model."); return; }
++      // A pinned provider is not a reason to refuse: the menu is exactly where
++      // you go to change it, including back to the default rotation. Refusing
++      // here is why "/model" looked broken whenever a provider was selected.
++      const pinned = providerSwitch.selected(botName);
        const models = modelSwitch.available().filter((name) => String(name).length <= 50);
        const current = modelSwitch.current(this.auth.model);
        const rows = models.map((name) => [{ text: (name === current ? "✓ " : "") + name, callback_data: "model:" + name }]);
-+      for (const item of providerSwitch.available()) rows.push([{ text: (providerSwitch.selected(botName) === item.id ? "✓ " : "") + "🧩 " + item.name + " · " + item.model, callback_data: "provider:" + item.id }]);
++      for (const item of providerSwitch.available()) {
++        rows.push([{
++          text: (pinned === item.id ? "✓ " : "") + "🧩 " + item.name + " · " + item.model,
++          callback_data: "provider:" + item.id,
++        }]);
++      }
++      if (pinned) rows.push([{ text: "⚙️ Back to default rotation", callback_data: "provider:default" }]);
        if (!rows.length) { await telegram.sendText(chatId, "No selectable models are configured. Set AI_ALLOWED_MODELS or the provider-specific allowed-model list."); return; }
-       await telegram.sendText(chatId, "Choose the model for " + (botName === "favour" ? "Favour" : "Mills") + ". Current: " + current, { reply_markup: { inline_keyboard: rows } });
+-      await telegram.sendText(chatId, "Choose the model for " + (botName === "favour" ? "Favour" : "Mills") + ". Current: " + current, { reply_markup: { inline_keyboard: rows } });
++      await telegram.sendText(
++        chatId,
++        "Choose the model for " + (botName === "favour" ? "Favour" : "Mills") + ". Current: " + (pinned || current) +
++          (pinned ? " (provider pinned)" : ""),
++        { reply_markup: { inline_keyboard: rows } }
++      );
        return;
-@@ -800,7 +874,10 @@ class MillsWA {
+     }
+     const providerCommand = providerSwitch.parse(messageText);
+@@ -800,7 +888,10 @@ class MillsWA {
  
      // In groups each bot handles only its own invocation. @Both is processed
      // once by Mills, so two polling bots never duplicate or loop replies.
@@ -1141,7 +1163,7 @@ index 93bb4bd..a56ac77 100644
        const botMention = botWasMentioned;
        const repliedToThisBot = message.replyToUsername && message.botUsername && String(message.replyToUsername).toLowerCase() === String(message.botUsername).toLowerCase();
        const isSwitch = /^\.switch(?:\s|$)/i.test(messageText);
-@@ -901,6 +978,23 @@ class MillsWA {
+@@ -901,6 +992,23 @@ class MillsWA {
  
      // handed to that turn rather than parked behind it — see pushSteer.
  
@@ -1165,7 +1187,7 @@ index 93bb4bd..a56ac77 100644
      if (this.locks.get(userId) && !this.draining.has(userId)) {
        const runningTask = this.activeTelegramTasks && this.activeTelegramTasks.get(userId);
        const incoming = String(messageText || "").trim();
-@@ -961,7 +1055,10 @@ class MillsWA {
+@@ -961,7 +1069,10 @@ class MillsWA {
            const baseQuickClient = this.getAgentClient(botName);
            const quickClient = Object.assign(Object.create(Object.getPrototypeOf(baseQuickClient)), baseQuickClient);
            quickClient.maxTokens = 500;
@@ -1177,7 +1199,7 @@ index 93bb4bd..a56ac77 100644
            quickClient.maxRetries = 1;
            const quickAgent = new Agent(quickClient, quickUserId);
            const quickResult = await quickAgent.turn(
-@@ -1062,7 +1159,13 @@ class MillsWA {
+@@ -1062,7 +1173,13 @@ class MillsWA {
              pauseToken: this.activeTelegramTasks.get(userId)?.pauseToken,
              progress: (stage) => telegram.sendText(chatId, String(stage || ""))
            }) || "Device task submitted.");
@@ -1192,7 +1214,7 @@ index 93bb4bd..a56ac77 100644
            return;
          }
          const agent = new Agent(this.getAgentClient(botName), userId, {
-@@ -1138,7 +1241,9 @@ class MillsWA {
+@@ -1138,7 +1255,9 @@ class MillsWA {
          if (finishedTask && finishedTask.statusMessageId && typeof telegram.editText === "function") {
            const finalLabel = finishedTask.cancelToken && finishedTask.cancelToken.cancelled
              ? "🛑 Task stopped or superseded. The newer instruction takes priority."
@@ -1203,7 +1225,7 @@ index 93bb4bd..a56ac77 100644
            await telegram.editText(chatId, finishedTask.statusMessageId, finalLabel, { reply_markup: { inline_keyboard: [] } }).catch(() => {});
          }
          this.activeTelegramTasks.delete(userId);
-@@ -1159,15 +1264,27 @@ class MillsWA {
+@@ -1159,15 +1278,27 @@ class MillsWA {
      const telegram = this.telegramBots.get(String(botName || "mills").toLowerCase()) || this.telegram;
      const chatId = query && query.message && query.message.chat && query.message.chat.id;
      const userId = String(query && query.from && query.from.id || "");
@@ -1235,7 +1257,7 @@ index 93bb4bd..a56ac77 100644
        return;
      }
      if (data.startsWith("provider:")) {
-@@ -1197,7 +1314,14 @@ class MillsWA {
+@@ -1197,7 +1328,14 @@ class MillsWA {
        return;
      }
  
@@ -1251,7 +1273,7 @@ index 93bb4bd..a56ac77 100644
      if (!telegram || chatId === undefined || !userId) return;
  
      const editStatus = async (text, keepButtons = true) => {
-@@ -1251,7 +1375,7 @@ class MillsWA {
+@@ -1251,7 +1389,7 @@ class MillsWA {
          await editStatus("▶️ Continuing from the current checkpoint.");
          return;
        }
@@ -1260,7 +1282,7 @@ index 93bb4bd..a56ac77 100644
        if (session && session.active_task && session.active_task.status === "paused") {
          await this.incomingTelegram({
            chatId, userId, text: "continue", botName: String(botName || "mills").toLowerCase(),
-@@ -1262,6 +1386,18 @@ class MillsWA {
+@@ -1262,6 +1400,18 @@ class MillsWA {
        }
        return telegram.sendText(chatId, "There is no paused task to continue.");
      }
@@ -1279,7 +1301,7 @@ index 93bb4bd..a56ac77 100644
    }
  
    async prepareTelegramPrompt(message, userId) {
-@@ -1522,14 +1658,18 @@ class MillsWA {
+@@ -1522,14 +1672,18 @@ class MillsWA {
      try {
        if (action === "promote" || action === "demote") {
          const parts = args.split(/\s+/).filter(Boolean);
@@ -1301,7 +1323,7 @@ index 93bb4bd..a56ac77 100644
              return true;
            }
          }
-@@ -1567,7 +1707,7 @@ class MillsWA {
+@@ -1567,7 +1721,7 @@ class MillsWA {
        }
        if (action === "addadmin") {
          const parts = args.split(/\s+/).filter(Boolean);
@@ -1310,7 +1332,7 @@ index 93bb4bd..a56ac77 100644
          const entry = access.addAdmin(parts[0], parts[1]);
          await send("🛡️ Telegram user " + entry.id + " is now an administrator (" + (entry.permanent ? "permanent" : "expires " + new Date(entry.expiresAt).toISOString()) + ").");
          return true;
-@@ -1580,16 +1720,27 @@ class MillsWA {
+@@ -1580,16 +1734,27 @@ class MillsWA {
        }
        if (["listadmins", "telegramadmins"].includes(action)) {
          const admins = access.listAdmins();
@@ -1342,7 +1364,7 @@ index 93bb4bd..a56ac77 100644
          const expiry = entry.permanent ? "no expiry" : "expires " + new Date(entry.expiresAt).toISOString();
          await send("✅ Telegram user " + entry.id + " added (" + expiry + "). They can now use Mills and Favour, but do not have admin privileges.");
          return true;
-@@ -1614,8 +1765,8 @@ class MillsWA {
+@@ -1614,8 +1779,8 @@ class MillsWA {
      }
    }
  
@@ -1353,7 +1375,7 @@ index 93bb4bd..a56ac77 100644
  
      switch (name) {
        case "/start":
-@@ -1623,12 +1774,57 @@ class MillsWA {
+@@ -1623,12 +1788,57 @@ class MillsWA {
          await this.control.notify(HELP);
          return;
  
@@ -1412,7 +1434,7 @@ index 93bb4bd..a56ac77 100644
              reply_markup: { inline_keyboard: [
                [{ text: "⚙️ Default rotation", callback_data: "provider:default" }],
                [{ text: "🧩 Uncensored (Inferway first)", callback_data: "provider:inferway" }],
-@@ -1644,16 +1840,17 @@ class MillsWA {
+@@ -1644,16 +1854,17 @@ class MillsWA {
          }
          if (parsed.provider === "status") {
            const client = this.getAgentClient(botName);
@@ -1434,7 +1456,7 @@ index 93bb4bd..a56ac77 100644
          } catch (error) {
            await this.control.notify("❌ Provider switch failed: " + String(error && error.message || error));
          }
-@@ -1960,6 +2157,7 @@ class MillsWA {
+@@ -1960,6 +2171,7 @@ class MillsWA {
    async shutdown(signal) {
      log(`${signal}, shutting down`);
      try {
