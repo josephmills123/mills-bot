@@ -248,8 +248,8 @@ if "async handleTelegramAccessCommand(" not in start_source:
     command_at = start_source.find(command_anchor)
     if command_at < 0:
         raise SystemExit("Telegram user access: command method anchor missing")
-    access_method = r'''  async handleTelegramAccessCommand(text, actorId, send) {
-    const match = String(text || "").trim().match(/^\/(adduser|addtelegram|removeuser|rmuser|rmtelegram|listusers|telegramusers|addadmin|removeadmin|rmadmin|listadmins|telegramadmins)\b(?:\s+(.+))?$/i);
+    access_method = r'''  async handleTelegramAccessCommand(text, actorId, send, context = {}) {
+    const match = String(text || "").trim().match(/^\/(adduser|addtelegram|removeuser|rmuser|rmtelegram|listusers|telegramusers|addadmin|removeadmin|rmadmin|listadmins|telegramadmins|promote|demote)\b(?:\s+(.+))?$/i);
     if (!match) return false;
     const access = require("./src/telegram_access");
     if (!access.isAdmin(actorId)) {
@@ -259,6 +259,42 @@ if "async handleTelegramAccessCommand(" not in start_source:
     const action = match[1].toLowerCase();
     const args = String(match[2] || "").trim();
     try {
+      if (action === "promote" || action === "demote") {
+        const parts = args.split(/\s+/).filter(Boolean);
+        const chatId = parts.length >= 2 ? parts[0] : context.chatId;
+        const targetId = parts.length >= 2 ? parts[1] : parts[0];
+        if (!context.telegram || chatId === undefined || chatId === null || !/^\d{4,20}$/.test(String(targetId || ""))) {
+          await send("Usage in a group: /promote <TELEGRAM_USER_ID> or /demote <TELEGRAM_USER_ID>\nFrom a private chat: /promote <CHAT_ID> <TELEGRAM_USER_ID>.");
+          return true;
+        }
+        const telegram = context.telegram;
+        const me = await telegram.call("getMe", {});
+        const botId = me && me.id;
+        if (!botId) throw new Error("Telegram getMe did not return the bot ID.");
+        const botMember = await telegram.call("getChatMember", { chat_id: chatId, user_id: botId });
+        if (!botMember || botMember.status !== "administrator") {
+          throw new Error("This bot is not an administrator in the target group/channel.");
+        }
+        if (!botMember.can_promote_members) {
+          throw new Error("The bot is missing Telegram's can_promote_members permission. It cannot promote or demote members until that right is granted to the bot.");
+        }
+        const rightNames = [
+          "can_manage_chat", "can_delete_messages", "can_manage_video_chats",
+          "can_restrict_members", "can_promote_members", "can_change_info",
+          "can_invite_users", "can_post_stories", "can_edit_stories",
+          "can_delete_stories", "can_post_messages", "can_edit_messages",
+          "can_pin_messages", "can_manage_topics", "can_manage_direct_messages",
+          "can_manage_tags", "can_send_welcome_messages"
+        ];
+        const payload = { chat_id: chatId, user_id: Number(targetId), is_anonymous: false };
+        for (const right of rightNames) payload[right] = action === "promote" && botMember[right] === true;
+        const ok = await telegram.call("promoteChatMember", payload);
+        if (ok !== true) throw new Error("Telegram did not confirm the " + action + " operation.");
+        await send(action === "promote"
+          ? "🛡️ Promoted Telegram user " + targetId + " with all administrator permissions available to this bot in chat " + chatId + "."
+          : "✅ Demoted Telegram user " + targetId + " in chat " + chatId + ".");
+        return true;
+      }
       if (action === "addadmin") {
         const parts = args.split(/\s+/).filter(Boolean);
         if (parts.length !== 2) { await send("Usage: /addadmin <TELEGRAM_ID> <DURATION>\\nExample: /addadmin 123456789 forever"); return true; }
@@ -321,7 +357,7 @@ if wa_call not in start_source:
     start_source = start_source[:wa_match.end()] + "\n" + wa_call + start_source[wa_match.end():]
 # Admins can also manage users from the Telegram bot chat; once a grant exists,
 # all other Telegram users must be explicitly granted access.
-tg_call = '''    if (await this.handleTelegramAccessCommand(messageText, telegramUserId, (reply) => telegram.sendText(chatId, reply))) return;
+tg_call = '''    if (await this.handleTelegramAccessCommand(messageText, telegramUserId, (reply) => telegram.sendText(chatId, reply), { telegram, chatId })) return;
     const telegramAccess = require("./src/telegram_access");
     if (!telegramAccess.isAllowed(telegramUserId)) {
       await telegram.sendText(chatId, "This Telegram account does not have access yet. Ask the administrator to add your Telegram ID.");
@@ -340,7 +376,7 @@ command_start = start_source.find("  async command(name, arg) {")
 if command_start >= 0:
     command_body_at = command_start + len("  async command(name, arg) {")
     control_call = '''
-    if (await this.handleTelegramAccessCommand(String(name || "") + " " + String(arg || ""), config.env("ADMIN_ID"), (reply) => this.control.notify(reply))) return;
+    if (await this.handleTelegramAccessCommand(String(name || "") + " " + String(arg || ""), config.env("ADMIN_ID"), (reply) => this.control.notify(reply), { telegram: this.telegram, chatId: config.env("ADMIN_ID") })) return;
 '''
     if control_call.strip() not in start_source[command_body_at:command_body_at + 400]:
         start_source = start_source[:command_body_at] + control_call + start_source[command_body_at:]
