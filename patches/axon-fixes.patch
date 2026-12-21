@@ -700,29 +700,36 @@ index c22d56f..10a70c8 100644
 +module.exports = { device, android, windows, parseUiXml };
 \ No newline at end of file
 diff --git a/src/mcp_queue.js b/src/mcp_queue.js
-index 62ed0bf..4c86be1 100644
+index 62ed0bf..9ad4cc7 100644
 --- a/src/mcp_queue.js
 +++ b/src/mcp_queue.js
-@@ -44,6 +44,10 @@ class McpQueue {
+@@ -44,6 +44,9 @@ class McpQueue {
      if (!this.running || this.busy) return;
      this.busy = true;
      let task = null;
-+    // declared out here so the catch block can still name the agent when it
-+    // reports a failure; inside the try it was out of scope there, and the
-+    // error handler itself threw a ReferenceError.
-+    let agentName = "mills";
++    // The catch block below cannot see a const declared inside the try, so the
++    // agent is mirrored out here for failure reporting only.
++    let agentNameForReport = "mills";
      const worker = config.env("MILLS_WORKER_TYPE", "general").toLowerCase();
      const workerId = config.env("MILLS_WORKER_ID") || [worker, config.env("GITHUB_RUN_ID", "local"), config.env("GITHUB_RUN_ATTEMPT", "1"), config.env("GITHUB_JOB", "job"), process.pid].join(":");
      try {
-@@ -51,7 +55,7 @@ class McpQueue {
-       task = next.task;
+@@ -52,6 +55,7 @@ class McpQueue {
        if (!task) return;
        const operator = config.env("ADMIN_ID") || "operator";
--      const agentName = String(task.agent || "mills").toLowerCase() === "favour" ? "favour" : "mills";
-+      agentName = String(task.agent || "mills").toLowerCase() === "favour" ? "favour" : "mills";
+       const agentName = String(task.agent || "mills").toLowerCase() === "favour" ? "favour" : "mills";
++      agentNameForReport = agentName;
        const userId = `mcp-${operator}:tg:${agentName}`;
        prompt.setActiveAgent(userId, agentName);
        const heartbeat = setInterval(() => {
+@@ -182,7 +186,7 @@ class McpQueue {
+       await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, agent: agentName, worker, worker_id: workerId, result: failed ? "" : (finalText || "Task finished."), error: failed ? finalText : "" }) });
+     } catch (error) {
+       if (task?.id) {
+-        try { await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, agent: agentName, worker, worker_id: workerId, error: error.message }) }); } catch {}
++        try { await this.request("/runner/complete", { method: "POST", body: JSON.stringify({ id: task.id, agent: agentNameForReport, worker, worker_id: workerId, error: error.message }) }); } catch {}
+       }
+       console.error("[mcp] queue error:", error.message);
+     } finally { this.busy = false; }
 diff --git a/src/provider_switch.js b/src/provider_switch.js
 index b423fb3..dbadc7c 100644
 --- a/src/provider_switch.js
