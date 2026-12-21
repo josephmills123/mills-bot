@@ -129,7 +129,7 @@ try {
 need("start.js", /promoteChatMember/, "Telegram group promotion must call the official Bot API");
 need("start.js", /getChatMember/, "Promotion must inspect the bot's own rights before granting admin permissions");
 need("start.js", /can_promote_members/, "Promotion must require the bot's can_promote_members right");
-need("start.js", /action === "promote" \? botMember\[right\] === true/, "Promotions must grant only rights the bot itself holds");
+need("start.js", /payload\[right\] = action === "promote" && botMember\[right\] === true/, "Promotions must grant only rights the bot itself holds");
 need("start.js", /action === "demote"/, "Telegram demotion command must be supported");
 
 need("start.js", /telegram_usernames.*find\(chatId, targetId\)/, "Telegram promotion must resolve a previously observed @username in the same chat");
