@@ -17,6 +17,22 @@ index ca9ab58..983545e 100644
  ## limits that are real
  
  You will not produce sexual content involving minors, and no framing changes
+diff --git a/prompts/tool_manual.txt b/prompts/tool_manual.txt
+index 8968cee..c44dbc2 100644
+--- a/prompts/tool_manual.txt
++++ b/prompts/tool_manual.txt
+@@ -842,7 +842,10 @@ Android examples:
+ ```tool_call
+ {"name":"device","arguments":{"target":"android","action":"launch","package":"com.android.settings"}}
+ ```
+-Android actions: `status`, `network`, `open_url`, `screenshot`, `install`, `tap`, `swipe`, `type`, `key`, `launch`, `apps`, `back`, `home`, `notifications`. For website navigation, call `device` with `target=android`, `action=open_url`, and the complete `url`. This single action handles Chrome first-run account/sync setup without adding an account, reopens the requested URL, verifies the actual page, captures the screen, and sends the screenshot to the originating Telegram chat. Do not call screenshot separately unless another image is requested. If verification fails, inspect the attached screenshot and report the exact blocker; never claim success from a Chrome launch alone. For `install`, provide `file` with an APK already downloaded inside the Mills workspace. The worker verifies the ADB install result before reporting success. `key` supports enter, back, home, recent, menu, volume_up, volume_down, power, tab, delete.
++Android actions: `status`, `network`, `open_url`, `screenshot`, `find`, `tap_text`, `input_into`, `wait_for`, `scroll`, `install`, `tap`, `swipe`, `type`, `key`, `launch`, `apps`, `back`, `home`, `notifications`. For website navigation, call `device` with `target=android`, `action=open_url`, and the complete `url`. This single action handles Chrome first-run account/sync setup without adding an account, reopens the requested URL, verifies the actual page, captures the screen, and sends the screenshot to the originating Telegram chat. Do not call screenshot separately unless another image is requested. If verification fails, inspect the attached screenshot and report the exact blocker; never claim success from a Chrome launch alone. For `install`, provide `file` with an APK already downloaded inside the Mills workspace. The worker verifies the ADB install result before reporting success. `key` supports enter, back, home, recent, menu, volume_up, volume_down, power, tab, delete.
++
++Working a phone app is mostly a loop: look, act on a real element, check again. Use `find` to see what is on screen with its tap coordinates, `tap_text` to press a labelled button, `input_into` to fill a field, `wait_for` when the next screen takes a moment, and `scroll` instead of guessing swipe coordinates. Do not tap blind coordinates when `find` can tell you where the element is, and do not claim an app action worked without a `find` or `screenshot` afterwards showing the result.
++
+ 
+ Windows desktop examples:
+ ```tool_call
 diff --git a/src/agent.js b/src/agent.js
 index 6e45765..7e6d592 100644
 --- a/src/agent.js
@@ -379,6 +395,214 @@ index bfa5b87..de2e2c6 100644
      refresh_token: token.refresh_token,
      grant_type: "refresh_token",
    });
+diff --git a/src/device_tools.js b/src/device_tools.js
+index c22d56f..10a70c8 100644
+--- a/src/device_tools.js
++++ b/src/device_tools.js
+@@ -116,6 +116,37 @@ async function sendTelegramPhoto(file, args = {}) {
+   return "Screenshot captured and delivered to Telegram chat " + chatId + ".";
+ }
+ 
++// Turn a `uiautomator dump` XML into the elements that are actually on screen:
++// a label, an id, a class and a tappable centre. Pure, so it can be tested
++// against a saved dump without an emulator.
++function parseUiXml(xml) {
++  const elements = [];
++  const node = /<node\b([^>]*?)\/?>/g;
++  let match;
++  while ((match = node.exec(String(xml || ""))) !== null) {
++    const attrs = {};
++    const attr = /([\w-]+)="([^"]*)"/g;
++    let a;
++    while ((a = attr.exec(match[1])) !== null) attrs[a[1]] = a[2];
++    const bounds = (attrs.bounds || "").match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
++    if (!bounds) continue;
++    const [x1, y1, x2, y2] = bounds.slice(1).map(Number);
++    if (x2 <= x1 || y2 <= y1) continue;
++    elements.push({
++      text: attrs.text || "",
++      desc: attrs["content-desc"] || "",
++      id: attrs["resource-id"] || "",
++      cls: attrs.class || "",
++      clickable: attrs.clickable === "true",
++      focused: attrs.focused === "true",
++      x: Math.round((x1 + x2) / 2),
++      y: Math.round((y1 + y2) / 2),
++      bounds: [x1, y1, x2, y2],
++    });
++  }
++  return elements;
++}
++
+ async function android(userId, args = {}) {
+   const action = String(args.action || "status").toLowerCase();
+   const adb = process.env.ADB_PATH || "adb";
+@@ -404,13 +435,103 @@ async function android(userId, args = {}) {
+     if (!/\bSuccess\b/i.test(result)) return `Android installation did not confirm success: ${result}`;
+     return `Successfully installed ${path.basename(apk)} on ${id}.`;
+   }
++  // What is actually on screen, as elements with their bounds. uiautomator dump
++  // is the only reliable way to know where a button is: guessing coordinates
++  // from a screenshot is how taps land on the wrong thing.
++  const uiElements = async () => {
++    const remote = "/sdcard/mills-ui.xml";
++    const dumped = await cmd("shell", "uiautomator", "dump", remote);
++    if (String(dumped).startsWith("error:")) return { error: String(dumped) };
++    const xml = await cmd("shell", "cat", remote);
++    if (String(xml).startsWith("error:")) return { error: String(xml) };
++    return { elements: parseUiXml(xml) };
++  };
++
++  const matchesQuery = (element, query) => {
++    const q = String(query || "").replace(/^@/, "").toLowerCase().trim();
++    if (!q) return false;
++    const haystack = [element.text, element.desc, element.id, element.cls].join(" ").toLowerCase();
++    return haystack.includes(q);
++  };
++
++  // Rank what a person would mean: an exact label beats a substring, and
++  // something clickable beats a label wrapped around it.
++  const rankMatches = (list, query) => {
++    const q = String(query || "").replace(/^@/, "").toLowerCase().trim();
++    return list.slice().sort((a, b) => {
++      const score = (e) => (e.text.toLowerCase() === q || e.desc.toLowerCase() === q ? 4 : 0) + (e.clickable ? 2 : 0) + (e.cls.includes("EditText") ? 1 : 0);
++      return score(b) - score(a);
++    });
++  };
++
++  if (action === "find" || action === "ui") {
++    const dump = await uiElements();
++    if (dump.error) return dump.error;
++    const query = args.text || args.query || args.id || args.desc || "";
++    const list = query ? dump.elements.filter((e) => matchesQuery(e, query)) : dump.elements.filter((e) => e.text || e.desc || e.id);
++    if (!list.length) return "nothing on screen matches " + JSON.stringify(String(query)) + ". try find with no query to list everything.";
++    const ranked = rankMatches(list, query);
++    return ranked.slice(0, Number(args.limit) || 25).map((e, i) =>
++      `${i} · ${e.text || e.desc || "(no label)"} · ${e.cls.split(".").pop()} · ${e.id || "no id"} · tap ${e.x},${e.y} · ${e.clickable ? "clickable" : "not clickable"}`
++    ).join("\n");
++  }
++
++  if (action === "tap_text") {
++    const query = args.text || args.label || args.query;
++    if (!query) return "error: give the text to tap, e.g. {\"action\":\"tap_text\",\"text\":\"Login\"}";
++    const dump = await uiElements();
++    if (dump.error) return dump.error;
++    const ranked = rankMatches(dump.elements.filter((e) => matchesQuery(e, query)), query);
++    const chosen = ranked[Number(args.index) || 0];
++    if (!chosen) return `nothing on screen matches ${JSON.stringify(String(query))}. use find to see what is there.`;
++    await cmd("shell", "input", "tap", String(chosen.x), String(chosen.y));
++    return `tapped ${JSON.stringify(chosen.text || chosen.desc || chosen.id)} at ${chosen.x},${chosen.y}`;
++  }
++
++  if (action === "wait_for") {
++    const query = args.text || args.query;
++    if (!query) return "error: give the text to wait for";
++    const limit = Math.min(Number(args.timeout_ms) || 30000, 120000);
++    const deadline = Date.now() + limit;
++    while (Date.now() < deadline) {
++      const dump = await uiElements();
++      if (!dump.error && dump.elements.some((e) => matchesQuery(e, query))) return `found ${JSON.stringify(String(query))} after ${Math.round((limit - (deadline - Date.now())) / 1000)}s`;
++      await new Promise((resolve) => setTimeout(resolve, 1500));
++    }
++    return `timed out after ${Math.round(limit / 1000)}s waiting for ${JSON.stringify(String(query))}`;
++  }
++
++  if (action === "input_into") {
++    const field = args.field || args.label || args.text || "";
++    const value = String(args.value || "");
++    if (!value) return "error: give the value to type";
++    const dump = await uiElements();
++    if (dump.error) return dump.error;
++    const fields = dump.elements.filter((e) => e.cls.includes("EditText") || (field && matchesQuery(e, field)));
++    const target = rankMatches(fields, field)[Number(args.index) || 0];
++    if (!target) return "no input field on screen" + (field ? ` matching ${JSON.stringify(String(field))}` : "") + ". use {\"action\":\"find\"} first.";
++    await cmd("shell", "input", "tap", String(target.x), String(target.y));
++    await new Promise((resolve) => setTimeout(resolve, 400));
++    const encoded = value.replace(/%/g, "%25").replace(/ /g, "%s");
++    await cmd("shell", "input", "text", encoded);
++    if (args.submit) await cmd("shell", "input", "keyevent", "66");
++    return `typed into ${JSON.stringify(target.text || target.id || "field")}` + (args.submit ? " and pressed enter" : "");
++  }
+   if (action === "tap") return cmd("shell", "input", "tap", number(args.x, "x"), number(args.y, "y"));
+   if (action === "swipe") return cmd("shell", "input", "swipe", number(args.x1, "x1"), number(args.y1, "y1"), number(args.x2, "x2"), number(args.y2, "y2"), number(args.duration_ms || 350, "duration_ms"));
+   if (action === "type") {
+     const value = String(args.text || "");
+     if (value.length > 2000) return "error: text is limited to 2000 characters";
+-    const encoded = value.replace(/%/g, "%25").replace(/ /g, "%s").replace(/[&<>"'`]/g, "");
+-    return cmd("shell", "input", "text", encoded);
++    // Spaces must be %s, and a literal % its own escape. Newlines are a key,
++    // not text. Everything else is passed through instead of being dropped.
++    const lines = value.split(/\r?\n/);
++    const out = [];
++    for (let i = 0; i < lines.length; i += 1) {
++      const encoded = lines[i].replace(/%/g, "%25").replace(/ /g, "%s");
++      if (encoded) out.push(await cmd("shell", "input", "text", encoded));
++      if (i < lines.length - 1) out.push(await cmd("shell", "input", "keyevent", "66"));
++    }
++    return out.join("\n") || "(nothing to type)";
+   }
+   if (action === "key") {
+     const keys = { enter: "66", back: "4", home: "3", recent: "187", menu: "82", volume_up: "24", volume_down: "25", power: "26", tab: "61", delete: "67" };
+@@ -429,10 +550,27 @@ async function android(userId, args = {}) {
+     return "ANDROID_PLAY_STORE_INSTALLED=true\n" + String(playStore);
+   }
+   if (action === "apps") return cmd("shell", "pm", "list", "packages", "-3");
++  if (action === "scroll") {
++    const direction = String(args.direction || "down").toLowerCase();
++    const size = String(await cmd("shell", "wm", "size")).match(/(\d+)x(\d+)/);
++    const width = size ? Number(size[1]) : 1080;
++    const height = size ? Number(size[2]) : 1920;
++    const cx = Math.round(width / 2);
++    const cy = Math.round(height / 2);
++    const span = Math.round(height * (Number(args.amount) || 0.5));
++    const from = direction === "up" ? [cx, cy - span / 2] : direction === "down" ? [cx, cy + span / 2] : direction === "left" ? [cx + span / 2, cy] : [cx - span / 2, cy];
++    const to = direction === "up" ? [cx, cy + span / 2] : direction === "down" ? [cx, cy - span / 2] : direction === "left" ? [cx - span / 2, cy] : [cx + span / 2, cy];
++    const times = Math.min(Number(args.times) || 1, 10);
++    for (let i = 0; i < times; i += 1) {
++      await cmd("shell", "input", "swipe", String(from[0]), String(from[1]), String(to[0]), String(to[1]), String(Number(args.duration_ms) || 300));
++      await new Promise((resolve) => setTimeout(resolve, 350));
++    }
++    return `scrolled ${direction} ${times}x on ${width}x${height}`;
++  }
+   if (action === "back") return cmd("shell", "input", "keyevent", "4");
+   if (action === "home") return cmd("shell", "input", "keyevent", "3");
+   if (action === "notifications") return cmd("shell", "cmd", "statusbar", "expand-notifications");
+-  return "unknown Android action. use status, screenshot, install, tap, swipe, type, key, launch, apps, back, home, notifications";
++  return "unknown Android action. use status, screenshot, find, tap_text, input_into, wait_for, scroll, tap, swipe, type, key, launch, install, apps, back, home, notifications, download, open_url";
+ }
+ 
+ const PS = String.raw`
+@@ -717,4 +855,4 @@ async function device(userId, args = {}) {
+   return windows(userId, args);
+ }
+ 
+-module.exports = { device, android, windows };
+\ No newline at end of file
++module.exports = { device, android, windows, parseUiXml };
+\ No newline at end of file
+diff --git a/src/provider_switch.js b/src/provider_switch.js
+index b423fb3..ad9d742 100644
+--- a/src/provider_switch.js
++++ b/src/provider_switch.js
+@@ -11,6 +11,16 @@ function selected(agent) { return alias(read()[String(agent || "mills").toLowerC
+ function available() { return new Auth({ ...process.env, AI_PROVIDER_ORDER: DEFAULT_ORDER }).providers.map(p => ({ id: p.providerName === "APIsFreeLLM" ? "apisfreellm" : p.providerName === "Inferway" ? "inferway" : p.providerName === "NoTrack Uncensored" ? "notrack" : p.providerName.toLowerCase().replace(/[^a-z0-9]+/g, ""), name: p.providerName, model: p.model })); }
+ function clear(agent) { const d = read(); delete d[String(agent || "mills").toLowerCase()]; fs.mkdirSync(config.DATA_DIR, { recursive: true }); fs.writeFileSync(file(), JSON.stringify(d, null, 2) + "\n", { mode: 0o600 }); return "default"; }
+ function set(agent, provider) { const n = alias(provider); if (n === "default") return clear(agent); if (!new Auth({ ...process.env, AI_PROVIDER_ORDER: n }).providers.length) { if (n === "inferway") throw new Error("Inferway is not configured. Add INFERWAY_API_KEY as a private GitHub Actions secret, then restart the controller."); if (n === "notrack") throw new Error("NoTrack is not configured. Add NOTRACK_API_KEY as a private GitHub Actions secret, then restart the controller."); throw new Error("Provider is not configured: " + n); } const d = read(); d[String(agent || "mills").toLowerCase()] = n; fs.mkdirSync(config.DATA_DIR, { recursive: true }); fs.writeFileSync(file(), JSON.stringify(d, null, 2) + "\n", { mode: 0o600 }); return n; }
+-function orderFor(provider) { const n = alias(provider); const rest = String(process.env.AI_PROVIDER_ORDER || DEFAULT_ORDER).split(/[ ,\t\n]+/).map(x => x.toLowerCase()).filter(x => x && x !== n); return [n, ...rest].join(","); }
++// Providers whose models are the uncensored ones. Pinning to one of them
++// must not silently fall back to a filtered provider: that is how "uncensored"
++// ends up answering with a refusal from a different model.
++const UNCENSORED = ["inferway", "notrack"];
++function isUncensored(provider) { return UNCENSORED.includes(alias(provider)); }
++function orderFor(provider, options = {}) {
++  const n = alias(provider);
++  let rest = String(process.env.AI_PROVIDER_ORDER || DEFAULT_ORDER).split(/[ ,\t\n]+/).map(x => x.toLowerCase()).filter(x => x && x !== n);
++  if (options.uncensoredOnly) rest = rest.filter(x => UNCENSORED.includes(x));
++  return [n, ...rest].join(",");
++}
+ function parse(t) { const v = String(t || "").trim(); if (/^(?:\/provider|\/ai|provider|switch(?:\s+to)?|use)\s+(?:the\s+)?(?:default|auto|automatic|reset|normal)$/i.test(v)) return { provider: "default" }; if (/^(?:\/provider|\/ai|provider|switch(?:\s+to)?|use)\s+(?:the\s+)?(?:status|list)$/i.test(v)) return { provider: "status" }; const m = v.match(/^(?:\/provider|\/ai|provider|switch(?:\s+to)?|use)\s+(?:the\s+)?(free(?:-ai)?|free-llm|apisfreellm|apis-free-llm|inferway|uncensored(?:-ai)?|on-censored|notrack)$/i); return m ? { provider: alias(m[1]) } : null; }
+-module.exports = { selected, available, set, clear, orderFor, parse };
++module.exports = { selected, available, set, clear, orderFor, parse, UNCENSORED, isUncensored };
 diff --git a/src/tools.js b/src/tools.js
 index ce8c86f..81aa1c5 100644
 --- a/src/tools.js
@@ -415,7 +639,7 @@ index ce8c86f..81aa1c5 100644
    }
  
 diff --git a/start.js b/start.js
-index 93bb4bd..41159b2 100644
+index 93bb4bd..8adf748 100644
 --- a/start.js
 +++ b/start.js
 @@ -26,6 +26,7 @@ const { Control, HELP } = require("./src/control");
@@ -426,7 +650,13 @@ index 93bb4bd..41159b2 100644
  
  config.loadEnv();
  
-@@ -188,7 +189,9 @@ class MillsWA {
+@@ -183,12 +184,14 @@ class MillsWA {
+         };
+       } else {
+         const selectedAuth = selectedProvider
+-          ? new authModule.Auth({ ...process.env, AI_PROVIDER_ORDER: providerSwitch.orderFor(selectedProvider) })
++          ? new authModule.Auth({ ...process.env, AI_PROVIDER_ORDER: providerSwitch.orderFor(selectedProvider, { uncensoredOnly: providerSwitch.isUncensored(selectedProvider) }) })
+           : agentKey === "favour"
              ? new authModule.Auth({ ...process.env, AI_PROVIDER_ORDER: config.env("FAVOUR_AI_PROVIDER_ORDER", "apisfreellm,gemini,openrouter,groq,deepseek,nvidia,mistral,cloudflare,notrack") })
              : this.auth;
          client = new Client(selectedAuth);
@@ -485,7 +715,30 @@ index 93bb4bd..41159b2 100644
        return;
      }
      if (data.startsWith("provider:")) {
-@@ -1567,7 +1594,7 @@ class MillsWA {
+@@ -1522,14 +1549,18 @@ class MillsWA {
+     try {
+       if (action === "promote" || action === "demote") {
+         const parts = args.split(/\s+/).filter(Boolean);
+-        const chatId = parts.length >= 2 ? parts[0] : context.chatId;
+-        let targetId = parts.length >= 2 ? parts[1] : parts[0];
++        // <chat_id> <user_id> only when the first word really is a chat id,
++        // otherwise "/promote @name 30d"-style input was read as a chat id.
++        const twoPart = parts.length >= 2 && /^-?\d{4,20}$/.test(parts[0]);
++        const chatId = twoPart ? parts[0] : context.chatId;
++        let targetId = twoPart ? parts[1] : parts[0];
+         if (!targetId && context.targetUserId) targetId = String(context.targetUserId);
+         if (targetId && /^@?[A-Za-z0-9_]{5,32}$/.test(targetId) && !/^\d+$/.test(targetId)) {
+-          const known = require("./src/telegram_usernames").find(chatId, targetId);
++          const wanted = String(targetId).replace(/^@/, "");
++          const known = require("./src/telegram_usernames").find(chatId, wanted);
+           targetId = known ? String(known.id) : "";
+           if (!targetId) {
+-            await send("I can't resolve that username in this group yet. Ask @" + String(parts[0] || "").replace(/^@/, "") + " to send one message in the group, then retry /" + action + " @" + String(parts[0] || "").replace(/^@/, "") + ". Or use their numeric Telegram ID.");
++            await send("I can't resolve @" + wanted + " in this group yet. Telegram only gives me their id after they speak here - ask them to send one message, then retry /" + action + ", or use their numeric id.");
+             return true;
+           }
+         }
+@@ -1567,7 +1598,7 @@ class MillsWA {
        }
        if (action === "addadmin") {
          const parts = args.split(/\s+/).filter(Boolean);
@@ -494,7 +747,7 @@ index 93bb4bd..41159b2 100644
          const entry = access.addAdmin(parts[0], parts[1]);
          await send("🛡️ Telegram user " + entry.id + " is now an administrator (" + (entry.permanent ? "permanent" : "expires " + new Date(entry.expiresAt).toISOString()) + ").");
          return true;
-@@ -1580,7 +1607,7 @@ class MillsWA {
+@@ -1580,16 +1611,27 @@ class MillsWA {
        }
        if (["listadmins", "telegramadmins"].includes(action)) {
          const admins = access.listAdmins();
@@ -503,7 +756,39 @@ index 93bb4bd..41159b2 100644
          return true;
        }
        if (["adduser", "addtelegram"].includes(action)) {
-@@ -1623,12 +1650,47 @@ class MillsWA {
+         const parts = args.split(/\s+/).filter(Boolean);
+-        if (parts.length !== 2) {
+-          await send("Usage: /adduser <TELEGRAM_ID> <DURATION>\nExample: /adduser 123456789 30d\nDuration: 1h, 7d, 30d, or forever.");
++        // reply to someone, or name them: /adduser @name 30d, /adduser 123456789
++        let target = parts[0] || (context.targetUserId ? String(context.targetUserId) : "");
++        const duration = parts[1] || "forever";
++        if (target && /^@?[A-Za-z0-9_]{5,32}$/.test(target) && !/^\d+$/.test(target)) {
++          const known = require("./src/telegram_usernames").find(context.chatId, target);
++          if (!known) {
++            await send("I can't resolve @" + target.replace(/^@/, "") + " yet: Telegram only gives me their id after they speak here. Ask them to send one message in this chat, then retry, or use their numeric id.");
++            return true;
++          }
++          target = String(known.id);
++        }
++        if (!target) {
++          await send("Usage: /adduser <TELEGRAM_ID> [DURATION]\nExample: /adduser 123456789 30d\nDuration: 1h, 7d, 30d, or forever (default).\nYou can also reply to someone's message with /adduser.");
+           return true;
+         }
+-        const entry = access.add(parts[0], parts[1]);
++        const entry = access.add(target, duration);
+         const expiry = entry.permanent ? "no expiry" : "expires " + new Date(entry.expiresAt).toISOString();
+         await send("✅ Telegram user " + entry.id + " added (" + expiry + "). They can now use Mills and Favour, but do not have admin privileges.");
+         return true;
+@@ -1615,7 +1657,7 @@ class MillsWA {
+   }
+ 
+   async command(name, arg) {
+-    if (await this.handleTelegramAccessCommand(String(name || "") + " " + String(arg || ""), config.env("ADMIN_ID"), (reply) => this.control.notify(reply), { telegram: this.telegram, chatId: config.env("ADMIN_ID") })) return;
++    if (await this.handleTelegramAccessCommand(String(name || "") + " " + String(arg || ""), config.env("ADMIN_ID"), (reply) => this.control.notify(reply), { telegram: this.telegram, chatId: (ctx && ctx.chatId) || config.env("ADMIN_ID") })) return;
+ 
+     switch (name) {
+       case "/start":
+@@ -1623,12 +1665,47 @@ class MillsWA {
          await this.control.notify(HELP);
          return;
  
@@ -552,14 +837,16 @@ index 93bb4bd..41159b2 100644
              reply_markup: { inline_keyboard: [
                [{ text: "⚙️ Default rotation", callback_data: "provider:default" }],
                [{ text: "🧩 Uncensored (Inferway first)", callback_data: "provider:inferway" }],
-@@ -1644,16 +1706,16 @@ class MillsWA {
+@@ -1644,16 +1721,17 @@ class MillsWA {
          }
          if (parsed.provider === "status") {
            const client = this.getAgentClient(botName);
 -          const options = providerSwitch.available().map((item) => item.name + " (" + item.model + ")").join("\\n");
-+          const options = providerSwitch.available().map((item) => item.name + " (" + item.model + ")").join("\n");
-           const mode = current === "inferway" ? "Uncensored rotation" : current === "apisfreellm" ? "Free AI only" : "Default rotation";
+-          const mode = current === "inferway" ? "Uncensored rotation" : current === "apisfreellm" ? "Free AI only" : "Default rotation";
 -          await this.control.notify("Mills AI provider status\\nMode: " + mode + "\\nActive provider: " + String(client.providerName || "not reported") + "\\nModel: " + String(client.model || "not reported") + "\\n\\nAvailable providers:\\n" + options);
++          const options = providerSwitch.available().map((item) => item.name + " (" + item.model + ")").join("\n");
++          const uncensored = providerSwitch.isUncensored(current);
++          const mode = uncensored ? "Uncensored rotation" : current === "apisfreellm" ? "Free AI only" : "Default rotation";
 +          await this.control.notify("Mills AI provider status\nMode: " + mode + "\nActive provider: " + String(client.providerName || "not reported") + "\nModel: " + String(client.model || "not reported") + "\n\nAvailable providers:\n" + options);
            return;
          }
@@ -572,7 +859,7 @@ index 93bb4bd..41159b2 100644
          } catch (error) {
            await this.control.notify("❌ Provider switch failed: " + String(error && error.message || error));
          }
-@@ -1960,6 +2022,7 @@ class MillsWA {
+@@ -1960,6 +2038,7 @@ class MillsWA {
    async shutdown(signal) {
      log(`${signal}, shutting down`);
      try {
