@@ -1,0 +1,10 @@
+name = "mills-favour-mcp"
+main = "worker.js"
+compatibility_date = "2026-12-15"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mills-favour-mcp"
+database_id = "4a3b1d95-e616-467e-a942-223e10783d4c"
+migrations_dir = "migrations"

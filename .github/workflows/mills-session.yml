@@ -1,390 +1,117 @@
-name: Mills Bot - All Device Environments
-# Queue the latest shared agent identity, resilient tool-call parser and device-network diagnostics.
-# Telegram priority-lane patch: deployed after the current controller releases its lease.
-# Universal response-only contract and provider response adapter deployment: restart on this revision.
-# Provider-error visibility patch: run the controller with fail-fast diagnostics.
+name: Mills Bot Session
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "scripts/upgrade-runtime.py"
-      - "scripts/everyday-tools-smoke.js"
-      - "scripts/tool-retry-smoke.js"
-      - "scripts/upgrade-runtime-free-ai.py"
-      - "scripts/upgrade-runtime-provider-switch.py"
-      - "scripts/upgrade-runtime-toolcalling.py"
-      - "scripts/whatsapp-tooling-smoke.js"
-      - "scripts/provider-switch-smoke.js"
-      - "skills/**"
-      - "scripts/upgrade-runtime-followups.py"
-      - "scripts/task-control-smoke.js"
-      - "scripts/upgrade-runtime-task-controls.py"
-      - "scripts/upgrade-runtime-quality.py.gz.b64"
-      - "scripts/operational-quality-smoke.js"
-      - "scripts/upgrade-runtime-docker.py"
-      - "runtime/Dockerfile"
-      - "scripts/upgrade-response-adapter.py"
-      - "scripts/browser-smoke.js"
-      - "scripts/shell-smoke.js"
-      - "scripts/task-heartbeat.js"
-      - ".github/workflows/mills-session.yml"
-      - ".github/workflows/cancel-stale-controller.yml"
-      - "data/us-roofing-booking-platforms.json"
-      - "mills-bot-upgrade.zip"
-      - "runtime-overrides/**"
   workflow_dispatch:
+    inputs:
+      device_environment:
+        description: Temporary device environment for this session
+        required: true
+        type: choice
+        default: browser
+        options:
+          - browser
+          - android
+          - windows
+      session_note:
+        description: Optional note for this run
+        required: false
+        type: string
 
 permissions:
   contents: write
 
-concurrency:
-  group: mills-bot-controller-v10
-  # The companion workflow retires only older controller runs, preserving this build and its checkpoints.
-  cancel-in-progress: true
-
 env:
   DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-  DEEPSEEK_BASE_URL: https://api.sandbase.ai/v1
-  DEEPSEEK_MODEL: deepseek/deepseek-v4.1-flash:free
-  DEEPSEEK_ALLOWED_MODELS: deepseek/deepseek-v4.1-flash:free
-  AI_PROVIDER_ORDER: ${{ vars.AI_PROVIDER_ORDER || 'apisfreellm,gemini,deepseek,openrouter' }}
-  INFERWAY_API_KEY: ${{ secrets.INFERWAY_API_KEY }}
-  INFERWAY_BASE_URL: https://api.inferway.ai/v1
-  INFERWAY_MODEL: qwen/qwen4-35b-a3b
-  NOTRACK_API_KEY: ${{ secrets.NOTRACK_API_KEY }}
-  AI_MAX_PROVIDER_FALLBACKS: "5"
-  OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-  OPENROUTER_BASE_URL: https://openrouter.ai/api/v1
-  OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
-  OPENROUTER_HTTP_REFERER: https://eunknowntech.com
-  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-  GEMINI_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
-  GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
-  GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-  GROQ_BASE_URL: https://api.groq.com/openai/v1
-  GROQ_MODEL: ${{ vars.GROQ_MODEL }}
-  NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-  NVIDIA_BASE_URL: https://integrate.api.nvidia.com/v1
-  NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL }}
-  MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
-  MISTRAL_BASE_URL: https://api.mistral.ai/v1
-  MISTRAL_MODEL: ${{ vars.MISTRAL_MODEL }}
-  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-  CLOUDFLARE_BASE_URL: ${{ vars.CLOUDFLARE_BASE_URL }}
-  CLOUDFLARE_MODEL: ${{ vars.CLOUDFLARE_MODEL }}
   TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
   FAVOUR_TELEGRAM_BOT_TOKEN: ${{ secrets.FAVOUR_TELEGRAM_BOT_TOKEN }}
   ADMIN_ID: ${{ secrets.ADMIN_ID }}
-  MCP_URL: https://mills-favour-mcp.josephego95.workers.dev
+  MCP_URL: ${{ secrets.MCP_URL }}
   MCP_TOKEN: ${{ secrets.MCP_TOKEN }}
-  APOLLO_API_KEY: ${{ secrets.APOLLO_API_KEY }}
-  GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
-  MS365_MCP_ORG_MODE: ${{ secrets.MS365_MCP_ORG_MODE }}
-  MS365_MCP_TENANT_ID: ${{ secrets.MS365_MCP_TENANT_ID }}
   BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
   GITHUB_TOKEN: ${{ github.token }}
-  VEX_DATA_DIR: ${{ github.workspace }}/botdata
 
 jobs:
   browser-session:
-    name: Browser environment - Telegram + WhatsApp controller
+    if: ${{ inputs.device_environment == 'browser' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 355
-    env:
-      MILLS_ROLE: controller
-      MILLS_WORKER_TYPE: controller
-      FAVOUR_LOCAL_LLM: "true"
-      FAVOUR_LOCAL_MODEL: huihui_ai/qwen3-vl-abliterated:4b-instruct
-      FAVOUR_LOCAL_BASE_URL: http://127.0.0.1:11434/v1
-      FAVOUR_LOCAL_API_KEY: ollama
-      OLLAMA_HOST: 127.0.0.1:11434
-      OLLAMA_CONTEXT_LENGTH: "8192"
-      OLLAMA_NUM_PARALLEL: "1"
-      OLLAMA_MAX_LOADED_MODELS: "1"
-      OLLAMA_KEEP_ALIVE: 24h
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - name: Extract and patch application
-        shell: bash
-        run: |
-          set -euo pipefail
-          DEST="$RUNNER_TEMP/mills-package"
-          PATCH_DIR="$RUNNER_TEMP/mills-patch-assets"
-          mkdir -p "$DEST" "$PATCH_DIR/scripts" "$PATCH_DIR/runtime-overrides" "$PATCH_DIR/runtime"
-          for file in patch-upgrade.js upgrade-runtime.py upgrade-runtime-free-ai.py upgrade-runtime-provider-switch.py upgrade-runtime-followups.py upgrade-runtime-task-controls.py upgrade-runtime-docker.py upgrade-response-adapter.py validate-skill-system.py task-heartbeat.js shell-smoke.js browser-smoke.js android-device-smoke.js windows-device-smoke.js favour-local-smoke.js network-diagnostics.js task-control-smoke.js provider-switch-smoke.js whatsapp-tooling-smoke.js upgrade-runtime-toolcalling.py upgrade-runtime-quality.py.gz.b64 operational-quality-smoke.js; do
-            cp "scripts/$file" "$PATCH_DIR/scripts/$file"
-          done
-          cp runtime-overrides/*.js "$PATCH_DIR/runtime-overrides/"
-          cp runtime/Dockerfile "$PATCH_DIR/runtime/Dockerfile"
-          unzip -q mills-bot-upgrade.zip -d "$DEST"
-          PACKAGE_JSON="$(find "$DEST" -path "*/node_modules" -prune -o -name package.json -type f -print -quit)"
-          test -n "$PACKAGE_JSON"
-          cp -a "$(dirname "$PACKAGE_JSON")/." "$GITHUB_WORKSPACE/"
-          mkdir -p scripts runtime-overrides runtime
-          cp -a "$PATCH_DIR/scripts/." "$GITHUB_WORKSPACE/scripts/"
-          python -c 'import base64,gzip,pathlib; p=pathlib.Path("scripts/upgrade-runtime-quality.py.gz.b64"); pathlib.Path("scripts/upgrade-runtime-quality.py").write_bytes(gzip.decompress(base64.b64decode(p.read_bytes())))'
-          cp -a "$PATCH_DIR/runtime-overrides/." "$GITHUB_WORKSPACE/runtime-overrides/"
-          cp -a "$PATCH_DIR/runtime/." "$GITHUB_WORKSPACE/runtime/"
-          node scripts/patch-upgrade.js
-          mkdir -p src
-          cp runtime-overrides/ms365_mcp.js src/ms365_mcp.js
-          cp runtime-overrides/device_tools.js src/device_tools.js
-          cp runtime-overrides/team.js src/team.js
-          cp scripts/upgrade-runtime.py "$GITHUB_WORKSPACE/upgrade-runtime.py"
-          python upgrade-runtime.py "$GITHUB_WORKSPACE"
-          node --check start.js
-          node --check src/model_switch.js
-          node --check src/device_tools.js
-          python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
-          python scripts/upgrade-runtime-task-controls.py "$GITHUB_WORKSPACE"
-          python scripts/upgrade-response-adapter.py "$GITHUB_WORKSPACE"
-          python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
-          python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
-          python scripts/upgrade-runtime-provider-switch.py "$GITHUB_WORKSPACE"
-          python scripts/upgrade-runtime-toolcalling.py "$GITHUB_WORKSPACE"
-          python scripts/upgrade-runtime-quality.py "$GITHUB_WORKSPACE"
-          node scripts/provider-switch-smoke.js
-          node scripts/operational-quality-smoke.js
-          node scripts/whatsapp-tooling-smoke.js
-          node --check src/provider_switch.js
-          node scripts/free-ai-live-smoke.js
-          node --check start.js
-          node --check src/tools.js
-          node --check src/device_tools.js
-          node --check src/browser_tools.js
-          node --check src/browser_session.js
-          node --check src/telegram.js
-          node scripts/task-control-smoke.js
-          node scripts/everyday-tools-smoke.js
-          node scripts/tool-retry-smoke.js
-      - name: Restore npm dependency cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('mills-bot-upgrade.zip') }}
-          restore-keys: |
-            npm-${{ runner.os }}-
-      - name: Restore Python package cache
-        if: runner.os == 'Linux'
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/pip
-          key: pip-linux-${{ hashFiles('mills-bot-upgrade.zip') }}
-          restore-keys: |
-            pip-linux-
-      - name: Install system and Node dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg blender imagemagick build-essential python3-venv python3-dev zip unzip xvfb bubblewrap
-          python -m pip install --break-system-packages --cache-dir ~/.cache/pip --upgrade yt-dlp
-          npm ci --prefer-offline --no-audit --no-fund
-          npx playwright install --with-deps chromium
-          docker info
-          docker build --pull=false --build-arg HOST_UID=$(id -u) --build-arg HOST_GID=$(id -g) -t mills-shell-sandbox:latest -f runtime/Dockerfile .
-          npm test
-          node scripts/shell-smoke.js
-          node scripts/browser-smoke.js
-      - name: Verify controller outbound DNS and HTTPS
-        run: node scripts/network-diagnostics.js
-      - name: Restore Favour local model cache
-        if: env.FAVOUR_LOCAL_LLM == 'true'
-        uses: actions/cache@v4
-        with:
-          path: ~/.ollama/models
-          key: ollama-qwen3-vl-4b-abliterated-v1
-      - name: Download and start Favour's local Qwen brain
-        if: env.FAVOUR_LOCAL_LLM == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          curl -fsSL https://ollama.com/install.sh | sh
-          sudo systemctl stop ollama >/dev/null 2>&1 || true
-          nohup env OLLAMA_HOST=127.0.0.1:11434 OLLAMA_CONTEXT_LENGTH=8192 OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_KEEP_ALIVE=24h ollama serve > "$RUNNER_TEMP/favour-ollama.log" 2>&1 &
-          # Never hold the Telegram controller behind model downloads. Start the
-          # model pull asynchronously; Favour has a bounded remote fallback until ready.
-          nohup bash -c '
-            for attempt in $(seq 1 30); do
-              if curl -fsS --max-time 2 http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
-                ollama pull huihui_ai/qwen3-vl-abliterated:4b-instruct
-                exit $?
-              fi
-              sleep 2
-            done
-            echo "Ollama did not become ready; remote fallback remains available."
-            exit 1
-          ' > "$RUNNER_TEMP/favour-ollama-pull.log" 2>&1 </dev/null &
-          echo "FAVOUR_LOCAL_LLM=true" >> "$GITHUB_ENV"
-      - name: Start controller
-        run: bash scripts/run-session.sh
-
-  android-phone-session:
-    name: Android emulator worker
-    runs-on: ubuntu-24.04
     timeout-minutes: 345
-    env:
-      MILLS_ROLE: worker
-      MILLS_WORKER_TYPE: android
-      VEX_DATA_DIR: ${{ github.workspace }}/mills-worker-data
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install video tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python3 -m pip install --user --break-system-packages --upgrade yt-dlp
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Restore encrypted session state
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${BACKUP_PASSPHRASE:-}" ]]; then echo "BACKUP_PASSPHRASE secret is required"; exit 1; fi
+          git clone --depth 1 --branch bot-data "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$RUNNER_TEMP/mills-state"
+          if [[ -f "$RUNNER_TEMP/mills-state/state.enc" ]]; then openssl enc -d -aes-256-cbc -pbkdf2 -in "$RUNNER_TEMP/mills-state/state.enc" -pass env:BACKUP_PASSPHRASE | tar -xzf -; fi
+          mkdir -p data auth
+      - name: Start Mills + Favour
+        run: bash .github/scripts/run-session.sh
+
+  android-session:
+    if: ${{ inputs.device_environment == 'android' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-      - name: Extract and patch application
-        shell: bash
-        run: |
-          set -euo pipefail
-          DEST="$RUNNER_TEMP/mills-package"
-          mkdir -p "$DEST"
-          unzip -q mills-bot-upgrade.zip -d "$DEST"
-          PACKAGE_JSON="$(find "$DEST" -path "*/node_modules" -prune -o -name package.json -type f -print -quit)"
-          test -n "$PACKAGE_JSON"
-          cp -a "$(dirname "$PACKAGE_JSON")/." "$GITHUB_WORKSPACE/"
-          node scripts/patch-upgrade.js
-          mkdir -p src
-          cp runtime-overrides/ms365_mcp.js src/ms365_mcp.js
-          cp runtime-overrides/device_tools.js src/device_tools.js
-          cp runtime-overrides/team.js src/team.js
-          cp scripts/upgrade-runtime.py "$GITHUB_WORKSPACE/upgrade-runtime.py"
-          python upgrade-runtime.py "$GITHUB_WORKSPACE"
-          node --check start.js
-          node --check src/device_tools.js
-          python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
-          python scripts/upgrade-runtime-task-controls.py "$GITHUB_WORKSPACE"
-          python scripts/upgrade-response-adapter.py "$GITHUB_WORKSPACE"
-          python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
-          python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
-          python scripts/upgrade-runtime-provider-switch.py "$GITHUB_WORKSPACE"
-          python scripts/upgrade-runtime-toolcalling.py "$GITHUB_WORKSPACE"
-          node scripts/provider-switch-smoke.js
-          node scripts/whatsapp-tooling-smoke.js
-          node --check start.js
-          node --check src/tools.js
-          node --check src/device_tools.js
-          node --check src/browser_tools.js
-          node --check src/browser_session.js
-          node --check src/telegram.js
-          node scripts/task-control-smoke.js
-          node scripts/everyday-tools-smoke.js
-          node scripts/tool-retry-smoke.js
-      - name: Restore npm dependency cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('mills-bot-upgrade.zip') }}
-          restore-keys: |
-            npm-${{ runner.os }}-
-      - name: Install dependencies
+          node-version: 22
+          cache: npm
+      - name: Install bot and media dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg xvfb bubblewrap
-          python -m pip install --break-system-packages --cache-dir ~/.cache/pip --upgrade yt-dlp
-          npm ci --prefer-offline --no-audit --no-fund
-          npx playwright install --with-deps chromium
-          docker info
-          docker build --pull=false --build-arg HOST_UID=$(id -u) --build-arg HOST_GID=$(id -g) -t mills-shell-sandbox:latest -f runtime/Dockerfile .
-          npm test
-          node scripts/shell-smoke.js
-          node scripts/browser-smoke.js
-      - name: Verify Android worker outbound DNS and HTTPS
-        run: node scripts/network-diagnostics.js
-      - name: Enable KVM acceleration
+          sudo apt-get install -y ffmpeg
+          python3 -m pip install --user --break-system-packages --upgrade yt-dlp
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          npm ci
+      - name: Restore encrypted session state
         shell: bash
         run: |
           set -euo pipefail
-          test -e /dev/kvm
-          sudo chmod 666 /dev/kvm
-          ls -l /dev/kvm
-      - name: Boot Android emulator worker
+          if [[ -z "${BACKUP_PASSPHRASE:-}" ]]; then echo "BACKUP_PASSPHRASE secret is required"; exit 1; fi
+          git clone --depth 1 --branch bot-data "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$RUNNER_TEMP/mills-state"
+          if [[ -f "$RUNNER_TEMP/mills-state/state.enc" ]]; then openssl enc -d -aes-256-cbc -pbkdf2 -in "$RUNNER_TEMP/mills-state/state.enc" -pass env:BACKUP_PASSPHRASE | tar -xzf -; fi
+          mkdir -p data auth
+      - name: Start temporary Android emulator and bot session
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
-          target: google_apis_playstore
+          api-level: 35
+          target: google_apis
           arch: x86_64
-          profile: pixel_2
-          emulator-boot-timeout: 900
-          disable-linux-hw-accel: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          profile: pixel_6
+          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
           disable-animations: true
-          script: |
-            node scripts/android-device-smoke.js
-            bash scripts/run-session.sh
+          script: bash .github/scripts/run-session.sh
 
   windows-session:
-    name: Windows PC worker
+    if: ${{ inputs.device_environment == 'windows' }}
     runs-on: windows-latest
     timeout-minutes: 345
-    env:
-      MILLS_ROLE: worker
-      MILLS_WORKER_TYPE: windows
-      VEX_DATA_DIR: ${{ github.workspace }}/mills-worker-data
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-      - name: Extract and patch application
+          node-version: 22
+          cache: npm
+      - name: Install media tools and bot dependencies
         shell: pwsh
         run: |
-          $destination = Join-Path $env:RUNNER_TEMP "mills-package"
-          New-Item -ItemType Directory -Force -Path $destination | Out-Null
-          Expand-Archive -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "mills-bot-upgrade.zip") -DestinationPath $destination -Force
-          $package = Get-ChildItem -Path $destination -Filter package.json -Recurse -File | Select-Object -First 1
-          if (!$package) { throw "No package.json found in upgrade archive" }
-          Copy-Item -Path (Join-Path $package.Directory.FullName "*") -Destination $env:GITHUB_WORKSPACE -Recurse -Force
-          node scripts/patch-upgrade.js
-          New-Item -ItemType Directory -Force -Path "src" | Out-Null
-          Copy-Item -Path "runtime-overrides/ms365_mcp.js" -Destination "src/ms365_mcp.js" -Force
-          Copy-Item -Path "runtime-overrides/device_tools.js" -Destination "src/device_tools.js" -Force
-          Copy-Item -Path "runtime-overrides/team.js" -Destination "src/team.js" -Force
-          Copy-Item -Path "scripts/upgrade-runtime.py" -Destination (Join-Path $env:GITHUB_WORKSPACE "upgrade-runtime.py") -Force
-          python upgrade-runtime.py $env:GITHUB_WORKSPACE
-          node --check start.js
-          node --check src/device_tools.js
-          python scripts/upgrade-runtime-followups.py $env:GITHUB_WORKSPACE
-          python scripts/upgrade-runtime-task-controls.py $env:GITHUB_WORKSPACE
-          python -c "import base64,gzip,pathlib; p=pathlib.Path('scripts/upgrade-runtime-quality.py.gz.b64'); pathlib.Path('scripts/upgrade-runtime-quality.py').write_bytes(gzip.decompress(base64.b64decode(p.read_bytes())))"
-                    python scripts/upgrade-response-adapter.py $env:GITHUB_WORKSPACE
-          python scripts/upgrade-runtime-docker.py $env:GITHUB_WORKSPACE
-          python scripts/upgrade-runtime-free-ai.py $env:GITHUB_WORKSPACE
-          python scripts/upgrade-runtime-provider-switch.py $env:GITHUB_WORKSPACE
-          python scripts/upgrade-runtime-toolcalling.py $env:GITHUB_WORKSPACE
-          python scripts/upgrade-runtime-quality.py $env:GITHUB_WORKSPACE
-          node scripts/provider-switch-smoke.js
-          node scripts/whatsapp-tooling-smoke.js
-          node --check start.js
-          node --check src/tools.js
-          node --check src/device_tools.js
-          node --check src/browser_tools.js
-          node --check src/browser_session.js
-          node --check src/telegram.js
-          node scripts/task-control-smoke.js
-          node scripts/everyday-tools-smoke.js
-          node scripts/tool-retry-smoke.js
-      - name: Restore npm dependency cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('mills-bot-upgrade.zip') }}
-          restore-keys: |
-            npm-${{ runner.os }}-
-      - name: Install dependencies
+          choco install ffmpeg -y --no-progress
+          if (Test-Path "$env:ChocolateyInstall\helpers\chocolateyProfile.psm1") { Import-Module "$env:ChocolateyInstall\helpers\chocolateyProfile.psm1"; refreshenv }
+          python -m pip install --upgrade yt-dlp
+          npm ci
+      - name: Run Mills + Favour with temporary Windows desktop
         shell: pwsh
-        run: |
-          npm ci --prefer-offline --no-audit --no-fund
-          npx playwright install chromium
-          node scripts/shell-smoke.js
-          node scripts/browser-smoke.js
-      - name: Verify Windows worker outbound DNS and HTTPS
-        run: node scripts/network-diagnostics.js
-      - name: Verify Windows desktop and app installation
-        shell: pwsh
-        run: node scripts/windows-device-smoke.js
-      - name: Start Windows worker
-        shell: pwsh
-        run: scripts/run-session.ps1
+        run: .github/scripts/run-session.ps1

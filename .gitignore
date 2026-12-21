@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+auth/
+data/
+node_modules/
+playwright/.cache/
+*.log
