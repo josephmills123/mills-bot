@@ -34,7 +34,7 @@ index 8968cee..c44dbc2 100644
  Windows desktop examples:
  ```tool_call
 diff --git a/src/agent.js b/src/agent.js
-index 6e45765..d046c0e 100644
+index 6e45765..4801fab 100644
 --- a/src/agent.js
 +++ b/src/agent.js
 @@ -19,6 +19,29 @@ const vision = require("./vision");
@@ -105,7 +105,7 @@ index 6e45765..d046c0e 100644
  
        if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled(files);
        const reply = result.text || "";
-@@ -491,9 +527,20 @@ class Agent {
+@@ -491,9 +527,29 @@ class Agent {
            const verbs = { write_file: "saved file", send_file: "sent file", image: "generated or edited image", video: "processed video", imgproc: "processed image", pack: "created archive", device: "completed device action" };
            if (detail) await this.emitProgress(persona + " · Successfully " + (verbs[call.name] || "completed task") + ": " + detail.slice(0, 180));
          }
@@ -124,7 +124,16 @@ index 6e45765..d046c0e 100644
 +        this.state.history.push({ role: "tool", content: trimmed + correction });
          results.push([call.name, trimmed]);
 -        await this.emitProgress((toolExecutionFailed || failed ? "⚠️ Tool failed: " : "✅ Tool result: ") + call.name + " — " + String(trimmed).replace(/\s+/g, " ").slice(0, 180) + (toolExecutionFailed || failed ? " Retrying with recovery." : " Continuing the task."));
-+        await this.emitProgress((broke ? "⚠️ Tool failed: " : "✅ Tool result: ") + call.name + " — " + String(trimmed).replace(/\s+/g, " ").slice(0, 180) + (broke ? "" : "."));
++        // A provider running out of quota is not the tool's fault: the call
++        // never ran, and saying "Tool failed: run_shell" sends the person
++        // hunting for a shell bug that does not exist.
++        const providerSwitchNote = /^\[Provider .*?(?:unavailable|quota-limited)/i.test(String(trimmed));
++        await this.emitProgress(
++          providerSwitchNote
++            ? "🔁 Switching provider - the previous model was unavailable or out of quota. No action was executed yet."
++            : (broke ? "⚠️ Tool failed: " : "✅ Tool result: ") +
++              call.name + " — " + String(trimmed).replace(/\s+/g, " ").slice(0, 180) + (broke ? "" : ".")
++        );
          if (call.name === "send_file" && !toolExecutionFailed && !failed) files.push(output);
  
          // A picture this call produced becomes something the model can see on
