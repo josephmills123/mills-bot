@@ -55,11 +55,11 @@ jobs:
           python upgrade-runtime.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-task-controls.py "$GITHUB_WORKSPACE"
-          python scripts/upgrade-runtime-quality.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-provider-switch.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-toolcalling.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-quality.py "$GITHUB_WORKSPACE"
           node scripts/provider-switch-smoke.js
           node scripts/whatsapp-tooling-smoke.js
           python scripts/validate-skill-system.py "$GITHUB_WORKSPACE"
