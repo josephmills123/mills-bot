@@ -38,7 +38,7 @@ const FILE = path.join(config.DATA_DIR, "telegram-access.json");
 function load() {
   try {
     const value = JSON.parse(fs.readFileSync(FILE, "utf8"));
-    return { enabled: Boolean(value.enabled), users: value.users && typeof value.users === "object" ? value.users : {} };
+    return { enabled: Boolean(value.enabled), users: value.users && typeof value.users === "object" ? value.users : {}, admins: value.admins && typeof value.admins === "object" ? value.admins : {} };
   } catch { return { enabled: false, users: {} }; }
 }
 function save(value) {
@@ -82,9 +82,35 @@ function remove(value) {
   save(state);
   return existed;
 }
+function isAdmin(value) {
+  const raw = String(value || "").trim().replace(/^tg:/i, "");
+  const id = raw.split(":tg:")[0];
+  if (config.isAdmin(raw) || config.isAdmin(id)) return true;
+  const state = load();
+  const entry = state.admins[id];
+  if (!entry) return false;
+  if (entry.expiresAt && Number(entry.expiresAt) <= Date.now()) { delete state.admins[id]; save(state); return false; }
+  return true;
+}
+function addAdmin(value, duration) {
+  const id = normaliseId(value), ttl = durationMs(duration), state = load();
+  const expiresAt = ttl === null ? null : Date.now() + ttl;
+  state.enabled = true; state.admins[id] = { id, addedAt: Date.now(), expiresAt }; save(state);
+  return { id, expiresAt, permanent: ttl === null };
+}
+function removeAdmin(value) {
+  const id = normaliseId(value), state = load(), existed = Boolean(state.admins[id]);
+  delete state.admins[id]; save(state); return existed;
+}
+function listAdmins() {
+  const state = load(), now = Date.now(); let changed = false;
+  for (const [id, entry] of Object.entries(state.admins)) if (entry.expiresAt && Number(entry.expiresAt) <= now) { delete state.admins[id]; changed = true; }
+  if (changed) save(state);
+  return Object.values(state.admins).sort((a, b) => a.id.localeCompare(b.id));
+}
 function isAllowed(value) {
   const id = String(value || "").trim().replace(/^tg:/i, "");
-  if (config.isAdmin(id)) return true;
+  if (isAdmin(id)) return true;
   const state = load();
   if (!state.enabled) return true;
   const entry = state.users[id];
@@ -106,7 +132,7 @@ function list() {
   if (changed) save(state);
   return Object.values(state.users).sort((a, b) => a.id.localeCompare(b.id));
 }
-module.exports = { FILE, normaliseId, durationMs, add, remove, isAllowed, list };
+module.exports = { FILE, normaliseId, durationMs, add, remove, isAdmin, addAdmin, removeAdmin, listAdmins, isAllowed, list };
 '''
 if not telegram_access_path.exists() or telegram_access_path.read_text(encoding="utf-8") != telegram_access_source:
     telegram_access_path.write_text(telegram_access_source, encoding="utf-8")
@@ -208,16 +234,34 @@ if "async handleTelegramAccessCommand(" not in start_source:
     if command_at < 0:
         raise SystemExit("Telegram user access: command method anchor missing")
     access_method = r'''  async handleTelegramAccessCommand(text, actorId, send) {
-    const match = String(text || "").trim().match(/^\/(adduser|addtelegram|removeuser|rmuser|rmtelegram|listusers|telegramusers)\b(?:\s+(.+))?$/i);
+    const match = String(text || "").trim().match(/^\/(adduser|addtelegram|removeuser|rmuser|rmtelegram|listusers|telegramusers|addadmin|removeadmin|rmadmin|listadmins|telegramadmins)\b(?:\s+(.+))?$/i);
     if (!match) return false;
-    if (!config.isAdmin(String(actorId || "")) && !config.isAdmin("tg:" + String(actorId || ""))) {
+    const access = require("./src/telegram_access");
+    if (!access.isAdmin(actorId)) {
       await send("Only the administrator can manage Telegram users.");
       return true;
     }
     const action = match[1].toLowerCase();
     const args = String(match[2] || "").trim();
-    const access = require("./src/telegram_access");
     try {
+      if (action === "addadmin") {
+        const parts = args.split(/\s+/).filter(Boolean);
+        if (parts.length !== 2) { await send("Usage: /addadmin <TELEGRAM_ID> <DURATION>\\nExample: /addadmin 123456789 forever"); return true; }
+        const entry = access.addAdmin(parts[0], parts[1]);
+        await send("🛡️ Telegram user " + entry.id + " is now an administrator (" + (entry.permanent ? "permanent" : "expires " + new Date(entry.expiresAt).toISOString()) + ").");
+        return true;
+      }
+      if (["removeadmin", "rmadmin"].includes(action)) {
+        if (!args) { await send("Usage: /removeadmin <TELEGRAM_ID>"); return true; }
+        const removed = access.removeAdmin(args);
+        await send(removed ? "✅ Administrator " + access.normaliseId(args) + " removed." : "That Telegram ID was not a delegated administrator.");
+        return true;
+      }
+      if (["listadmins", "telegramadmins"].includes(action)) {
+        const admins = access.listAdmins();
+        await send(admins.length ? "Telegram administrators (" + admins.length + "):\\n" + admins.map((entry) => entry.id + " — " + (entry.expiresAt ? new Date(entry.expiresAt).toISOString() : "permanent")).join("\\n") : "No delegated Telegram administrators.");
+        return true;
+      }
       if (["adduser", "addtelegram"].includes(action)) {
         const parts = args.split(/\s+/).filter(Boolean);
         if (parts.length !== 2) {
@@ -226,7 +270,7 @@ if "async handleTelegramAccessCommand(" not in start_source:
         }
         const entry = access.add(parts[0], parts[1]);
         const expiry = entry.permanent ? "no expiry" : "expires " + new Date(entry.expiresAt).toISOString();
-        await send("✅ Telegram user " + entry.id + " added (" + expiry + "). They can now message Mills and Favour.");
+        await send("✅ Telegram user " + entry.id + " added (" + expiry + "). They can now use Mills and Favour, but do not have admin privileges.");
         return true;
       }
       if (["removeuser", "rmuser", "rmtelegram"].includes(action)) {
