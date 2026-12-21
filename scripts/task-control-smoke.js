@@ -64,6 +64,29 @@ need("src/telegram.js", /"⏸ Pause": "pause"/, "Reply keyboard must expose Paus
 need("start.js", /const pauseRequest =/, "Active Telegram tasks must support Pause by text/keyboard");
 need("start.js", /const continueRequest =/, "Active Telegram tasks must support Continue by text/keyboard");
 need("start.js", /explicitStopIntent/, "Natural-language 'end this task' must stop the active Telegram task");
+need("start.js", /handleTelegramAccessCommand\(messageText,\s*telegramUserId/, "Telegram admin commands must receive the sender's numeric Telegram ID");
+need("start.js", /telegramAccess\.isAllowed\(telegramUserId\)/, "Telegram access guard must check the raw Telegram user ID");
+need("start.js", /handleTelegramAccessCommand\(String\(message\.text/, "WhatsApp admin chat must be able to grant Telegram access");
+
+const accessTestDir = fs.mkdtempSync(path.join(require("os").tmpdir(), "mills-tg-access-smoke-"));
+process.env.VEX_DATA_DIR = accessTestDir;
+process.env.ADMIN_ID = "999999999";
+try {
+  const access = require("../src/telegram_access");
+  if (!access.isAllowed("123456789")) throw new Error("Telegram access must remain open before the first explicit grant");
+  access.add("123456789", "7d");
+  if (!access.isAllowed("123456789")) throw new Error("/adduser grant must immediately allow the numeric Telegram ID");
+  if (access.isAllowed("555555555")) throw new Error("Unknown Telegram IDs must be blocked after allowlisting is activated");
+  if (!access.isAllowed("999999999")) throw new Error("The configured administrator must never be locked out");
+  access.addAdmin("222222222", "forever");
+  if (!access.isAdmin("222222222") || !access.isAllowed("222222222")) throw new Error("/addadmin must grant both admin status and bot access");
+  access.remove("123456789");
+  if (access.isAllowed("123456789")) throw new Error("Removing a Telegram grant must revoke bot access");
+  console.log("TELEGRAM_ACCESS_RUNTIME_SMOKE_PASS: adduser, addadmin, raw Telegram ID checks, and revocation.");
+} finally {
+  fs.rmSync(accessTestDir, { recursive: true, force: true });
+}
+
 
 (async () => {
   const { Telegram } = require("../src/telegram");
