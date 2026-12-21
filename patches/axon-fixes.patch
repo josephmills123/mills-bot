@@ -870,7 +870,7 @@ index ce8c86f..81aa1c5 100644
    }
  
 diff --git a/start.js b/start.js
-index 93bb4bd..6a2030a 100644
+index 93bb4bd..d279331 100644
 --- a/start.js
 +++ b/start.js
 @@ -26,6 +26,7 @@ const { Control, HELP } = require("./src/control");
@@ -881,7 +881,7 @@ index 93bb4bd..6a2030a 100644
  
  config.loadEnv();
  
-@@ -188,20 +189,50 @@ class MillsWA {
+@@ -188,20 +189,47 @@ class MillsWA {
              ? new authModule.Auth({ ...process.env, AI_PROVIDER_ORDER: config.env("FAVOUR_AI_PROVIDER_ORDER", "apisfreellm,gemini,openrouter,groq,deepseek,nvidia,mistral,cloudflare,notrack") })
              : this.auth;
          client = new Client(selectedAuth);
@@ -922,13 +922,10 @@ index 93bb4bd..6a2030a 100644
 +            const localLast = Object.assign(Object.create(Object.getPrototypeOf(localVision)), localVision);
 +            // stop at the local model: do not chain on into the filtered providers
 +            localLast.fallbackClient = null;
-+            let tail = client;
-+            const seen = new Set([client]);
-+            while (tail.fallbackClient && !seen.has(tail.fallbackClient)) {
-+              seen.add(tail.fallbackClient);
-+              tail = tail.fallbackClient;
-+            }
-+            if (tail !== localVision) tail.fallbackClient = localLast;
++            // It goes directly after the pinned provider, not at the end of
++            // the chain: the chain still contains the filtered providers, and
++            // appending at the tail would let them answer first.
++            if (client !== localVision) client.fallbackClient = localLast;
 +          } catch (error) {
 +            console.error("[uncensored] could not attach the local fallback:", error.message);
 +          }
@@ -936,7 +933,7 @@ index 93bb4bd..6a2030a 100644
        }
        this.clients.set(key, client);
      }
-@@ -245,7 +276,7 @@ class MillsWA {
+@@ -245,7 +273,7 @@ class MillsWA {
  
        // Exactly one controller process owns Telegram polling and WhatsApp.
        for (const entry of botConfigs) {
@@ -945,7 +942,7 @@ index 93bb4bd..6a2030a 100644
          await control.start();
          const telegram = new Telegram({
            token: entry.token,
-@@ -263,6 +294,22 @@ class MillsWA {
+@@ -263,6 +291,22 @@ class MillsWA {
        this.telegram = this.telegramBots.get("mills") || this.telegramBots.values().next().value;
        this.control = this.controls.get("mills") || this.controls.values().next().value;
  
@@ -968,7 +965,7 @@ index 93bb4bd..6a2030a 100644
        this.wa = new WhatsApp({
          authDir: path.join(config.DATA_DIR, "whatsapp-auth"),
          onPairingCode: (code, phone) => this.deliverCode(code, phone),
-@@ -800,7 +847,10 @@ class MillsWA {
+@@ -800,7 +844,10 @@ class MillsWA {
  
      // In groups each bot handles only its own invocation. @Both is processed
      // once by Mills, so two polling bots never duplicate or loop replies.
@@ -980,7 +977,7 @@ index 93bb4bd..6a2030a 100644
        const botMention = botWasMentioned;
        const repliedToThisBot = message.replyToUsername && message.botUsername && String(message.replyToUsername).toLowerCase() === String(message.botUsername).toLowerCase();
        const isSwitch = /^\.switch(?:\s|$)/i.test(messageText);
-@@ -901,6 +951,23 @@ class MillsWA {
+@@ -901,6 +948,23 @@ class MillsWA {
  
      // handed to that turn rather than parked behind it — see pushSteer.
  
@@ -1004,7 +1001,7 @@ index 93bb4bd..6a2030a 100644
      if (this.locks.get(userId) && !this.draining.has(userId)) {
        const runningTask = this.activeTelegramTasks && this.activeTelegramTasks.get(userId);
        const incoming = String(messageText || "").trim();
-@@ -961,7 +1028,10 @@ class MillsWA {
+@@ -961,7 +1025,10 @@ class MillsWA {
            const baseQuickClient = this.getAgentClient(botName);
            const quickClient = Object.assign(Object.create(Object.getPrototypeOf(baseQuickClient)), baseQuickClient);
            quickClient.maxTokens = 500;
@@ -1016,7 +1013,7 @@ index 93bb4bd..6a2030a 100644
            quickClient.maxRetries = 1;
            const quickAgent = new Agent(quickClient, quickUserId);
            const quickResult = await quickAgent.turn(
-@@ -1162,12 +1232,20 @@ class MillsWA {
+@@ -1162,12 +1229,20 @@ class MillsWA {
      const data = String(query && query.data || "");
      if (data.startsWith("model:")) {
        if (!config.isAdmin(userId)) { await telegram.sendText(chatId, "Only the operator can change the model."); return; }
@@ -1041,7 +1038,7 @@ index 93bb4bd..6a2030a 100644
        return;
      }
      if (data.startsWith("provider:")) {
-@@ -1262,6 +1340,18 @@ class MillsWA {
+@@ -1262,6 +1337,18 @@ class MillsWA {
        }
        return telegram.sendText(chatId, "There is no paused task to continue.");
      }
@@ -1060,7 +1057,7 @@ index 93bb4bd..6a2030a 100644
    }
  
    async prepareTelegramPrompt(message, userId) {
-@@ -1522,14 +1612,18 @@ class MillsWA {
+@@ -1522,14 +1609,18 @@ class MillsWA {
      try {
        if (action === "promote" || action === "demote") {
          const parts = args.split(/\s+/).filter(Boolean);
@@ -1082,7 +1079,7 @@ index 93bb4bd..6a2030a 100644
              return true;
            }
          }
-@@ -1567,7 +1661,7 @@ class MillsWA {
+@@ -1567,7 +1658,7 @@ class MillsWA {
        }
        if (action === "addadmin") {
          const parts = args.split(/\s+/).filter(Boolean);
@@ -1091,7 +1088,7 @@ index 93bb4bd..6a2030a 100644
          const entry = access.addAdmin(parts[0], parts[1]);
          await send("🛡️ Telegram user " + entry.id + " is now an administrator (" + (entry.permanent ? "permanent" : "expires " + new Date(entry.expiresAt).toISOString()) + ").");
          return true;
-@@ -1580,16 +1674,27 @@ class MillsWA {
+@@ -1580,16 +1671,27 @@ class MillsWA {
        }
        if (["listadmins", "telegramadmins"].includes(action)) {
          const admins = access.listAdmins();
@@ -1123,7 +1120,7 @@ index 93bb4bd..6a2030a 100644
          const expiry = entry.permanent ? "no expiry" : "expires " + new Date(entry.expiresAt).toISOString();
          await send("✅ Telegram user " + entry.id + " added (" + expiry + "). They can now use Mills and Favour, but do not have admin privileges.");
          return true;
-@@ -1614,8 +1719,8 @@ class MillsWA {
+@@ -1614,8 +1716,8 @@ class MillsWA {
      }
    }
  
@@ -1134,7 +1131,7 @@ index 93bb4bd..6a2030a 100644
  
      switch (name) {
        case "/start":
-@@ -1623,12 +1728,47 @@ class MillsWA {
+@@ -1623,12 +1725,47 @@ class MillsWA {
          await this.control.notify(HELP);
          return;
  
@@ -1183,7 +1180,7 @@ index 93bb4bd..6a2030a 100644
              reply_markup: { inline_keyboard: [
                [{ text: "⚙️ Default rotation", callback_data: "provider:default" }],
                [{ text: "🧩 Uncensored (Inferway first)", callback_data: "provider:inferway" }],
-@@ -1644,16 +1784,17 @@ class MillsWA {
+@@ -1644,16 +1781,17 @@ class MillsWA {
          }
          if (parsed.provider === "status") {
            const client = this.getAgentClient(botName);
@@ -1205,7 +1202,7 @@ index 93bb4bd..6a2030a 100644
          } catch (error) {
            await this.control.notify("❌ Provider switch failed: " + String(error && error.message || error));
          }
-@@ -1960,6 +2101,7 @@ class MillsWA {
+@@ -1960,6 +2098,7 @@ class MillsWA {
    async shutdown(signal) {
      log(`${signal}, shutting down`);
      try {
