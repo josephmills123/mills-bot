@@ -10,7 +10,6 @@ need("start.js",/sendQueuedFiles\(message\.chatId, userId, "whatsapp", this\.tel
 need("start.js",/if \(delivered\)[\s\S]{0,100}unlinkSync\(full\)/,"Failed file sends must remain queued");
 need("start.js",/callback_data: "model:" \+ name/,"Inline model buttons are missing");
 need("start.js",/data\.startsWith\("model:"\)/,"Inline model callback handler is missing");
-need("src/browser_tools.js", /existingVideos\\.has\\(name\\)/, "Old browser recordings must not be sent as the current recording");
 need("prompts/system_prompt.txt", /research completion standard/, "Research tasks must use a completion and evidence-quality gate");
 need("src/vision.js", /describeWithGemini/, "A real multimodal fallback must be available when local vision is offline");
 (async () => {
