@@ -651,10 +651,10 @@ index c22d56f..10a70c8 100644
 +module.exports = { device, android, windows, parseUiXml };
 \ No newline at end of file
 diff --git a/src/provider_switch.js b/src/provider_switch.js
-index b423fb3..ad9d742 100644
+index b423fb3..8c46c7b 100644
 --- a/src/provider_switch.js
 +++ b/src/provider_switch.js
-@@ -11,6 +11,16 @@ function selected(agent) { return alias(read()[String(agent || "mills").toLowerC
+@@ -11,6 +11,18 @@ function selected(agent) { return alias(read()[String(agent || "mills").toLowerC
  function available() { return new Auth({ ...process.env, AI_PROVIDER_ORDER: DEFAULT_ORDER }).providers.map(p => ({ id: p.providerName === "APIsFreeLLM" ? "apisfreellm" : p.providerName === "Inferway" ? "inferway" : p.providerName === "NoTrack Uncensored" ? "notrack" : p.providerName.toLowerCase().replace(/[^a-z0-9]+/g, ""), name: p.providerName, model: p.model })); }
  function clear(agent) { const d = read(); delete d[String(agent || "mills").toLowerCase()]; fs.mkdirSync(config.DATA_DIR, { recursive: true }); fs.writeFileSync(file(), JSON.stringify(d, null, 2) + "\n", { mode: 0o600 }); return "default"; }
  function set(agent, provider) { const n = alias(provider); if (n === "default") return clear(agent); if (!new Auth({ ...process.env, AI_PROVIDER_ORDER: n }).providers.length) { if (n === "inferway") throw new Error("Inferway is not configured. Add INFERWAY_API_KEY as a private GitHub Actions secret, then restart the controller."); if (n === "notrack") throw new Error("NoTrack is not configured. Add NOTRACK_API_KEY as a private GitHub Actions secret, then restart the controller."); throw new Error("Provider is not configured: " + n); } const d = read(); d[String(agent || "mills").toLowerCase()] = n; fs.mkdirSync(config.DATA_DIR, { recursive: true }); fs.writeFileSync(file(), JSON.stringify(d, null, 2) + "\n", { mode: 0o600 }); return n; }
@@ -667,7 +667,9 @@ index b423fb3..ad9d742 100644
 +function orderFor(provider, options = {}) {
 +  const n = alias(provider);
 +  let rest = String(process.env.AI_PROVIDER_ORDER || DEFAULT_ORDER).split(/[ ,\t\n]+/).map(x => x.toLowerCase()).filter(x => x && x !== n);
-+  if (options.uncensoredOnly) rest = rest.filter(x => UNCENSORED.includes(x));
++  // Asking for an uncensored provider and quietly getting a filtered fallback
++  // is how "uncensored" ends up answering with a refusal. Keep the chain honest.
++  if (UNCENSORED.includes(n) || options.uncensoredOnly) rest = rest.filter(x => UNCENSORED.includes(x));
 +  return [n, ...rest].join(",");
 +}
  function parse(t) { const v = String(t || "").trim(); if (/^(?:\/provider|\/ai|provider|switch(?:\s+to)?|use)\s+(?:the\s+)?(?:default|auto|automatic|reset|normal)$/i.test(v)) return { provider: "default" }; if (/^(?:\/provider|\/ai|provider|switch(?:\s+to)?|use)\s+(?:the\s+)?(?:status|list)$/i.test(v)) return { provider: "status" }; const m = v.match(/^(?:\/provider|\/ai|provider|switch(?:\s+to)?|use)\s+(?:the\s+)?(free(?:-ai)?|free-llm|apisfreellm|apis-free-llm|inferway|uncensored(?:-ai)?|on-censored|notrack)$/i); return m ? { provider: alias(m[1]) } : null; }
@@ -709,7 +711,7 @@ index ce8c86f..81aa1c5 100644
    }
  
 diff --git a/start.js b/start.js
-index 93bb4bd..8adf748 100644
+index 93bb4bd..1e9321a 100644
 --- a/start.js
 +++ b/start.js
 @@ -26,6 +26,7 @@ const { Control, HELP } = require("./src/control");
@@ -720,13 +722,7 @@ index 93bb4bd..8adf748 100644
  
  config.loadEnv();
  
-@@ -183,12 +184,14 @@ class MillsWA {
-         };
-       } else {
-         const selectedAuth = selectedProvider
--          ? new authModule.Auth({ ...process.env, AI_PROVIDER_ORDER: providerSwitch.orderFor(selectedProvider) })
-+          ? new authModule.Auth({ ...process.env, AI_PROVIDER_ORDER: providerSwitch.orderFor(selectedProvider, { uncensoredOnly: providerSwitch.isUncensored(selectedProvider) }) })
-           : agentKey === "favour"
+@@ -188,7 +189,9 @@ class MillsWA {
              ? new authModule.Auth({ ...process.env, AI_PROVIDER_ORDER: config.env("FAVOUR_AI_PROVIDER_ORDER", "apisfreellm,gemini,openrouter,groq,deepseek,nvidia,mistral,cloudflare,notrack") })
              : this.auth;
          client = new Client(selectedAuth);
