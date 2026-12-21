@@ -98,14 +98,13 @@ replacement = """const toolFailureKey = String(call.name) + ":" + JSON.stringify
                 (call.name === "browser" && ["goto", "click", "type", "fill", "login", "flow", "record_start", "record_stop"].includes(action)) ||
                 (call.name === "http" && ["POST", "PUT", "PATCH", "DELETE"].includes(String(call.arguments && call.arguments.method || "GET").toUpperCase()));
               const signature = String(call.name) + ":" + JSON.stringify(call.arguments || {});
-              if (sideEffecting && this.sideEffectCalls && this.sideEffectCalls.has(signature)) {
+              if (sideEffecting && this.lastSideEffectCall === signature) {
                 toolExecutionFailed = true;
-                output = "Duplicate side-effecting action suppressed. Inspect the previous result and continue from the verified state.";
+                output = "Duplicate side-effecting action suppressed. Inspect the current page/device or choose a different action before retrying.";
               } else {
-                if (sideEffecting) {
-                  if (!this.sideEffectCalls) this.sideEffectCalls = new Set();
-                  this.sideEffectCalls.add(signature);
-                }
+                // Suppress only an immediately repeated side effect. A read-only
+                // inspection is a checkpoint and permits a deliberate retry.
+                this.lastSideEffectCall = sideEffecting ? signature : null;
               try {
                 output = await tools.run(this.userId, call, {
                   cancelToken: this.cancelToken,
