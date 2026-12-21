@@ -142,12 +142,12 @@ jobs:
           node --check src/device_tools.js
           python scripts/upgrade-runtime-followups.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-task-controls.py "$GITHUB_WORKSPACE"
-          python scripts/upgrade-runtime-quality.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-response-adapter.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-docker.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-free-ai.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-provider-switch.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-toolcalling.py "$GITHUB_WORKSPACE"
+          python scripts/upgrade-runtime-quality.py "$GITHUB_WORKSPACE"
           node scripts/provider-switch-smoke.js
           node scripts/operational-quality-smoke.js
           node scripts/whatsapp-tooling-smoke.js
@@ -349,12 +349,12 @@ jobs:
           python scripts/upgrade-runtime-followups.py $env:GITHUB_WORKSPACE
           python scripts/upgrade-runtime-task-controls.py $env:GITHUB_WORKSPACE
           python -c "import base64,gzip,pathlib; p=pathlib.Path('scripts/upgrade-runtime-quality.py.gz.b64'); pathlib.Path('scripts/upgrade-runtime-quality.py').write_bytes(gzip.decompress(base64.b64decode(p.read_bytes())))"
-          python scripts/upgrade-runtime-quality.py $env:GITHUB_WORKSPACE
                     python scripts/upgrade-response-adapter.py $env:GITHUB_WORKSPACE
           python scripts/upgrade-runtime-docker.py $env:GITHUB_WORKSPACE
           python scripts/upgrade-runtime-free-ai.py $env:GITHUB_WORKSPACE
           python scripts/upgrade-runtime-provider-switch.py $env:GITHUB_WORKSPACE
           python scripts/upgrade-runtime-toolcalling.py $env:GITHUB_WORKSPACE
+          python scripts/upgrade-runtime-quality.py $env:GITHUB_WORKSPACE
           node scripts/provider-switch-smoke.js
           node scripts/whatsapp-tooling-smoke.js
           node --check start.js
