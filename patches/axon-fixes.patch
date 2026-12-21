@@ -34,7 +34,7 @@ index 8968cee..c44dbc2 100644
  Windows desktop examples:
  ```tool_call
 diff --git a/src/agent.js b/src/agent.js
-index 6e45765..ff7a261 100644
+index 6e45765..e84565c 100644
 --- a/src/agent.js
 +++ b/src/agent.js
 @@ -19,6 +19,29 @@ const vision = require("./vision");
@@ -75,7 +75,37 @@ index 6e45765..ff7a261 100644
        await this.waitWhilePaused();
        if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled(files);
  
-@@ -491,9 +515,16 @@ class Agent {
+@@ -258,6 +282,9 @@ class Agent {
+ 
+       if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled(files);
+       let result;
++      // One line per round in the log: when a reply "feels slow" this is what
++      // says whether it is the model, the tools, or the transcript size.
++      const roundStarted = Date.now();
+       for (let attempt = 1; attempt <= 3; attempt += 1) {
+         result = await this.client.ask(
+           delta,
+@@ -266,9 +293,18 @@ class Agent {
+           this.state.parent_message_id,
+           attach
+         );
+-        if (!/^request failed/i.test(String(result && result.text || "")) || attempt === 3) break;
++        const text = String(result && result.text || "");
++        if (!/^request failed/i.test(text) || attempt === 3) break;
++        // A timeout already spent its whole budget: retrying it here is how one
++        // slow provider became six minutes of nothing.
++        if (/timed out|timeout/i.test(text)) break;
+         await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
+       }
++      console.log(
++        `[turn] round ${roundIndex + 1} · model ${this.client.model || "?"} · ` +
++          `${Date.now() - roundStarted}ms · prompt ${String(delta).length} chars · ` +
++          `reply ${String(result && result.text || "").length} chars`
++      );
+ 
+       if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled(files);
+       const reply = result.text || "";
+@@ -491,9 +527,16 @@ class Agent {
            const verbs = { write_file: "saved file", send_file: "sent file", image: "generated or edited image", video: "processed video", imgproc: "processed image", pack: "created archive", device: "completed device action" };
            if (detail) await this.emitProgress(persona + " · Successfully " + (verbs[call.name] || "completed task") + ": " + detail.slice(0, 180));
          }
@@ -123,7 +153,7 @@ index 5a97437..75cc512 100644
      // remember where this session ended up, for the next call
  
 diff --git a/src/browser_tools.js b/src/browser_tools.js
-index 24bd165..c955838 100644
+index 24bd165..bfc44cc 100644
 --- a/src/browser_tools.js
 +++ b/src/browser_tools.js
 @@ -84,7 +84,17 @@ async function browser(userId, args) {
@@ -145,8 +175,16 @@ index 24bd165..c955838 100644
    }
  
    const existingVideos = new Set(fs.readdirSync(root(userId)).filter((name) => name.endsWith(".webm") && name.startsWith("page@")));
+@@ -120,7 +130,6 @@ async function browser(userId, args) {
+     // scroll: how far, how many screens, how smooth
+ 
+     times: args.times || 1,
+-    steps: args.steps || 8,
+     // record: video capture is decided at context creation, so it has to be on
+ 
+     // the first call of a session
 diff --git a/src/client.js b/src/client.js
-index e7ad863..5a66e20 100644
+index e7ad863..0c11af1 100644
 --- a/src/client.js
 +++ b/src/client.js
 @@ -154,14 +154,14 @@ class Client {
@@ -170,7 +208,18 @@ index e7ad863..5a66e20 100644
      this.fallbackClient = auth.fallback ? new Client(auth.fallback) : null;
    }
  
-@@ -232,7 +232,10 @@ class Client {
+@@ -171,7 +171,9 @@ class Client {
+       model: this.model,
+       messages,
+       temperature: this.temperature ?? 0.6,
+-      max_tokens: this.maxTokens || 8000,
++      // 8000 let one rambling answer hold the turn for minutes; 4096 is
++      // still far more than a reply or a tool call needs.
++      max_tokens: this.maxTokens || 4096,
+       stream: false,
+     });
+ 
+@@ -232,7 +234,10 @@ class Client {
        } finally {
          clearTimeout(timer);
        }
@@ -650,6 +699,30 @@ index c22d56f..10a70c8 100644
 \ No newline at end of file
 +module.exports = { device, android, windows, parseUiXml };
 \ No newline at end of file
+diff --git a/src/mcp_queue.js b/src/mcp_queue.js
+index 62ed0bf..4c86be1 100644
+--- a/src/mcp_queue.js
++++ b/src/mcp_queue.js
+@@ -44,6 +44,10 @@ class McpQueue {
+     if (!this.running || this.busy) return;
+     this.busy = true;
+     let task = null;
++    // declared out here so the catch block can still name the agent when it
++    // reports a failure; inside the try it was out of scope there, and the
++    // error handler itself threw a ReferenceError.
++    let agentName = "mills";
+     const worker = config.env("MILLS_WORKER_TYPE", "general").toLowerCase();
+     const workerId = config.env("MILLS_WORKER_ID") || [worker, config.env("GITHUB_RUN_ID", "local"), config.env("GITHUB_RUN_ATTEMPT", "1"), config.env("GITHUB_JOB", "job"), process.pid].join(":");
+     try {
+@@ -51,7 +55,7 @@ class McpQueue {
+       task = next.task;
+       if (!task) return;
+       const operator = config.env("ADMIN_ID") || "operator";
+-      const agentName = String(task.agent || "mills").toLowerCase() === "favour" ? "favour" : "mills";
++      agentName = String(task.agent || "mills").toLowerCase() === "favour" ? "favour" : "mills";
+       const userId = `mcp-${operator}:tg:${agentName}`;
+       prompt.setActiveAgent(userId, agentName);
+       const heartbeat = setInterval(() => {
 diff --git a/src/provider_switch.js b/src/provider_switch.js
 index b423fb3..dbadc7c 100644
 --- a/src/provider_switch.js
@@ -680,6 +753,32 @@ index b423fb3..dbadc7c 100644
  function parse(t) { const v = String(t || "").trim(); if (/^(?:\/provider|\/ai|provider|switch(?:\s+to)?|use)\s+(?:the\s+)?(?:default|auto|automatic|reset|normal)$/i.test(v)) return { provider: "default" }; if (/^(?:\/provider|\/ai|provider|switch(?:\s+to)?|use)\s+(?:the\s+)?(?:status|list)$/i.test(v)) return { provider: "status" }; const m = v.match(/^(?:\/provider|\/ai|provider|switch(?:\s+to)?|use)\s+(?:the\s+)?(free(?:-ai)?|free-llm|apisfreellm|apis-free-llm|inferway|uncensored(?:-ai)?|on-censored|notrack)$/i); return m ? { provider: alias(m[1]) } : null; }
 -module.exports = { selected, available, set, clear, orderFor, parse };
 +module.exports = { selected, available, set, clear, orderFor, parse, UNCENSORED, isUncensored };
+diff --git a/src/telegram.js b/src/telegram.js
+index 6049908..2a1965c 100644
+--- a/src/telegram.js
++++ b/src/telegram.js
+@@ -331,7 +331,7 @@ class Telegram {
+     if (!message) return;
+ 
+     const chatId = message.chat && message.chat.id;
+-    const userId = message.from && message.from.id; console.log("[IDSEEN]", userId, message.from && message.from.username);
++    const userId = message.from && message.from.id;
+ 
+     const rawText = (message.text || message.caption || "").trim();
+     const keyboardRoutes = {
+@@ -366,7 +366,11 @@ class Telegram {
+     }
+ 
+     if (!this.isAdmin(userId)) {
+-      await this.sendText(chatId, "this bot is for the admin only.");
++      // In a group, stay silent unless this bot was actually addressed:
++      // answering every message from a stranger is how a bot becomes spam.
++      const isGroup = message.chat && (message.chat.type === "group" || message.chat.type === "supergroup");
++      const addressed = isGroup && this.username && new RegExp("@" + this.username, "i").test(text);
++      if (!isGroup || addressed) await this.sendText(chatId, "this bot is for the admin only.");
+       return;
+     }
+ 
 diff --git a/src/tools.js b/src/tools.js
 index ce8c86f..81aa1c5 100644
 --- a/src/tools.js
@@ -716,7 +815,7 @@ index ce8c86f..81aa1c5 100644
    }
  
 diff --git a/start.js b/start.js
-index 93bb4bd..078c9a1 100644
+index 93bb4bd..70debd2 100644
 --- a/start.js
 +++ b/start.js
 @@ -26,6 +26,7 @@ const { Control, HELP } = require("./src/control");
@@ -738,6 +837,15 @@ index 93bb4bd..078c9a1 100644
          client.maxRetries = 1;
          client.maxAskRetries = 1;
          client.maxTokens = agentKey === "favour" ? 1400 : undefined;
+@@ -245,7 +248,7 @@ class MillsWA {
+ 
+       // Exactly one controller process owns Telegram polling and WhatsApp.
+       for (const entry of botConfigs) {
+-        const control = new Control(entry.token, { onCommand: (name, arg) => this.command(name, arg) });
++        const control = new Control(entry.token, { onCommand: (name, arg, info) => this.command(name, arg, info) });
+         await control.start();
+         const telegram = new Telegram({
+           token: entry.token,
 @@ -263,6 +266,22 @@ class MillsWA {
        this.telegram = this.telegramBots.get("mills") || this.telegramBots.values().next().value;
        this.control = this.controls.get("mills") || this.controls.values().next().value;
@@ -761,7 +869,19 @@ index 93bb4bd..078c9a1 100644
        this.wa = new WhatsApp({
          authDir: path.join(config.DATA_DIR, "whatsapp-auth"),
          onPairingCode: (code, phone) => this.deliverCode(code, phone),
-@@ -1162,12 +1181,20 @@ class MillsWA {
+@@ -800,7 +819,10 @@ class MillsWA {
+ 
+     // In groups each bot handles only its own invocation. @Both is processed
+     // once by Mills, so two polling bots never duplicate or loop replies.
+-    if (group) {
++    // A fan-out child ("Both: ...") is already the answer to a tagged message:
++    // its text starts with the other bot's name, so the group tag check below
++    // would drop it and only one bot would answer.
++    if (group && !message._millsFanoutChild) {
+       const botMention = botWasMentioned;
+       const repliedToThisBot = message.replyToUsername && message.botUsername && String(message.replyToUsername).toLowerCase() === String(message.botUsername).toLowerCase();
+       const isSwitch = /^\.switch(?:\s|$)/i.test(messageText);
+@@ -1162,12 +1184,20 @@ class MillsWA {
      const data = String(query && query.data || "");
      if (data.startsWith("model:")) {
        if (!config.isAdmin(userId)) { await telegram.sendText(chatId, "Only the operator can change the model."); return; }
@@ -786,7 +906,7 @@ index 93bb4bd..078c9a1 100644
        return;
      }
      if (data.startsWith("provider:")) {
-@@ -1522,14 +1549,18 @@ class MillsWA {
+@@ -1522,14 +1552,18 @@ class MillsWA {
      try {
        if (action === "promote" || action === "demote") {
          const parts = args.split(/\s+/).filter(Boolean);
@@ -808,7 +928,7 @@ index 93bb4bd..078c9a1 100644
              return true;
            }
          }
-@@ -1567,7 +1598,7 @@ class MillsWA {
+@@ -1567,7 +1601,7 @@ class MillsWA {
        }
        if (action === "addadmin") {
          const parts = args.split(/\s+/).filter(Boolean);
@@ -817,7 +937,7 @@ index 93bb4bd..078c9a1 100644
          const entry = access.addAdmin(parts[0], parts[1]);
          await send("🛡️ Telegram user " + entry.id + " is now an administrator (" + (entry.permanent ? "permanent" : "expires " + new Date(entry.expiresAt).toISOString()) + ").");
          return true;
-@@ -1580,16 +1611,27 @@ class MillsWA {
+@@ -1580,16 +1614,27 @@ class MillsWA {
        }
        if (["listadmins", "telegramadmins"].includes(action)) {
          const admins = access.listAdmins();
@@ -849,16 +969,18 @@ index 93bb4bd..078c9a1 100644
          const expiry = entry.permanent ? "no expiry" : "expires " + new Date(entry.expiresAt).toISOString();
          await send("✅ Telegram user " + entry.id + " added (" + expiry + "). They can now use Mills and Favour, but do not have admin privileges.");
          return true;
-@@ -1615,7 +1657,7 @@ class MillsWA {
+@@ -1614,8 +1659,8 @@ class MillsWA {
+     }
    }
  
-   async command(name, arg) {
+-  async command(name, arg) {
 -    if (await this.handleTelegramAccessCommand(String(name || "") + " " + String(arg || ""), config.env("ADMIN_ID"), (reply) => this.control.notify(reply), { telegram: this.telegram, chatId: config.env("ADMIN_ID") })) return;
++  async command(name, arg, ctx = {}) {
 +    if (await this.handleTelegramAccessCommand(String(name || "") + " " + String(arg || ""), config.env("ADMIN_ID"), (reply) => this.control.notify(reply), { telegram: this.telegram, chatId: (ctx && ctx.chatId) || config.env("ADMIN_ID") })) return;
  
      switch (name) {
        case "/start":
-@@ -1623,12 +1665,47 @@ class MillsWA {
+@@ -1623,12 +1668,47 @@ class MillsWA {
          await this.control.notify(HELP);
          return;
  
@@ -907,7 +1029,7 @@ index 93bb4bd..078c9a1 100644
              reply_markup: { inline_keyboard: [
                [{ text: "⚙️ Default rotation", callback_data: "provider:default" }],
                [{ text: "🧩 Uncensored (Inferway first)", callback_data: "provider:inferway" }],
-@@ -1644,16 +1721,17 @@ class MillsWA {
+@@ -1644,16 +1724,17 @@ class MillsWA {
          }
          if (parsed.provider === "status") {
            const client = this.getAgentClient(botName);
@@ -929,7 +1051,7 @@ index 93bb4bd..078c9a1 100644
          } catch (error) {
            await this.control.notify("❌ Provider switch failed: " + String(error && error.message || error));
          }
-@@ -1960,6 +2038,7 @@ class MillsWA {
+@@ -1960,6 +2041,7 @@ class MillsWA {
    async shutdown(signal) {
      log(`${signal}, shutting down`);
      try {
