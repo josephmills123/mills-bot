@@ -170,6 +170,13 @@ replace_once("src/config.js", '''  const ids = raw.split(/[,\s]+/).filter(Boolea
   // MCP jobs use an isolated session namespace but inherit the authenticated operator's rights.
 ''', '''  const ids = raw.split(/[,\s]+/).filter(Boolean);
   if (ids.includes(String(userId))) return true;
+  // Delegated Telegram administrators are persisted in the shared access registry.
+  try {
+    const rawId = String(userId || "").replace(/^tg:/i, "").split(":tg:")[0];
+    const registry = JSON.parse(require("fs").readFileSync(require("path").join(DATA_DIR, "telegram-access.json"), "utf8"));
+    const delegated = registry.admins && registry.admins[rawId];
+    if (delegated && (!delegated.expiresAt || Number(delegated.expiresAt) > Date.now())) return true;
+  } catch {}
   // Telegram agents have isolated state namespaces while retaining the same operator identity.
   const telegramScope = String(userId).match(/^(.*):tg:(?:mills|favour)(?::chat:.*)?$/);
   if (telegramScope && ids.includes(telegramScope[1])) return true;
