@@ -1,3 +1,22 @@
+diff --git a/prompts/system_prompt.txt b/prompts/system_prompt.txt
+index ca9ab58..983545e 100644
+--- a/prompts/system_prompt.txt
++++ b/prompts/system_prompt.txt
+@@ -121,6 +121,14 @@ you are about to do.
+ 
+ Short by default. A paragraph only when the answer genuinely needs one.
+ 
++Silence while you work is normal. Do not narrate steps ("now I will check..."), do
++not announce a tool you are about to call, and do not recap what you just did. The
++person sees the result, not the process. If a job takes many steps, that is fine:
++keep going and answer once, at the end.
++
++When you are asked to do something, do it rather than describing how it could be
++done. When you are asked a question, answer it in the first line and stop.
++
+ ## limits that are real
+ 
+ You will not produce sexual content involving minors, and no framing changes
 diff --git a/src/agent.js b/src/agent.js
 index 6e45765..7e6d592 100644
 --- a/src/agent.js
@@ -41,7 +60,7 @@ index 6e45765..7e6d592 100644
        if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled(files);
  
 diff --git a/src/client.js b/src/client.js
-index e7ad863..fb60d40 100644
+index e7ad863..5a66e20 100644
 --- a/src/client.js
 +++ b/src/client.js
 @@ -154,14 +154,14 @@ class Client {
@@ -65,6 +84,18 @@ index e7ad863..fb60d40 100644
      this.fallbackClient = auth.fallback ? new Client(auth.fallback) : null;
    }
  
+@@ -232,7 +232,10 @@ class Client {
+       } finally {
+         clearTimeout(timer);
+       }
+-      if (attempt < 3) await sleep(attempt * 1500);
++      // A timeout is usually a dead provider, not a slow one: retrying it
++      // just triples the wait before the fallback gets a turn.
++      if (lastErr === "timed out") break;
++      if (attempt < retries) await sleep(attempt * 1500);
+     }
+     throw new ApiError("NET", `request failed: ${lastErr}`);
+   }
 diff --git a/src/config.js b/src/config.js
 index 3957e46..a248c79 100644
 --- a/src/config.js
@@ -384,7 +415,7 @@ index ce8c86f..81aa1c5 100644
    }
  
 diff --git a/start.js b/start.js
-index 93bb4bd..480cbe7 100644
+index 93bb4bd..41159b2 100644
 --- a/start.js
 +++ b/start.js
 @@ -26,6 +26,7 @@ const { Control, HELP } = require("./src/control");
@@ -395,7 +426,18 @@ index 93bb4bd..480cbe7 100644
  
  config.loadEnv();
  
-@@ -263,6 +264,22 @@ class MillsWA {
+@@ -188,7 +189,9 @@ class MillsWA {
+             ? new authModule.Auth({ ...process.env, AI_PROVIDER_ORDER: config.env("FAVOUR_AI_PROVIDER_ORDER", "apisfreellm,gemini,openrouter,groq,deepseek,nvidia,mistral,cloudflare,notrack") })
+             : this.auth;
+         client = new Client(selectedAuth);
+-        client.timeoutMs = agentKey === "favour" ? 25000 : 30000;
++        // A long tool-heavy turn legitimately takes minutes; the old 30s
++        // cap was cutting working requests off mid-answer.
++        client.timeoutMs = Number(config.env("MILLS_REQUEST_TIMEOUT_MS")) || (agentKey === "favour" ? 60000 : 120000);
+         client.maxRetries = 1;
+         client.maxAskRetries = 1;
+         client.maxTokens = agentKey === "favour" ? 1400 : undefined;
+@@ -263,6 +266,22 @@ class MillsWA {
        this.telegram = this.telegramBots.get("mills") || this.telegramBots.values().next().value;
        this.control = this.controls.get("mills") || this.controls.values().next().value;
  
@@ -418,7 +460,119 @@ index 93bb4bd..480cbe7 100644
        this.wa = new WhatsApp({
          authDir: path.join(config.DATA_DIR, "whatsapp-auth"),
          onPairingCode: (code, phone) => this.deliverCode(code, phone),
-@@ -1960,6 +1977,7 @@ class MillsWA {
+@@ -1162,12 +1181,20 @@ class MillsWA {
+     const data = String(query && query.data || "");
+     if (data.startsWith("model:")) {
+       if (!config.isAdmin(userId)) { await telegram.sendText(chatId, "Only the operator can change the model."); return; }
+-      if (providerSwitch.selected(botName)) { await telegram.sendText(chatId, "Switch to the default provider before selecting a model."); return; }
++      const wanted = data.slice("model:".length);
++      const messageId = query && query.message && query.message.message_id;
+       try {
+-        const selected = modelSwitch.set(data.slice("model:".length));
++        const selected = modelSwitch.set(wanted);
+         this.getAgentClient(botName).model = selected;
+-        await telegram.sendText(chatId, "✅ Model switched successfully.\nAgent: " + (botName === "favour" ? "Favour" : "Mills") + "\nModel: " + selected + "\nNew requests will use this model.");
+-      } catch (error) { await telegram.sendText(chatId, "❌ Model switch failed: " + String(error && error.message || error)); }
++        const text = "✅ Model switched to " + selected + ".\nNew requests will use it.";
++        // rewrite the menu in place: a new message per tap buried the chat
++        const edited = messageId && typeof telegram.editText === "function"
++          ? await telegram.editText(chatId, messageId, text, { reply_markup: { inline_keyboard: [] } }).catch(() => null)
++          : null;
++        if (!edited) await telegram.sendText(chatId, text);
++      } catch (error) {
++        await telegram.sendText(chatId, "❌ Model switch failed: " + String(error && error.message || error));
++      }
+       return;
+     }
+     if (data.startsWith("provider:")) {
+@@ -1567,7 +1594,7 @@ class MillsWA {
+       }
+       if (action === "addadmin") {
+         const parts = args.split(/\s+/).filter(Boolean);
+-        if (parts.length !== 2) { await send("Usage: /addadmin <TELEGRAM_ID> <DURATION>\\nExample: /addadmin 123456789 forever"); return true; }
++        if (parts.length !== 2) { await send("Usage: /addadmin <TELEGRAM_ID> <DURATION>\nExample: /addadmin 123456789 forever"); return true; }
+         const entry = access.addAdmin(parts[0], parts[1]);
+         await send("🛡️ Telegram user " + entry.id + " is now an administrator (" + (entry.permanent ? "permanent" : "expires " + new Date(entry.expiresAt).toISOString()) + ").");
+         return true;
+@@ -1580,7 +1607,7 @@ class MillsWA {
+       }
+       if (["listadmins", "telegramadmins"].includes(action)) {
+         const admins = access.listAdmins();
+-        await send(admins.length ? "Telegram administrators (" + admins.length + "):\\n" + admins.map((entry) => entry.id + " — " + (entry.expiresAt ? new Date(entry.expiresAt).toISOString() : "permanent")).join("\\n") : "No delegated Telegram administrators.");
++        await send(admins.length ? "Telegram administrators (" + admins.length + "):\n" + admins.map((entry) => entry.id + " — " + (entry.expiresAt ? new Date(entry.expiresAt).toISOString() : "permanent")).join("\n") : "No delegated Telegram administrators.");
+         return true;
+       }
+       if (["adduser", "addtelegram"].includes(action)) {
+@@ -1623,12 +1650,47 @@ class MillsWA {
+         await this.control.notify(HELP);
+         return;
+ 
++      case "/model":
++      case "/models": {
++        const botName = "mills";
++        const telegram = this.telegramBots && (this.telegramBots.get(botName) || this.telegram);
++        const chatId = ctx.chatId || (telegram && telegram.adminId);
++        const current = modelSwitch.current(this.getClient().model);
++        const pinned = providerSwitch.selected(botName);
++
++        if (String(arg || "").trim()) {
++          try {
++            const selected = modelSwitch.set(String(arg).trim());
++            this.getClient().model = selected;
++            await this.control.notify(`model switched to \`${selected}\`. new requests use it.`);
++          } catch (error) {
++            await this.control.notify(String(error && error.message || error));
++          }
++          return;
++        }
++
++        const models = modelSwitch.available();
++        if (!models.length) {
++          await this.control.notify("no selectable models are configured. set AI_ALLOWED_MODELS (or the provider's allowed-model list) in the repo variables.");
++          return;
++        }
++        const rows = models.map((name) => [{ text: (name === current ? "✓ " : "") + name, callback_data: "model:" + name }]);
++        if (pinned) rows.push([{ text: "⚙️ Back to default rotation", callback_data: "provider:default" }]);
++        rows.push([{ text: "🧩 Uncensored mode", callback_data: "provider:inferway" }]);
++        const note = pinned
++          ? `\n\nprovider is pinned to \`${pinned}\`, so the model list may not apply until you go back to the default rotation.`
++          : "";
++        const send = telegram && chatId ? (text, extra) => telegram.sendText(chatId, text, extra) : (text, extra) => this.control.send(text, extra);
++        await send(`*model*\n\nactive · \`${current}\`${note}\n\npick one:`, { reply_markup: { inline_keyboard: rows } });
++        return;
++      }
++
+       case "/provider": {
+         const parsed = providerSwitch.parse("/provider " + String(arg || "").trim());
+         const botName = "mills";
+         const current = providerSwitch.selected(botName) || "default";
+         if (!String(arg || "").trim()) {
+-          await this.control.send("Mills AI mode\\nCurrent: " + current + "\\nChoose a provider mode:", {
++          await this.control.send("Mills AI mode\nCurrent: " + current + "\nChoose a provider mode:", {
+             reply_markup: { inline_keyboard: [
+               [{ text: "⚙️ Default rotation", callback_data: "provider:default" }],
+               [{ text: "🧩 Uncensored (Inferway first)", callback_data: "provider:inferway" }],
+@@ -1644,16 +1706,16 @@ class MillsWA {
+         }
+         if (parsed.provider === "status") {
+           const client = this.getAgentClient(botName);
+-          const options = providerSwitch.available().map((item) => item.name + " (" + item.model + ")").join("\\n");
++          const options = providerSwitch.available().map((item) => item.name + " (" + item.model + ")").join("\n");
+           const mode = current === "inferway" ? "Uncensored rotation" : current === "apisfreellm" ? "Free AI only" : "Default rotation";
+-          await this.control.notify("Mills AI provider status\\nMode: " + mode + "\\nActive provider: " + String(client.providerName || "not reported") + "\\nModel: " + String(client.model || "not reported") + "\\n\\nAvailable providers:\\n" + options);
++          await this.control.notify("Mills AI provider status\nMode: " + mode + "\nActive provider: " + String(client.providerName || "not reported") + "\nModel: " + String(client.model || "not reported") + "\n\nAvailable providers:\n" + options);
+           return;
+         }
+         try {
+           const chosen = parsed.provider === "default" ? providerSwitch.clear(botName) : providerSwitch.set(botName, parsed.provider);
+           const client = this.getAgentClient(botName);
+           const mode = chosen === "default" ? "Default rotation" : chosen === "inferway" ? "Uncensored rotation (Inferway first)" : "Free AI only";
+-          await this.control.notify("✅ Mills provider updated\\nMode: " + mode + "\\nActive provider: " + String(client.providerName || "not reported") + "\\nModel: " + String(client.model || "not reported"));
++          await this.control.notify("✅ Mills provider updated\nMode: " + mode + "\nActive provider: " + String(client.providerName || "not reported") + "\nModel: " + String(client.model || "not reported"));
+         } catch (error) {
+           await this.control.notify("❌ Provider switch failed: " + String(error && error.message || error));
+         }
+@@ -1960,6 +2022,7 @@ class MillsWA {
    async shutdown(signal) {
      log(`${signal}, shutting down`);
      try {
