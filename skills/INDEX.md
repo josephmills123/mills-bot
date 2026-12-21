@@ -13,6 +13,7 @@
 | Painting and Small Business Estimates | 1.0.0 | Calculation/drafting workflow; live prices require lookup | "painting estimate", "building quote", "Mobas Cuisine menu", "service charge" | [skills/painting-and-business-estimates/SKILL.md](painting-and-business-estimates/SKILL.md) |
 | Daily Messages and Creative Content | 1.0.0 | Drafting workflow; sending/scheduling requires a live platform | "good morning message", "Snapchat message", "daily Lens prompts" | [skills/daily-messages-and-creative/SKILL.md](daily-messages-and-creative/SKILL.md) |
 | Device and Network Connectivity | 1.0.0 | Diagnostic/research workflow; provider terms checked live | "eSIM", "SMS and voice", "residential proxies", "Wi-Fi no internet" | [skills/device-network-connectivity/SKILL.md](device-network-connectivity/SKILL.md) |
+| Prexzy Public API Gateway | 1.0.0 | Documentation-backed; live endpoint access requires runtime verification | "use Prexzy API", "search YouTube/Telegram/source code", "generate speech or images with Prexzy" | [skills/prexzy-api/SKILL.md](prexzy-api/SKILL.md) |
 
 Status meanings:
 - **Research-backed**: method and source references are documented.
