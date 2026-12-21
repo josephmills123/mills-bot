@@ -31,7 +31,7 @@ if (whatsappTurnAt >= 0 && activeTaskAt >= 0 && activeTaskAt < telegramTurnAt) t
 
 need("src/agent.js", /waitWhilePaused/, "Agent must pause at safe checkpoints");
 need("src/agent.js", /finishCancelled/, "Agent must stop cleanly at safe checkpoints");
-need("src/agent.js", /sideEffectCalls/, "Agent must suppress duplicate side-effecting calls");
+need("src/agent.js", /lastSideEffectCall/, "Agent must suppress duplicate side-effecting calls");
 need("src/agent.js", /cancelToken:\s*this\.cancelToken/, "Agent must pass cancellation into tools");
 need("src/tools.js", /handler\(userId,\s*args,\s*options\)/, "Tool dispatcher must forward task options");
 need("runtime-overrides/device_tools.js", /cancel_task/, "Remote device task must cancel the actual queue task");
@@ -60,6 +60,7 @@ need("src/telegram.js", /taskControlRoutes/, "Typed slash stop/pause/continue co
 need("src/telegram.js", /"⏸ Pause": "pause"/, "Reply keyboard must expose Pause");
 need("start.js", /const pauseRequest =/, "Active Telegram tasks must support Pause by text/keyboard");
 need("start.js", /const continueRequest =/, "Active Telegram tasks must support Continue by text/keyboard");
+need("start.js", /explicitStopIntent/, "Natural-language 'end this task' must stop the active Telegram task");
 
 (async () => {
   const { Telegram } = require("../src/telegram");
