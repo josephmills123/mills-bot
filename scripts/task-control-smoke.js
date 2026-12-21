@@ -39,7 +39,8 @@ need("runtime-overrides/device_tools.js", /options\.progress/, "Remote device ta
 need("runtime-overrides/device_tools.js", /8\s*\*\s*60\s*\*\s*1000/, "App installs need a realistic task deadline");
 need("src/mcp_queue.js", /reportDeviceProgress/, "Device worker must checkpoint progress");
 need("prompts/tool_manual.txt", /Google News RSS endpoint/, "CAPTCHA-safe RSS fallback is missing");
-need("prompts/tool_manual.txt", /Prexzy APIs public gateway[\\s\\S]*https:\\/\\/prexzyapis\\.com/, "Prexzy public API gateway capability is missing");
+need("prompts/tool_manual.txt", /Prexzy APIs public gateway/, "Prexzy public API gateway capability is missing");
+need("prompts/tool_manual.txt", /https:\\/\\/prexzyapis\\.com/, "Prexzy API base URL is missing from the tool manual");
 need("prompts/system_prompt.txt", /Prexzy public API capability/, "Prexzy API capability must be included in the agent system prompt");
 const manual = read("prompts/tool_manual.txt");
 if (/handles \*\*Cloudflare Turnstile\*\*/i.test(manual) || /click each one by \*\*coordinate\*\*/i.test(manual)) {
