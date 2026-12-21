@@ -12,6 +12,7 @@ need("start.js",/callback_data: "model:" \+ name/,"Inline model buttons are miss
 need("start.js",/data\.startsWith\("model:"\)/,"Inline model callback handler is missing");
 need("prompts/system_prompt.txt", /research completion standard/, "Research tasks must use a completion and evidence-quality gate");
 need("src/vision.js", /describeWithGemini/, "A real multimodal fallback must be available when local vision is offline");
+need("runtime/Dockerfile", /openssh-client sshpass/, "The isolated Linux shell must include SSH clients for VPS access");
 (async () => {
   const os = require("os");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mills-vision-smoke-"));
