@@ -1,0 +1,13 @@
+"use strict";
+const fs=require("fs"),path=require("path"),root=process.env.GITHUB_WORKSPACE||process.cwd();
+const read=p=>fs.readFileSync(path.join(root,p),"utf8");
+const need=(p,re,msg)=>{if(!re.test(read(p)))throw new Error(msg)};
+need("src/agent.js",/client\.describeImage\(existing/,"Screenshot must be inspected by the configured vision model");
+need("src/agent.js",/freshSince - 1000/,"Stale screenshots must not be reused");
+need("src/agent.js",/CURRENT SCREENSHOT VISUALLY INSPECTED/,"Vision observations must reach the next model turn");
+need("start.js",/sendQueuedFiles\(chatId, userId, "telegram", telegram, activeTaskControl\.started_at\)/,"Telegram file delivery must be task-scoped");
+need("start.js",/sendQueuedFiles\(message\.chatId, userId, "whatsapp", this\.telegram, turnStartedAt\)/,"WhatsApp file delivery must be turn-scoped");
+need("start.js",/if \(delivered\)[\s\S]{0,100}unlinkSync\(full\)/,"Failed file sends must remain queued");
+need("start.js",/callback_data: "model:" \+ name/,"Inline model buttons are missing");
+need("start.js",/data\.startsWith\("model:"\)/,"Inline model callback handler is missing");
+console.log("Operational quality smoke passed.");
