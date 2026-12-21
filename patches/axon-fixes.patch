@@ -1,0 +1,375 @@
+diff --git a/src/agent.js b/src/agent.js
+index 33a9943..2b2c351 100644
+--- a/src/agent.js
++++ b/src/agent.js
+@@ -19,6 +19,29 @@ const vision = require("./vision");
+ // itself on a second try. This only shortens a doomed reply, not a working one.
+ const MAX_REPAIRS = 4;
+ 
++// Long turns used to be cut short because every round re-sends the whole
++// transcript. Pruning is the better lever: the newest tool results stay intact
++// (they are what the model is reasoning over right now) and older ones are
++// shortened to their beginning. The task keeps its context, the request stays
++// small, and nobody has to be told "say continue".
++const RECENT_TOOL_RESULTS = 8;
++const OLD_TOOL_RESULT_CAP = 1200;
++
++function pruneOldToolResults(history) {
++  let seen = 0;
++  for (let i = (history || []).length - 1; i >= 0; i -= 1) {
++    const entry = history[i];
++    if (!entry || entry.role !== "tool") continue;
++    seen += 1;
++    if (seen <= RECENT_TOOL_RESULTS) continue;
++    const text = String(entry.content || "");
++    if (text.length <= OLD_TOOL_RESULT_CAP) continue;
++    entry.content =
++      text.slice(0, OLD_TOOL_RESULT_CAP) +
++      `\n[... ${text.length - OLD_TOOL_RESULT_CAP} more characters of this older tool output were trimmed to save context ...]`;
++  }
++}
++
+ // A tool that produces a picture names it in its output. These are the forms
+ 
+ // that name takes across the image, browser, video and imgproc tools.
+@@ -224,6 +247,7 @@ class Agent {
+     const persona = /:tg:favour(?:$|:)/i.test(this.userId) ? "Favour" : "Mills";
+ 
+     for (let roundIndex = 0; roundIndex < rounds; roundIndex += 1) {
++      pruneOldToolResults(this.state.history);
+       await this.waitWhilePaused();
+       if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled(files);
+ 
+diff --git a/src/client.js b/src/client.js
+index e97fa43..c65304f 100644
+--- a/src/client.js
++++ b/src/client.js
+@@ -146,11 +146,11 @@ class Client {
+     this.apiKey = auth.apiKey;
+     this.baseUrl = auth.baseUrl || "https://api.deepseek.com";
+     this.model = auth.model || "deepseek-chat";
+-    // Free/flash tiers can be slow, but a 3-minute hang here multiplies badly
+-    // once you count repair/nudge retries on top (see agent.js). 60s is
+-    // still generous for a chat completion; a real reply is normally much
+-    // faster, and a stuck request is far more likely dead than "almost done".
+-    this.timeoutMs = 60000;
++    // A reasoning model on a long tool-heavy turn can genuinely take minutes
++    // to answer; cutting it off at 60s turned slow-but-working into a failure
++    // the model then had to recover from mid-task. The retry loop still
++    // bounds how long a truly dead request can hang.
++    this.timeoutMs = parseInt(process.env.MILLS_REQUEST_TIMEOUT_MS || "", 10) || 180000;
+     this.headers = {};
+   }
+ 
+diff --git a/src/config.js b/src/config.js
+index 3957e46..a248c79 100644
+--- a/src/config.js
++++ b/src/config.js
+@@ -14,19 +14,21 @@ const DATA_DIR = process.env.VEX_DATA_DIR
+ const ENV_FILE = path.join(ROOT, ".env");
+ const SYSTEM_FILE = path.join(ROOT, "prompts", "system_prompt.txt");
+ 
+-const MAX_ROUNDS = 25;
++// A long task needs room to finish. The turns this protects are capped by
++// pruning old tool output (see agent.js), not by stopping the job early.
++const MAX_ROUNDS = 60;
+ // Was 60. Every extra round adds another assistant+tool entry to the
+ // transcript sent on every later round of the same turn, and a small/free
+ // model gets measurably less reliable at the tool_call format as that
+ // transcript grows. 30 still allows a genuinely long task, but stops one
+ // turn from spiralling into the kind of context size that breaks formatting
+ // outright after a long run.
+-const MAX_ROUNDS_ADMIN = 30;
++const MAX_ROUNDS_ADMIN = 80;
+ // Was 8000. Most tool output doesn't need that much to be useful, and a
+ // handful of large results stacked in context is the single biggest driver
+ // of "it worked for a while, then broke" on a model with a small context
+ // window.
+-const TOOL_RESULT_CAP = 4000;
++const TOOL_RESULT_CAP = 8000;
+ const HISTORY_KEEP = 60;
+ const HISTORY_KEEP_ADMIN = 100000;
+ const TURN_TIMEOUT = 600;
+diff --git a/src/connector_link.js b/src/connector_link.js
+new file mode 100644
+index 0000000..61563b3
+--- /dev/null
++++ b/src/connector_link.js
+@@ -0,0 +1,174 @@
++"use strict";
++
++// The other half of a connector link: the page the provider redirects back to.
++//
++// authorizeUrl() could already build the consent link, but nothing was
++// listening on the redirect, so the person had to copy the ?code= out of a
++// dead browser page and paste it back. That is the step people get wrong.
++// This is a small HTTP server that receives the redirect, trades the code for
++// a token, saves it, and tells the person in chat that it worked.
++//
++// The port and public address are configuration, because the redirect URI has
++// to match exactly what is registered with the provider:
++//   CONNECTOR_PORT           local port to listen on (default 8080)
++//   CONNECTOR_REDIRECT_BASE  what the provider sees, e.g. https://abc.trycloudflare.com
++//                            (default http://localhost:PORT)
++// When the bot runs on a box with no public address, point a tunnel
++// (cloudflared, ngrok, ...) at the port and put its URL in CONNECTOR_REDIRECT_BASE.
++
++const http = require("http");
++
++const config = require("./config");
++const connectors = require("./connectors");
++
++const HOST = "0.0.0.0";
++const PORT = () => parseInt(config.env("CONNECTOR_PORT") || "8080", 10) || 8080;
++
++// Pending consents: state -> { provider, userId, redirect, at }. A state is a
++// random string, not a user id, so one person's link cannot be pasted by
++// another and a replayed link does nothing the second time.
++const pending = new Map();
++const PENDING_TTL = 15 * 60 * 1000;
++
++// How to tell the person it worked. The bot sets this at boot with its own
++// chat sender; without it the callback still saves the token, it just cannot
++// say so in chat.
++let notifier = null;
++
++function setNotifier(fn) {
++  notifier = typeof fn === "function" ? fn : null;
++}
++
++function sweep() {
++  const now = Date.now();
++  for (const [state, entry] of pending) {
++    if (now - entry.at > PENDING_TTL) pending.delete(state);
++  }
++}
++
++function redirectBase() {
++  const base = config.env("CONNECTOR_REDIRECT_BASE").replace(/\/+$/, "");
++  return base || `http://localhost:${PORT()}`;
++}
++
++function redirectUri() {
++  return `${redirectBase()}/callback`;
++}
++
++function page(title, body) {
++  return (
++    "<!doctype html><meta charset=utf-8>" +
++    "<meta name=viewport content='width=device-width,initial-scale=1'>" +
++    `<title>${title}</title>` +
++    "<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;display:grid;place-items:center;height:100vh;background:#0d1117;color:#e6edf3}" +
++    "main{max-width:34rem;padding:2rem;text-align:center}h1{font-size:1.25rem;margin:0 0 .5rem}p{margin:.25rem 0;color:#9da7b3}" +
++    "code{background:#161b22;padding:.15rem .4rem;border-radius:.3rem;color:#e6edf3}</style>" +
++    `<main><h1>${title}</h1>${body}</main>`
++  );
++}
++
++function reply(res, status, title, body) {
++  const html = page(title, body);
++  res.writeHead(status, { "content-type": "text/html; charset=utf-8", "content-length": Buffer.byteLength(html) });
++  res.end(html);
++}
++
++// Start a consent: remember it, and hand back the link the person opens.
++function begin(provider, userId, onDone) {
++  const spec = connectors.CONNECTORS[provider];
++  if (!spec) return { ok: false, error: `unknown connector: ${provider}` };
++  sweep();
++
++  const state = require("crypto").randomBytes(16).toString("hex");
++  pending.set(state, { provider, userId: String(userId), redirect: redirectUri(), at: Date.now(), onDone });
++  const result = connectors.authorizeUrl(provider, userId, redirectUri(), state);
++  if (!result.ok) {
++    pending.delete(state);
++    return result;
++  }
++  return { ok: true, url: result.url, redirect: redirectUri(), provider };
++}
++
++async function handleCallback(query, res) {
++  const error = query.get("error");
++  if (error) {
++    reply(res, 400, "Access was not granted", `<p>${query.get("error_description") || error}</p><p>Nothing changed. Ask for a new link if you want to try again.</p>`);
++    return;
++  }
++
++  const state = query.get("state") || "";
++  const code = query.get("code") || "";
++  const entry = pending.get(state);
++  if (!entry) {
++    reply(res, 400, "This link is no longer valid", "<p>It expired, was already used, or belongs to another session. Ask for a new connector link.</p>");
++    return;
++  }
++  pending.delete(state);
++
++  if (!code) {
++    reply(res, 400, "No code came back", "<p>The provider did not include one. Try the link again.</p>");
++    return;
++  }
++
++  const result = await connectors.exchange(entry.provider, code, entry.redirect);
++  if (!result.ok) {
++    reply(res, 400, "Could not finish the connection", `<p>${result.error}</p>`);
++    if (entry.onDone) entry.onDone({ ok: false, provider: entry.provider, error: result.error });
++    return;
++  }
++
++  connectors.saveToken(entry.userId, entry.provider, result.token);
++  const label = connectors.CONNECTORS[entry.provider].label;
++  reply(res, 200, `${label} is connected`, "<p>You can close this tab and go back to the chat.</p>");
++  if (notifier) {
++    try {
++      await notifier(entry.userId, `*${label} is connected.* you can close the tab and just ask me to use it.`);
++    } catch {
++      // the token is saved; a failed notice is not worth failing the callback
++    }
++  }
++  if (entry.onDone) entry.onDone({ ok: true, provider: entry.provider, label });
++}
++
++function createServer() {
++  return http.createServer((req, res) => {
++    const url = new URL(req.url, "http://localhost");
++    if (req.method !== "GET") {
++      reply(res, 405, "Not supported", "<p>Only the provider's redirect belongs here.</p>");
++      return;
++    }
++    if (url.pathname === "/callback") {
++      handleCallback(url.searchParams, res).catch((err) => {
++        reply(res, 500, "Something went wrong", `<p>${String(err.message || err)}</p>`);
++      });
++      return;
++    }
++    if (url.pathname === "/health") {
++      reply(res, 200, "Connector callback is up", `<p>Redirect URI: <code>${redirectUri()}</code></p>`);
++      return;
++    }
++    reply(res, 404, "Nothing here", "<p>This address only receives connector redirects.</p>");
++  });
++}
++
++let server = null;
++
++function start() {
++  if (server) return { ok: true, port: PORT(), already: true };
++  server = createServer();
++  server.on("error", (err) => {
++    console.error("[connectors] callback server:", err.message);
++  });
++  server.listen(PORT(), HOST, () => {
++    console.log(`[connectors] callback listening on ${HOST}:${PORT()} (redirect ${redirectUri()})`);
++  });
++  return { ok: true, port: PORT() };
++}
++
++function stop() {
++  if (!server) return;
++  server.close();
++  server = null;
++}
++
++module.exports = { begin, start, stop, redirectUri, setNotifier, pending };
+diff --git a/src/connectors.js b/src/connectors.js
+index bfa5b87..9ce1c2e 100644
+--- a/src/connectors.js
++++ b/src/connectors.js
+@@ -123,7 +123,7 @@ function status(userId) {
+ 
+ // The URL a person opens to grant access. `redirect` has to be registered with the provider exactly as written, which is the step people get wrong: `http://localhost:8080/callback` and `http://127.0.0.1:8080/callback` are different strings to an OAuth server.
+ 
+-function authorizeUrl(provider, userId, redirect) {
++function authorizeUrl(provider, userId, redirect, state = null) {
+   const spec = CONNECTORS[provider];
+   if (!spec) return { ok: false, error: `unknown connector: ${provider}` };
+ 
+@@ -136,7 +136,10 @@ function authorizeUrl(provider, userId, redirect) {
+     response_type: "code",
+     access_type: "offline",
+     prompt: "consent",
+-    state: String(userId),
++    // A random state when the caller has one: it ties the redirect back to the
++    // request that started it, so a link cannot be replayed or used by someone
++    // else. Falling back to the user id keeps older callers working.
++    state: state ? String(state) : String(userId),
+   });
+   if (spec.scopes.length) params.set("scope", spec.scopes.join(" "));
+ 
+diff --git a/src/tools.js b/src/tools.js
+index ce8c86f..81aa1c5 100644
+--- a/src/tools.js
++++ b/src/tools.js
+@@ -21,6 +21,7 @@ const deviceTools = require("./device_tools");
+ const ms365Mcp = require("./ms365_mcp");
+ const everydayTools = require("./everyday_tools");
+ const team = require("./team");
++const connectorLink = require("./connector_link");
+ 
+ const BLOCKED = ["rm -rf /", "mkfs", "dd if=", ":(){", "chmod -R 777 /"];
+ const SHELL_TIMEOUT = 120000;
+@@ -555,13 +556,18 @@ async function connectorTool(userId, args) {
+ 
+   if (action === "connect") {
+     if (!provider) return `error: which connector? ${Object.keys(connectors.CONNECTORS).join(", ")}`;
+-    const redirect = String(args.redirect || "http://localhost:8080/callback");
+-    const result = connectors.authorizeUrl(provider, userId, redirect);
++    // With the callback server running the link finishes itself: the person
++    // opens it, grants access, and the token is saved before they come back.
++    const redirect = String(args.redirect || connectorLink.redirectUri());
++    const result = args.redirect
++      ? connectors.authorizeUrl(provider, userId, redirect)
++      : connectorLink.begin(provider, userId);
+     if (!result.ok) return `error: ${result.error}`;
+     return (
+-      `open this and grant access, then paste back the code from the redirect:\n\n` +
++      `open this and grant access. the page that comes back confirms it, and i get the token automatically:\n\n` +
+       `${result.url}\n\n` +
+-      `the redirect uri must be registered exactly as ${redirect}`
++      `the redirect uri must be registered exactly as ${redirect}\n` +
++      `(if the link expires, ask me for a new one)`
+     );
+   }
+ 
+diff --git a/start.js b/start.js
+index 4e5b3f1..a40b127 100644
+--- a/start.js
++++ b/start.js
+@@ -26,6 +26,7 @@ const { Control, HELP } = require("./src/control");
+ const { McpQueue } = require("./src/mcp_queue");
+ const netTools = require("./src/net_tools");
+ const modelSwitch = require("./src/model_switch");
++const connectorLink = require("./src/connector_link");
+ 
+ config.loadEnv();
+ 
+@@ -261,6 +262,22 @@ class MillsWA {
+       this.telegram = this.telegramBots.get("mills") || this.telegramBots.values().next().value;
+       this.control = this.controls.get("mills") || this.controls.values().next().value;
+ 
++      // The other half of a connector link: the page the provider redirects
++      // back to. It is best-effort, because a busy port must never stop the
++      // bot from booting, and it says so in the log when it cannot start.
++      try {
++        connectorLink.setNotifier(async (userId, text) => {
++          const id = String(userId || "");
++          const chat =
++            id.match(/^tg:(-?\d+)$/) || id.match(/^(-?\d+):tg:/) || id.match(/^(-?\d+)$/);
++          if (chat && this.telegram) return this.telegram.sendText(chat[1], text);
++          return this.deliverTo(id, text);
++        });
++        connectorLink.start();
++      } catch (err) {
++        log("connector callback did not start:", err.message);
++      }
++
+       this.wa = new WhatsApp({
+         authDir: path.join(config.DATA_DIR, "whatsapp-auth"),
+         onPairingCode: (code, phone) => this.deliverCode(code, phone),
+@@ -1958,6 +1975,7 @@ class MillsWA {
+   async shutdown(signal) {
+     log(`${signal}, shutting down`);
+     try {
++      connectorLink.stop();
+       for (const control of this.controls.values()) control.stop();
+       for (const telegram of this.telegramBots.values()) telegram.stop();
+       if (this.wa) await this.wa.close();

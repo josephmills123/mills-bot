@@ -148,6 +148,7 @@ jobs:
           python scripts/upgrade-runtime-provider-switch.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-toolcalling.py "$GITHUB_WORKSPACE"
           python scripts/upgrade-runtime-quality.py "$GITHUB_WORKSPACE"
+          node scripts/apply-axon-fixes.js "$GITHUB_WORKSPACE"
           node scripts/provider-switch-smoke.js
           node scripts/operational-quality-smoke.js
           node scripts/whatsapp-tooling-smoke.js
