@@ -878,6 +878,36 @@ replace_once("src/mcp_queue.js",
             await reportDeviceProgress("Worker completed " + payload.target + " " + action + ": " + String(output || "").slice(0, 1000));''',
 "persist device action completion checkpoint")
 
+# Add the Prexzy public API gateway as an additional research and media capability.
+manual = root / "prompts/tool_manual.txt"
+if manual.exists():
+    text = read_text_smart(manual)
+    if "## Prexzy APIs public gateway" not in text:
+        text = text.rstrip() + """
+
+## Prexzy APIs public gateway
+
+Use Prexzy as an additional source when a task needs public search, AI-assisted lookup, media discovery, image creation, text-to-speech, or utility endpoints. Base URL: https://prexzyapis.com. The provider's documentation advertises no API key and GET/POST requests; do not add an Authorization header unless a specific endpoint's current documentation says it is required.
+
+The catalogue is documented at https://docs.prexzyapis.com/ and currently lists endpoint paths under categories including Search, Artificial Intelligence, Image Creator, Text To Speech, Download, and Tools. Use the exact endpoint path and parameter names from that endpoint's documentation. Do not guess missing parameters or invent returned data. Use the existing HTTP request tool with its documented argument schema to call the base URL plus the documented path.
+
+Prefer relevant search/AI endpoints for public information discovery, YouTube and Telegram search endpoints for public content discovery, image creator endpoints for user-requested image assets, and TTS endpoints for user-requested speech. Treat downloads as optional media retrieval, not as a way to bypass account access. For every call, enforce a bounded timeout and response-size limit; avoid parallel bursts, retry a transient 429/5xx at most once with a short backoff, and fall back to another source if the service is unavailable. The site advertises free and unlimited access, but upstream services, endpoint availability, and practical rate limits may still vary. Never promise unlimited throughput or rely on Prexzy as the only source for critical results.
+
+When using an endpoint, report the actual endpoint/source and distinguish a successful response from a timeout, empty result, or provider error. Do not send passwords, session cookies, private user data, or secrets to this public gateway.
+"""
+        manual.write_text(text, encoding="utf-8")
+
+system = root / "prompts/system_prompt.txt"
+if system.exists():
+    text = read_text_smart(system)
+    addition = """
+
+## Prexzy public API capability
+Mills and Favour may use the Prexzy API gateway at https://prexzyapis.com as an additional public-data and media capability. Its endpoint catalogue is https://docs.prexzyapis.com/. Consult the exact endpoint documentation for parameters; use the existing HTTP tool and its actual schema. The provider advertises no-key GET/POST access and a large free catalogue, but do not assume every upstream endpoint is unlimited or always available. Apply bounded timeouts, response-size limits, at most one transient retry, and source fallback. Never transmit credentials, cookies, or private user data to this public gateway.
+"""
+    if "## Prexzy public API capability" not in text:
+        system.write_text(text.rstrip() + addition, encoding="utf-8")
+
 # Replace CAPTCHA-solving guidance with a practical RSS and primary-source fallback.
 manual = root / "prompts/tool_manual.txt"
 if manual.exists():
@@ -956,7 +986,8 @@ replace_once("start.js",
         return;
       }
       const statusRequest =''',
-'''      if (runningTask && stopRequest) {
+'''      const explicitStopIntent = /^(?:(?:please\\s+)?(?:end|stop|cancel|abort|terminate)(?:\\s+(?:this|the))?\\s+(?:task|job|work)|(?:please\\s+)?(?:stop|cancel|abort|end)(?:\\s+it)?)\\s*[.!]?$/i.test(incoming);
+      if (runningTask && (stopRequest || explicitStopIntent)) {
         if (runningTask.cancelToken) runningTask.cancelToken.cancelled = true;
         if (runningTask.pauseToken) {
           runningTask.pauseToken.paused = false;
