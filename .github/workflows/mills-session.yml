@@ -55,6 +55,8 @@ env:
   NOTRACK_API_KEY: ${{ secrets.NOTRACK_API_KEY }}
   AI_MAX_PROVIDER_FALLBACKS: "5"
   OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+  ANONROUTER_API_KEY: ${{ secrets.ANONROUTER_API_KEY }}
+  AIMLAPI_API_KEY: ${{ secrets.AIMLAPI_API_KEY }}
   OPENROUTER_BASE_URL: https://openrouter.ai/api/v1
   OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
   OPENROUTER_HTTP_REFERER: https://eunknowntech.com

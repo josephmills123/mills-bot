@@ -124,6 +124,27 @@ index 6e45765..e84565c 100644
          if (call.name === "send_file" && !toolExecutionFailed && !failed) files.push(output);
  
          // A picture this call produced becomes something the model can see on
+diff --git a/src/auth.js b/src/auth.js
+index 5202f88..c388c8b 100644
+--- a/src/auth.js
++++ b/src/auth.js
+@@ -1,6 +1,6 @@
+ "use strict";
+ 
+-const DEFAULT_ORDER = "apisfreellm,inferway,gemini,deepseek,openrouter,groq,nvidia,mistral,cloudflare,notrack";
++const DEFAULT_ORDER = "apisfreellm,anonrouter,inferway,aimlapi,gemini,deepseek,openrouter,groq,nvidia,mistral,cloudflare,notrack";
+ const REQUIRED_KEYS = ["DEEPSEEK_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "NVIDIA_API_KEY", "MISTRAL_API_KEY", "CLOUDFLARE_API_TOKEN"];
+ function clean(value) { return String(value || "").trim(); }
+ function chain(items, index = 0) {
+@@ -18,6 +18,8 @@ class Auth {
+       apisfreellm: { providerName: "APIsFreeLLM", apiKey: "free", baseUrl: "https://api.apisfreellm.com/v1", model: "free-ai", headers: {} },
+       inferway: { providerName: "Inferway", apiKey: clean(source.INFERWAY_API_KEY), baseUrl: clean(source.INFERWAY_BASE_URL || "https://api.inferway.ai/v1").replace(/\/+$/, ""), model: clean(source.INFERWAY_MODEL || "qwen/qwen4-35b-a3b"), headers: {} },
+       notrack: { providerName: "NoTrack Uncensored", apiKey: clean(source.NOTRACK_API_KEY), baseUrl: clean(source.NOTRACK_BASE_URL || "https://api.notrack.ai/v1").replace(/\/+$/, ""), model: clean(source.NOTRACK_MODEL || "notrack-uncensored"), headers: {} },
++      anonrouter: { providerName: "AnonRouter", apiKey: clean(source.ANONROUTER_API_KEY), baseUrl: "https://api.anonrouter.ai/v1", model: clean(source.ANONROUTER_MODEL || "deepseek/deepseek-v4.1-flash-1214-uncensored"), headers: {} },
++      aimlapi: { providerName: "AI/ML API", apiKey: clean(source.AIMLAPI_API_KEY), baseUrl: "https://api.aimlapi.com/v1", model: clean(source.AIMLAPI_MODEL || "alibaba/qwen3.7-max"), headers: {} },
+ 
+       deepseek: {
+         providerName: "DeepSeek", apiKey: clean(source.DEEPSEEK_API_KEY),
 diff --git a/src/browser_runner.js b/src/browser_runner.js
 index 5a97437..75cc512 100644
 --- a/src/browser_runner.js
@@ -731,9 +752,18 @@ index 62ed0bf..9ad4cc7 100644
        console.error("[mcp] queue error:", error.message);
      } finally { this.busy = false; }
 diff --git a/src/provider_switch.js b/src/provider_switch.js
-index b423fb3..dbadc7c 100644
+index b423fb3..9f6dac9 100644
 --- a/src/provider_switch.js
 +++ b/src/provider_switch.js
+@@ -3,7 +3,7 @@ const fs = require("fs");
+ const path = require("path");
+ const config = require("./config");
+ const { Auth } = require("./auth");
+-const DEFAULT_ORDER = "apisfreellm,inferway,gemini,deepseek,openrouter,groq,nvidia,mistral,cloudflare,notrack";
++const DEFAULT_ORDER = "apisfreellm,anonrouter,inferway,aimlapi,gemini,deepseek,openrouter,groq,nvidia,mistral,cloudflare,notrack";
+ function file() { return path.join(config.DATA_DIR, "agent-provider-selections.json"); }
+ function read() { try { return JSON.parse(fs.readFileSync(file(), "utf8")); } catch { return {}; } }
+ function alias(v) { const x = String(v || "").trim().toLowerCase().replace(/[_\s]+/g, "-"); if (["free", "free-ai", "free-llm", "apisfreellm", "apis-free-llm"].includes(x)) return "apisfreellm"; if (["uncensored", "uncensored-ai", "on-censored", "inferway"].includes(x)) return "inferway"; if (["default", "auto", "automatic", "reset", "normal"].includes(x)) return "default"; return x; }
 @@ -11,6 +11,23 @@ function selected(agent) { return alias(read()[String(agent || "mills").toLowerC
  function available() { return new Auth({ ...process.env, AI_PROVIDER_ORDER: DEFAULT_ORDER }).providers.map(p => ({ id: p.providerName === "APIsFreeLLM" ? "apisfreellm" : p.providerName === "Inferway" ? "inferway" : p.providerName === "NoTrack Uncensored" ? "notrack" : p.providerName.toLowerCase().replace(/[^a-z0-9]+/g, ""), name: p.providerName, model: p.model })); }
  function clear(agent) { const d = read(); delete d[String(agent || "mills").toLowerCase()]; fs.mkdirSync(config.DATA_DIR, { recursive: true }); fs.writeFileSync(file(), JSON.stringify(d, null, 2) + "\n", { mode: 0o600 }); return "default"; }
@@ -742,7 +772,7 @@ index b423fb3..dbadc7c 100644
 +// Providers whose models are the uncensored ones. Pinning to one of them
 +// must not silently fall back to a filtered provider: that is how "uncensored"
 +// ends up answering with a refusal from a different model.
-+const UNCENSORED = ["inferway", "notrack"];
++const UNCENSORED = ["inferway", "notrack", "anonrouter"];
 +function isUncensored(provider) { return UNCENSORED.includes(alias(provider)); }
 +function orderFor(provider, options = {}) {
 +  const n = alias(provider);
