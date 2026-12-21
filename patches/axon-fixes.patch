@@ -1,5 +1,5 @@
 diff --git a/src/agent.js b/src/agent.js
-index 33a9943..2b2c351 100644
+index 6e45765..7e6d592 100644
 --- a/src/agent.js
 +++ b/src/agent.js
 @@ -19,6 +19,29 @@ const vision = require("./vision");
@@ -32,7 +32,7 @@ index 33a9943..2b2c351 100644
  // A tool that produces a picture names it in its output. These are the forms
  
  // that name takes across the image, browser, video and imgproc tools.
-@@ -224,6 +247,7 @@ class Agent {
+@@ -225,6 +248,7 @@ class Agent {
      const persona = /:tg:favour(?:$|:)/i.test(this.userId) ? "Favour" : "Mills";
  
      for (let roundIndex = 0; roundIndex < rounds; roundIndex += 1) {
@@ -41,10 +41,10 @@ index 33a9943..2b2c351 100644
        if (this.cancelToken && this.cancelToken.cancelled) return this.finishCancelled(files);
  
 diff --git a/src/client.js b/src/client.js
-index e97fa43..c65304f 100644
+index e7ad863..fb60d40 100644
 --- a/src/client.js
 +++ b/src/client.js
-@@ -146,11 +146,11 @@ class Client {
+@@ -154,14 +154,14 @@ class Client {
      this.apiKey = auth.apiKey;
      this.baseUrl = auth.baseUrl || "https://api.deepseek.com";
      this.model = auth.model || "deepseek-chat";
@@ -58,7 +58,11 @@ index e97fa43..c65304f 100644
 +    // the model then had to recover from mid-task. The retry loop still
 +    // bounds how long a truly dead request can hang.
 +    this.timeoutMs = parseInt(process.env.MILLS_REQUEST_TIMEOUT_MS || "", 10) || 180000;
-     this.headers = {};
+     this.headers = auth.headers || {};
+     this.providerName = auth.providerName || "OpenAI-compatible provider";
+-    if (this.providerName === "APIsFreeLLM") this.timeoutMs = 120000;
++    if (this.providerName === "APIsFreeLLM" && !process.env.MILLS_REQUEST_TIMEOUT_MS) this.timeoutMs = 120000;
+     this.fallbackClient = auth.fallback ? new Client(auth.fallback) : null;
    }
  
 diff --git a/src/config.js b/src/config.js
@@ -331,7 +335,7 @@ index ce8c86f..81aa1c5 100644
    }
  
 diff --git a/start.js b/start.js
-index 4e5b3f1..a40b127 100644
+index 93bb4bd..480cbe7 100644
 --- a/start.js
 +++ b/start.js
 @@ -26,6 +26,7 @@ const { Control, HELP } = require("./src/control");
@@ -342,7 +346,7 @@ index 4e5b3f1..a40b127 100644
  
  config.loadEnv();
  
-@@ -261,6 +262,22 @@ class MillsWA {
+@@ -263,6 +264,22 @@ class MillsWA {
        this.telegram = this.telegramBots.get("mills") || this.telegramBots.values().next().value;
        this.control = this.controls.get("mills") || this.controls.values().next().value;
  
@@ -365,7 +369,7 @@ index 4e5b3f1..a40b127 100644
        this.wa = new WhatsApp({
          authDir: path.join(config.DATA_DIR, "whatsapp-auth"),
          onPairingCode: (code, phone) => this.deliverCode(code, phone),
-@@ -1958,6 +1975,7 @@ class MillsWA {
+@@ -1960,6 +1977,7 @@ class MillsWA {
    async shutdown(signal) {
      log(`${signal}, shutting down`);
      try {
