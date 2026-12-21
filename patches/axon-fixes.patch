@@ -870,7 +870,7 @@ index ce8c86f..81aa1c5 100644
    }
  
 diff --git a/start.js b/start.js
-index 93bb4bd..d279331 100644
+index 93bb4bd..f15228f 100644
 --- a/start.js
 +++ b/start.js
 @@ -26,6 +26,7 @@ const { Control, HELP } = require("./src/control");
@@ -1013,7 +1013,14 @@ index 93bb4bd..d279331 100644
            quickClient.maxRetries = 1;
            const quickAgent = new Agent(quickClient, quickUserId);
            const quickResult = await quickAgent.turn(
-@@ -1162,12 +1229,20 @@ class MillsWA {
+@@ -1159,15 +1226,27 @@ class MillsWA {
+     const telegram = this.telegramBots.get(String(botName || "mills").toLowerCase()) || this.telegram;
+     const chatId = query && query.message && query.message.chat && query.message.chat.id;
+     const userId = String(query && query.from && query.from.id || "");
++    // Tasks are stored per chat, under the same composite id the message
++    // handler uses. Looking them up by the bare Telegram id meant every
++    // Pause/Continue/Stop/Status button reported "no active task".
++    const sessionUserId = userId + ":tg:" + String(botName || "mills").toLowerCase() + ":chat:" + String(chatId);
      const data = String(query && query.data || "");
      if (data.startsWith("model:")) {
        if (!config.isAdmin(userId)) { await telegram.sendText(chatId, "Only the operator can change the model."); return; }
@@ -1038,7 +1045,25 @@ index 93bb4bd..d279331 100644
        return;
      }
      if (data.startsWith("provider:")) {
-@@ -1262,6 +1337,18 @@ class MillsWA {
+@@ -1197,7 +1276,7 @@ class MillsWA {
+       return;
+     }
+ 
+-    const task = this.activeTelegramTasks && this.activeTelegramTasks.get(userId);
++    const task = this.activeTelegramTasks && this.activeTelegramTasks.get(sessionUserId);
+     if (!telegram || chatId === undefined || !userId) return;
+ 
+     const editStatus = async (text, keepButtons = true) => {
+@@ -1251,7 +1330,7 @@ class MillsWA {
+         await editStatus("▶️ Continuing from the current checkpoint.");
+         return;
+       }
+-      const session = stateStore.ensureSession(userId);
++      const session = stateStore.ensureSession(sessionUserId);
+       if (session && session.active_task && session.active_task.status === "paused") {
+         await this.incomingTelegram({
+           chatId, userId, text: "continue", botName: String(botName || "mills").toLowerCase(),
+@@ -1262,6 +1341,18 @@ class MillsWA {
        }
        return telegram.sendText(chatId, "There is no paused task to continue.");
      }
@@ -1057,7 +1082,7 @@ index 93bb4bd..d279331 100644
    }
  
    async prepareTelegramPrompt(message, userId) {
-@@ -1522,14 +1609,18 @@ class MillsWA {
+@@ -1522,14 +1613,18 @@ class MillsWA {
      try {
        if (action === "promote" || action === "demote") {
          const parts = args.split(/\s+/).filter(Boolean);
@@ -1079,7 +1104,7 @@ index 93bb4bd..d279331 100644
              return true;
            }
          }
-@@ -1567,7 +1658,7 @@ class MillsWA {
+@@ -1567,7 +1662,7 @@ class MillsWA {
        }
        if (action === "addadmin") {
          const parts = args.split(/\s+/).filter(Boolean);
@@ -1088,7 +1113,7 @@ index 93bb4bd..d279331 100644
          const entry = access.addAdmin(parts[0], parts[1]);
          await send("🛡️ Telegram user " + entry.id + " is now an administrator (" + (entry.permanent ? "permanent" : "expires " + new Date(entry.expiresAt).toISOString()) + ").");
          return true;
-@@ -1580,16 +1671,27 @@ class MillsWA {
+@@ -1580,16 +1675,27 @@ class MillsWA {
        }
        if (["listadmins", "telegramadmins"].includes(action)) {
          const admins = access.listAdmins();
@@ -1120,7 +1145,7 @@ index 93bb4bd..d279331 100644
          const expiry = entry.permanent ? "no expiry" : "expires " + new Date(entry.expiresAt).toISOString();
          await send("✅ Telegram user " + entry.id + " added (" + expiry + "). They can now use Mills and Favour, but do not have admin privileges.");
          return true;
-@@ -1614,8 +1716,8 @@ class MillsWA {
+@@ -1614,8 +1720,8 @@ class MillsWA {
      }
    }
  
@@ -1131,7 +1156,7 @@ index 93bb4bd..d279331 100644
  
      switch (name) {
        case "/start":
-@@ -1623,12 +1725,47 @@ class MillsWA {
+@@ -1623,12 +1729,47 @@ class MillsWA {
          await this.control.notify(HELP);
          return;
  
@@ -1180,7 +1205,7 @@ index 93bb4bd..d279331 100644
              reply_markup: { inline_keyboard: [
                [{ text: "⚙️ Default rotation", callback_data: "provider:default" }],
                [{ text: "🧩 Uncensored (Inferway first)", callback_data: "provider:inferway" }],
-@@ -1644,16 +1781,17 @@ class MillsWA {
+@@ -1644,16 +1785,17 @@ class MillsWA {
          }
          if (parsed.provider === "status") {
            const client = this.getAgentClient(botName);
@@ -1202,7 +1227,7 @@ index 93bb4bd..d279331 100644
          } catch (error) {
            await this.control.notify("❌ Provider switch failed: " + String(error && error.message || error));
          }
-@@ -1960,6 +2098,7 @@ class MillsWA {
+@@ -1960,6 +2102,7 @@ class MillsWA {
    async shutdown(signal) {
      log(`${signal}, shutting down`);
      try {
