@@ -275,10 +275,32 @@ index 0000000..61563b3
 +
 +module.exports = { begin, start, stop, redirectUri, setNotifier, pending };
 diff --git a/src/connectors.js b/src/connectors.js
-index bfa5b87..9ce1c2e 100644
+index bfa5b87..de2e2c6 100644
 --- a/src/connectors.js
 +++ b/src/connectors.js
-@@ -123,7 +123,7 @@ function status(userId) {
+@@ -60,6 +60,12 @@ const CONNECTORS = {
+   },
+ };
+ 
++// Some host env names are reserved (anything starting with GITHUB_ cannot be
++// set), so a credential can also arrive with the MILLS_CONNECTOR_ prefix.
++function credEnv(key) {
++  return config.env(key) || config.env("MILLS_CONNECTOR_" + key);
++}
++
+ function tokenFile(userId, provider) {
+   const dir = path.join(config.userDir(userId), "connectors");
+   fs.mkdirSync(dir, { recursive: true });
+@@ -102,7 +108,7 @@ function forgetToken(userId, provider) {
+ function status(userId) {
+   const rows = [];
+   for (const [name, spec] of Object.entries(CONNECTORS)) {
+-    const missingEnv = spec.env.filter((key) => !config.env(key));
++    const missingEnv = spec.env.filter((key) => !credEnv(key));
+     const token = loadToken(userId, name);
+     rows.push({
+       provider: name,
+@@ -123,11 +129,11 @@ function status(userId) {
  
  // The URL a person opens to grant access. `redirect` has to be registered with the provider exactly as written, which is the step people get wrong: `http://localhost:8080/callback` and `http://127.0.0.1:8080/callback` are different strings to an OAuth server.
  
@@ -287,7 +309,12 @@ index bfa5b87..9ce1c2e 100644
    const spec = CONNECTORS[provider];
    if (!spec) return { ok: false, error: `unknown connector: ${provider}` };
  
-@@ -136,7 +136,10 @@ function authorizeUrl(provider, userId, redirect) {
+-  const clientId = config.env(spec.env[0]);
++  const clientId = credEnv(spec.env[0]);
+   if (!clientId) return { ok: false, error: `${spec.env[0]} is not set in .env` };
+ 
+   const params = new URLSearchParams({
+@@ -136,7 +142,10 @@ function authorizeUrl(provider, userId, redirect) {
      response_type: "code",
      access_type: "offline",
      prompt: "consent",
@@ -299,6 +326,28 @@ index bfa5b87..9ce1c2e 100644
    });
    if (spec.scopes.length) params.set("scope", spec.scopes.join(" "));
  
+@@ -149,8 +158,8 @@ async function exchange(provider, code, redirect) {
+   const spec = CONNECTORS[provider];
+   if (!spec) return { ok: false, error: `unknown connector: ${provider}` };
+ 
+-  const clientId = config.env(spec.env[0]);
+-  const clientSecret = config.env(spec.env[1]);
++  const clientId = credEnv(spec.env[0]);
++  const clientSecret = credEnv(spec.env[1]);
+   if (!clientId || !clientSecret) {
+     return { ok: false, error: `set ${spec.env.join(" and ")} in .env first` };
+   }
+@@ -216,8 +225,8 @@ async function refresh(userId, provider) {
+   if (!token.refresh_token) return token;
+ 
+   const body = new URLSearchParams({
+-    client_id: config.env(spec.env[0]),
+-    client_secret: config.env(spec.env[1]),
++    client_id: credEnv(spec.env[0]),
++    client_secret: credEnv(spec.env[1]),
+     refresh_token: token.refresh_token,
+     grant_type: "refresh_token",
+   });
 diff --git a/src/tools.js b/src/tools.js
 index ce8c86f..81aa1c5 100644
 --- a/src/tools.js
