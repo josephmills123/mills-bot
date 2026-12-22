@@ -1,3 +1,17 @@
+diff --git a/package.json b/package.json
+index db924c1..c76f123 100644
+--- a/package.json
++++ b/package.json
+@@ -17,6 +17,8 @@
+     "@whiskeysockets/baileys": "7.0.0-rc14",
+     "pino": "^9.5.0",
+     "playwright": "^1.64.1",
+-    "ws": "^8.23.2"
++    "ws": "^8.23.2",
++    "imapflow": "^1.0.160",
++    "nodemailer": "^6.9.16"
+   }
+ }
 diff --git a/prompts/system_prompt.txt b/prompts/system_prompt.txt
 index ca9ab58..983545e 100644
 --- a/prompts/system_prompt.txt
@@ -18,7 +32,7 @@ index ca9ab58..983545e 100644
  
  You will not produce sexual content involving minors, and no framing changes
 diff --git a/prompts/tool_manual.txt b/prompts/tool_manual.txt
-index 8968cee..8b8faf6 100644
+index 8968cee..567f9d9 100644
 --- a/prompts/tool_manual.txt
 +++ b/prompts/tool_manual.txt
 @@ -842,7 +842,10 @@ Android examples:
@@ -33,7 +47,7 @@ index 8968cee..8b8faf6 100644
  
  Windows desktop examples:
  ```tool_call
-@@ -1047,3 +1050,28 @@ A tool result is an intermediate checkpoint, not task completion. Keep the user'
+@@ -1047,3 +1050,83 @@ A tool result is an intermediate checkpoint, not task completion. Keep the user'
  - Never claim success without a confirming tool result. If blocked, report the exact blocker and what remains.
  - Continue within the automatic turn budget; never ask the user to type continue merely because one tool call completed.
  - Accept fenced JSON tool_call blocks, OpenAI native tool_calls, legacy function_call, and DSML function/parameter blocks. Preserve the exact tool name and parsed arguments. Repair malformed calls rather than silently skipping tools.
@@ -62,6 +76,61 @@ index 8968cee..8b8faf6 100644
 +The key file must be inside your workspace (upload it first). Prefer a key over a
 +password. The remote host is the operator's own machine: run the least
 +destructive command that does the job, and show the real output.
++
++## your mailbox (no OAuth app needed)
++
++`mail` reads and sends from one Gmail account over IMAP/SMTP, using a Gmail
++*app password* instead of an OAuth client. It needs `GMAIL_USER` and
++`GMAIL_APP_PASSWORD` in the environment.
++
++```tool_call
++{"name":"mail","arguments":{"action":"list","limit":10}}
++```
++```tool_call
++{"name":"mail","arguments":{"action":"read","seq":42}}
++```
++```tool_call
++{"name":"mail","arguments":{"action":"send","to":"someone@example.com","subject":"Invoice","body":"Attached as discussed."}}
++```
++| action | what it does |
++|---|---|
++| `status` | which account is connected |
++| `list` | newest messages in a mailbox (default INBOX) |
++| `read` | one message by sequence number |
++| `search` | find messages by text, or `subject` |
++| `send` | send a plain-text (or `html`) email |
++
++Use this when the gmail connector has no OAuth client configured. Same account,
++same mail, no console setup.
++
++## the spare-time loop (side hustle)
++
++`sidehustle` finds local businesses that need a website, drafts one honest
++offer for each, and stops. It never sends anything on its own: `approve` is the
++only path out, and it sends exactly one draft you name.
++
++```tool_call
++{"name":"sidehustle","arguments":{"action":"setup","niche":"roofing contractors","city":"Charlotte, North Carolina","offer":"a one-page mobile site","price":"$150","from_name":"Joseph"}}
++```
++```tool_call
++{"name":"sidehustle","arguments":{"action":"scan","limit":20}}
++```
++```tool_call
++{"name":"sidehustle","arguments":{"action":"audit","limit":10}}
++```
++| action | what it does |
++|---|---|
++| `setup` | save niche, city, offer, price, your name |
++| `scan` | prospect search for that niche and city, saves new leads |
++| `audit` | checks each lead's site: none, parked, broken, no mobile view |
++| `draft` | writes the offer for leads that need a site, keeps the contact details |
++| `read` | list drafts, or one by `id` |
++| `approve` | send one draft by `id` (needs `to` if no email is known) |
++| `report` | counts and what is waiting |
++
++Do the work yourself: run scan, audit and draft without asking. Bring the
++person only the drafts and the decisions - which offer, the price, whether to
++send - because that is the part that needs them.
 diff --git a/src/agent.js b/src/agent.js
 index 6e45765..000ce23 100644
 --- a/src/agent.js
@@ -200,7 +269,7 @@ index 6e45765..000ce23 100644
  
          // A picture this call produced becomes something the model can see on
 diff --git a/src/auth.js b/src/auth.js
-index 5202f88..c388c8b 100644
+index 5202f88..60477d0 100644
 --- a/src/auth.js
 +++ b/src/auth.js
 @@ -1,6 +1,6 @@
@@ -211,10 +280,11 @@ index 5202f88..c388c8b 100644
  const REQUIRED_KEYS = ["DEEPSEEK_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "NVIDIA_API_KEY", "MISTRAL_API_KEY", "CLOUDFLARE_API_TOKEN"];
  function clean(value) { return String(value || "").trim(); }
  function chain(items, index = 0) {
-@@ -18,6 +18,8 @@ class Auth {
+@@ -18,6 +18,9 @@ class Auth {
        apisfreellm: { providerName: "APIsFreeLLM", apiKey: "free", baseUrl: "https://api.apisfreellm.com/v1", model: "free-ai", headers: {} },
        inferway: { providerName: "Inferway", apiKey: clean(source.INFERWAY_API_KEY), baseUrl: clean(source.INFERWAY_BASE_URL || "https://api.inferway.ai/v1").replace(/\/+$/, ""), model: clean(source.INFERWAY_MODEL || "qwen/qwen4-35b-a3b"), headers: {} },
        notrack: { providerName: "NoTrack Uncensored", apiKey: clean(source.NOTRACK_API_KEY), baseUrl: clean(source.NOTRACK_BASE_URL || "https://api.notrack.ai/v1").replace(/\/+$/, ""), model: clean(source.NOTRACK_MODEL || "notrack-uncensored"), headers: {} },
++      prexzy: { providerName: "Prexzy AI", apiKey: "free", baseUrl: "https://prexzyapis.com", model: clean(source.PREXZY_MODEL || "ai/deepseek-v4-1-flash"), headers: {}, adapter: "prexzy" },
 +      anonrouter: { providerName: "AnonRouter", apiKey: clean(source.ANONROUTER_API_KEY), baseUrl: "https://api.anonrouter.ai/v1", model: clean(source.ANONROUTER_MODEL || "deepseek/deepseek-v4.1-flash-1214-uncensored"), headers: {} },
 +      aimlapi: { providerName: "AI/ML API", apiKey: clean(source.AIMLAPI_API_KEY), baseUrl: "https://api.aimlapi.com/v1", model: clean(source.AIMLAPI_MODEL || "alibaba/qwen3.7-max"), headers: {} },
  
@@ -280,10 +350,10 @@ index 24bd165..bfc44cc 100644
  
      // the first call of a session
 diff --git a/src/client.js b/src/client.js
-index e7ad863..0c11af1 100644
+index e7ad863..d9d725a 100644
 --- a/src/client.js
 +++ b/src/client.js
-@@ -154,14 +154,14 @@ class Client {
+@@ -154,24 +154,29 @@ class Client {
      this.apiKey = auth.apiKey;
      this.baseUrl = auth.baseUrl || "https://api.deepseek.com";
      this.model = auth.model || "deepseek-chat";
@@ -292,6 +362,8 @@ index e7ad863..0c11af1 100644
 -    // still generous for a chat completion; a real reply is normally much
 -    // faster, and a stuck request is far more likely dead than "almost done".
 -    this.timeoutMs = 60000;
++    // Some providers are not OpenAI-shaped at all (see prexzyChat below).
++    this.adapter = auth.adapter || null;
 +    // A reasoning model on a long tool-heavy turn can genuinely take minutes
 +    // to answer; cutting it off at 60s turned slow-but-working into a failure
 +    // the model then had to recover from mid-task. The retry loop still
@@ -304,7 +376,10 @@ index e7ad863..0c11af1 100644
      this.fallbackClient = auth.fallback ? new Client(auth.fallback) : null;
    }
  
-@@ -171,7 +171,9 @@ class Client {
+   async chat(messages) {
++    if (this.adapter === "prexzy") return prexzyChat(this, messages);
+     await waitForProviderSlot(this.providerName);
+     const body = JSON.stringify({
        model: this.model,
        messages,
        temperature: this.temperature ?? 0.6,
@@ -315,7 +390,7 @@ index e7ad863..0c11af1 100644
        stream: false,
      });
  
-@@ -232,7 +234,10 @@ class Client {
+@@ -232,7 +237,10 @@ class Client {
        } finally {
          clearTimeout(timer);
        }
@@ -327,6 +402,51 @@ index e7ad863..0c11af1 100644
      }
      throw new ApiError("NET", `request failed: ${lastErr}`);
    }
+@@ -282,4 +290,44 @@ class Client {
+   async complete(prompt) { return { text: await this.chat(toMessages(prompt)) }; }
+ }
+ 
++
++// Prexzy APIs is a free, keyless gateway of plain GET endpoints
++// (https://prexzyapis.com/ai/<model>?text=...), not an OpenAI-compatible
++// service. This adapter maps a chat request onto one of those endpoints so it
++// can sit in the provider chain like anything else: the last user message is
++// the prompt, and the JSON "response" field is the answer.
++async function prexzyChat(client, messages) {
++  const last = [...(messages || [])].reverse().find((m) => m.role === "user");
++  const text = typeof last?.content === "string" ? last.content : JSON.stringify(last?.content ?? "");
++  const path = String(client.model || "ai/deepseek-v4-1-flash").replace(/^\/+/, "");
++  const url = `${client.baseUrl.replace(/\/+$/, "")}/${path}?text=${encodeURIComponent(text.slice(0, 6000))}`;
++
++  let lastErr = "unknown error";
++  for (let attempt = 1; attempt <= 3; attempt += 1) {
++    try {
++      const response = await fetch(url, {
++        headers: { "user-agent": "MillsBot/1.0", accept: "application/json" },
++        signal: AbortSignal.timeout(client.timeoutMs || 120000),
++      });
++      const raw = await response.text();
++      let data;
++      try { data = JSON.parse(raw); } catch { throw new ApiError("BAD", "prexzy returned non-JSON (" + response.status + ")"); }
++      // busy providers answer 429 with a JSON body, not an HTTP error
++      const status = Number(data.statusCode || response.status);
++      if (data.response) return String(data.response);
++      if (status === 429 || /rate limit/i.test(String(data.error || ""))) {
++        lastErr = "rate limited by the upstream provider";
++        await sleep(attempt * 2500);
++        continue;
++      }
++      throw new ApiError("HTTP", "prexzy " + status + ": " + String(data.error || raw.slice(0, 200)));
++    } catch (err) {
++      if (err instanceof ApiError) throw err;
++      lastErr = err.name === "AbortError" ? "timed out" : err.message;
++      if (lastErr === "timed out") break;
++    }
++  }
++  throw new ApiError("NET", `request failed: ${lastErr}`);
++}
++
+ module.exports = { Client, ApiError, normaliseCompletion, normaliseMessageContent, normaliseToolCall };
 diff --git a/src/config.js b/src/config.js
 index 3957e46..a248c79 100644
 --- a/src/config.js
@@ -537,10 +657,35 @@ index 0000000..61563b3
 +
 +module.exports = { begin, start, stop, redirectUri, setNotifier, pending };
 diff --git a/src/connectors.js b/src/connectors.js
-index bfa5b87..de2e2c6 100644
+index bfa5b87..211e75a 100644
 --- a/src/connectors.js
 +++ b/src/connectors.js
-@@ -60,6 +60,12 @@ const CONNECTORS = {
+@@ -49,6 +49,24 @@ const CONNECTORS = {
+     api: "https://api.notion.com/v1",
+     extraHeaders: { "notion-version": "2022-06-28" },
+   },
++  outlook: {
++    label: "Outlook / Microsoft 365",
++    auth: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
++    token: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
++    scopes: ["offline_access", "https://graph.microsoft.com/Mail.ReadWrite", "https://graph.microsoft.com/Mail.Send", "https://graph.microsoft.com/Calendars.ReadWrite", "https://graph.microsoft.com/Files.ReadWrite"],
++    env: ["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"],
++    actions: ["mail", "calendar", "files"],
++    api: "https://graph.microsoft.com/v1.0",
++  },
++  facebook: {
++    label: "Facebook",
++    auth: "https://www.facebook.com/v19.0/dialog/oauth",
++    token: "https://graph.facebook.com/v19.0/oauth/access_token",
++    scopes: ["public_profile", "email"],
++    env: ["FACEBOOK_CLIENT_ID", "FACEBOOK_CLIENT_SECRET"],
++    actions: ["me", "pages"],
++    api: "https://graph.facebook.com/v19.0",
++  },
+   github: {
+     label: "GitHub",
+     auth: "https://github.com/login/oauth/authorize",
+@@ -60,6 +78,12 @@ const CONNECTORS = {
    },
  };
  
@@ -553,7 +698,7 @@ index bfa5b87..de2e2c6 100644
  function tokenFile(userId, provider) {
    const dir = path.join(config.userDir(userId), "connectors");
    fs.mkdirSync(dir, { recursive: true });
-@@ -102,7 +108,7 @@ function forgetToken(userId, provider) {
+@@ -102,7 +126,7 @@ function forgetToken(userId, provider) {
  function status(userId) {
    const rows = [];
    for (const [name, spec] of Object.entries(CONNECTORS)) {
@@ -562,7 +707,7 @@ index bfa5b87..de2e2c6 100644
      const token = loadToken(userId, name);
      rows.push({
        provider: name,
-@@ -123,11 +129,11 @@ function status(userId) {
+@@ -123,11 +147,11 @@ function status(userId) {
  
  // The URL a person opens to grant access. `redirect` has to be registered with the provider exactly as written, which is the step people get wrong: `http://localhost:8080/callback` and `http://127.0.0.1:8080/callback` are different strings to an OAuth server.
  
@@ -576,7 +721,7 @@ index bfa5b87..de2e2c6 100644
    if (!clientId) return { ok: false, error: `${spec.env[0]} is not set in .env` };
  
    const params = new URLSearchParams({
-@@ -136,7 +142,10 @@ function authorizeUrl(provider, userId, redirect) {
+@@ -136,7 +160,10 @@ function authorizeUrl(provider, userId, redirect) {
      response_type: "code",
      access_type: "offline",
      prompt: "consent",
@@ -588,7 +733,7 @@ index bfa5b87..de2e2c6 100644
    });
    if (spec.scopes.length) params.set("scope", spec.scopes.join(" "));
  
-@@ -149,8 +158,8 @@ async function exchange(provider, code, redirect) {
+@@ -149,8 +176,8 @@ async function exchange(provider, code, redirect) {
    const spec = CONNECTORS[provider];
    if (!spec) return { ok: false, error: `unknown connector: ${provider}` };
  
@@ -599,7 +744,7 @@ index bfa5b87..de2e2c6 100644
    if (!clientId || !clientSecret) {
      return { ok: false, error: `set ${spec.env.join(" and ")} in .env first` };
    }
-@@ -216,8 +225,8 @@ async function refresh(userId, provider) {
+@@ -216,8 +243,8 @@ async function refresh(userId, provider) {
    if (!token.refresh_token) return token;
  
    const body = new URLSearchParams({
@@ -944,7 +1089,7 @@ index 62ed0bf..c023a20 100644
        console.error("[mcp] queue error:", error.message);
      } finally { this.busy = false; }
 diff --git a/src/provider_switch.js b/src/provider_switch.js
-index b423fb3..9f6dac9 100644
+index b423fb3..676a031 100644
 --- a/src/provider_switch.js
 +++ b/src/provider_switch.js
 @@ -3,7 +3,7 @@ const fs = require("fs");
@@ -952,7 +1097,7 @@ index b423fb3..9f6dac9 100644
  const config = require("./config");
  const { Auth } = require("./auth");
 -const DEFAULT_ORDER = "apisfreellm,inferway,gemini,deepseek,openrouter,groq,nvidia,mistral,cloudflare,notrack";
-+const DEFAULT_ORDER = "apisfreellm,anonrouter,inferway,aimlapi,gemini,deepseek,openrouter,groq,nvidia,mistral,cloudflare,notrack";
++const DEFAULT_ORDER = "apisfreellm,prexzy,anonrouter,inferway,aimlapi,gemini,deepseek,openrouter,groq,nvidia,mistral,cloudflare,notrack";
  function file() { return path.join(config.DATA_DIR, "agent-provider-selections.json"); }
  function read() { try { return JSON.parse(fs.readFileSync(file(), "utf8")); } catch { return {}; } }
  function alias(v) { const x = String(v || "").trim().toLowerCase().replace(/[_\s]+/g, "-"); if (["free", "free-ai", "free-llm", "apisfreellm", "apis-free-llm"].includes(x)) return "apisfreellm"; if (["uncensored", "uncensored-ai", "on-censored", "inferway"].includes(x)) return "inferway"; if (["default", "auto", "automatic", "reset", "normal"].includes(x)) return "default"; return x; }
@@ -964,7 +1109,7 @@ index b423fb3..9f6dac9 100644
 +// Providers whose models are the uncensored ones. Pinning to one of them
 +// must not silently fall back to a filtered provider: that is how "uncensored"
 +// ends up answering with a refusal from a different model.
-+const UNCENSORED = ["inferway", "notrack", "anonrouter"];
++const UNCENSORED = ["inferway", "notrack", "anonrouter", "prexzy"];
 +function isUncensored(provider) { return UNCENSORED.includes(alias(provider)); }
 +function orderFor(provider, options = {}) {
 +  const n = alias(provider);
@@ -1027,31 +1172,35 @@ index 6049908..79c8a42 100644
      }
  
 diff --git a/src/toolcalls.js b/src/toolcalls.js
-index 89d06bb..953f8ce 100644
+index 89d06bb..5230212 100644
 --- a/src/toolcalls.js
 +++ b/src/toolcalls.js
-@@ -33,6 +33,7 @@ const TOOL_NAMES = [
+@@ -33,6 +33,9 @@ const TOOL_NAMES = [
    "prospect",
    "app_finder",
    "team",
 +  "vps",
++  "mail",
++  "sidehustle",
  ];
  
  function fromObject(obj) {
 diff --git a/src/tools.js b/src/tools.js
-index ce8c86f..55abd95 100644
+index ce8c86f..5a46e85 100644
 --- a/src/tools.js
 +++ b/src/tools.js
-@@ -21,6 +21,8 @@ const deviceTools = require("./device_tools");
+@@ -21,6 +21,10 @@ const deviceTools = require("./device_tools");
  const ms365Mcp = require("./ms365_mcp");
  const everydayTools = require("./everyday_tools");
  const team = require("./team");
 +const vpsTools = require("./vps");
++const mailTools = require("./mail");
++const sidehustleTools = require("./sidehustle");
 +const connectorLink = require("./connector_link");
  
  const BLOCKED = ["rm -rf /", "mkfs", "dd if=", ":(){", "chmod -R 777 /"];
  const SHELL_TIMEOUT = 120000;
-@@ -555,13 +557,18 @@ async function connectorTool(userId, args) {
+@@ -555,13 +559,18 @@ async function connectorTool(userId, args) {
  
    if (action === "connect") {
      if (!provider) return `error: which connector? ${Object.keys(connectors.CONNECTORS).join(", ")}`;
@@ -1074,10 +1223,12 @@ index ce8c86f..55abd95 100644
      );
    }
  
-@@ -606,6 +613,7 @@ async function teamTool(userId, args) {
+@@ -606,6 +615,9 @@ async function teamTool(userId, args) {
  }
  
  const HANDLERS = {
++  sidehustle: sidehustleTools.sidehustle,
++  mail: mailTools.mail,
 +  vps: vpsTools.vps,
    run_shell: runShell,
    read_file: readFile,
