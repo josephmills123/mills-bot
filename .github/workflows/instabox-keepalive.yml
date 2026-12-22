@@ -1,0 +1,46 @@
+name: Instabox keepalive
+
+# The free Instabox plan pauses a sandbox after 30 idle minutes, and after 8
+# hours of continuous run. The bot lives on that sandbox, so this wakes it and
+# holds an activity lease so it stays up as much as the free plan allows.
+# It does nothing if the secrets are not set.
+
+on:
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instabox-keepalive
+  cancel-in-progress: false
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      INSTABOX_API_KEY: ${{ secrets.INSTABOX_API_KEY }}
+      INSTABOX_MACHINE_ID: ${{ secrets.INSTABOX_MACHINE_ID }}
+    steps:
+      - name: Wake the sandbox and hold a lease
+        run: |
+          set -uo pipefail
+          if [ -z "${INSTABOX_API_KEY:-}" ] || [ -z "${INSTABOX_MACHINE_ID:-}" ]; then
+            echo "INSTABOX_API_KEY / INSTABOX_MACHINE_ID are not set; nothing to do."
+            exit 0
+          fi
+          api="https://api.instabox.sh/v1/machines/${INSTABOX_MACHINE_ID}"
+          hdr=(-H "X-API-Key: ${INSTABOX_API_KEY}" -H "content-type: application/json")
+
+          # A paused machine resumes on use. A cooldown after a max-run pause
+          # refuses with 409 and says how long is left: that is expected.
+          code=$(curl -sS -o /tmp/wake.json -w "%{http_code}" -m 60 -X POST "${hdr[@]}" "${api}/wake") || true
+          echo "wake: HTTP ${code:-?} $(head -c 300 /tmp/wake.json 2>/dev/null || true)"
+
+          # An activity lease keeps it busy through quiet periods (ttl 30-3600s).
+          lease=$(curl -sS -o /tmp/lease.json -w "%{http_code}" -m 30 -X PUT "${hdr[@]}" \
+            -d '{"ttlSeconds": 3000}' "${api}/activity-leases/keepalive") || true
+          echo "lease: HTTP ${lease:-?} $(head -c 300 /tmp/lease.json 2>/dev/null || true)"
