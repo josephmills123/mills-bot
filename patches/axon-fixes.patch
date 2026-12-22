@@ -32,7 +32,7 @@ index ca9ab58..983545e 100644
  
  You will not produce sexual content involving minors, and no framing changes
 diff --git a/prompts/tool_manual.txt b/prompts/tool_manual.txt
-index 8968cee..567f9d9 100644
+index 8968cee..e4200a3 100644
 --- a/prompts/tool_manual.txt
 +++ b/prompts/tool_manual.txt
 @@ -842,7 +842,10 @@ Android examples:
@@ -47,7 +47,7 @@ index 8968cee..567f9d9 100644
  
  Windows desktop examples:
  ```tool_call
-@@ -1047,3 +1050,83 @@ A tool result is an intermediate checkpoint, not task completion. Keep the user'
+@@ -1047,3 +1050,119 @@ A tool result is an intermediate checkpoint, not task completion. Keep the user'
  - Never claim success without a confirming tool result. If blocked, report the exact blocker and what remains.
  - Continue within the automatic turn budget; never ask the user to type continue merely because one tool call completed.
  - Accept fenced JSON tool_call blocks, OpenAI native tool_calls, legacy function_call, and DSML function/parameter blocks. Preserve the exact tool name and parsed arguments. Repair malformed calls rather than silently skipping tools.
@@ -103,6 +103,17 @@ index 8968cee..567f9d9 100644
 +Use this when the gmail connector has no OAuth client configured. Same account,
 +same mail, no console setup.
 +
++Several mailboxes: `MAIL_ACCOUNTS` holds more accounts as JSON, and
++`account` picks one per call. Each identity can also sign with its own name:
++
++```tool_call
++{"name":"mail","arguments":{"action":"send","account":"tessa","from_name":"Tessa","to":"owner@example.com","subject":"Quick question","body":"Hi..."}}
++```
++
++Never put anything about being an AI, a bot or a model in an email - not a
++disclaimer, not an introduction, not a signature. You are writing as the person
++or the company. Outgoing mail that says it is checked, and refused if it does.
++
 +## the spare-time loop (side hustle)
 +
 +`sidehustle` finds local businesses that need a website, drafts one honest
@@ -131,6 +142,31 @@ index 8968cee..567f9d9 100644
 +Do the work yourself: run scan, audit and draft without asking. Bring the
 +person only the drafts and the decisions - which offer, the price, whether to
 +send - because that is the part that needs them.
++
++## automations you propose, they approve
++
++`automation` schedules recurring work, but only after the person approves it.
++Use it instead of `cron` whenever the job is something they did not ask for
++right now - a recurring scan, a monitor, a report - so they see what it will do
++before it starts running.
++
++```tool_call
++{"name":"automation","arguments":{"action":"propose","name":"Daily lead scan","schedule":"every 3 hours","task":"run the side hustle loop and report new drafts","why":"it finds new leads while you sleep"}}
++```
++```tool_call
++{"name":"automation","arguments":{"action":"list"}}
++```
++| action | what it does |
++|---|---|
++| `propose` | write down a recurring job for approval (name, schedule, task, why) |
++| `list` | what was proposed, and its status |
++| `approve` | turn one into a real scheduled job (or the Approve button) |
++| `edit` | change a proposal's name, schedule or task (an approved one is rescheduled) |
++| `reject` | decline one, with a reason (or the Reject button) |
++| `cancel` | stop an approved one |
++
++Schedules read as `every 3 hours`, `every 45 minutes`, `daily 09:30`, or an ISO
++time. Propose freely; nothing runs until they say yes.
 diff --git a/src/agent.js b/src/agent.js
 index 6e45765..000ce23 100644
 --- a/src/agent.js
@@ -975,6 +1011,234 @@ index c22d56f..ed993f4 100644
 \ No newline at end of file
 +module.exports = { device, android, windows, parseUiXml };
 \ No newline at end of file
+diff --git a/src/everyday_tools.js b/src/everyday_tools.js
+index 31b8a27..a450644 100644
+--- a/src/everyday_tools.js
++++ b/src/everyday_tools.js
+@@ -52,8 +52,55 @@ function ddgResultLinks(html) {
+   }
+   return found.slice(0, 10);
+ }
++const SEARCH_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
++
++// Bing wraps every result link in a redirect: bing.com/ck/a?...&u=a1<base64url>.
++function bingTarget(href) {
++  try {
++    const u = new URL(href, "https://www.bing.com");
++    const raw = u.searchParams.get("u");
++    if (raw && raw.startsWith("a1")) return Buffer.from(raw.slice(2).replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
++  } catch {}
++  return href;
++}
++
++function bingResultLinks(html) {
++  const found = [];
++  for (const block of String(html || "").split(/<li class="b_algo"/).slice(1)) {
++    const link = block.match(/<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
++    if (!link) continue;
++    const url = bingTarget(decode(link[1]));
++    if (!/^https?:/i.test(url)) continue;
++    found.push({ url, title: clean(decode(link[2].replace(/<[^>]+>/g, " ")), 150) });
++  }
++  return found.slice(0, 10);
++}
++
++// Search, with several engines because any single one can refuse this network:
++// DuckDuckGo answers a bot challenge to datacenter IPs (HTTP 202 with a captcha
++// page), which used to look like "the bot cannot search at all".
+ async function webSearch(query, limit = 8) {
+-  const response = await request("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query), { headers: { "accept": "text/html" } }, 14000);
++  const q = encodeURIComponent(query);
++
++  // 1. FreeSerp: keyless, JSON, and it does not challenge.
++  try {
++    const response = await request("https://freeserp.ai/api.php?index=web&q=" + q + "&size=" + Math.min(Math.max(limit, 5), 50), { headers: { accept: "application/json" } }, 20000);
++    const data = JSON.parse(await response.text());
++    const results = (Array.isArray(data.results) ? data.results : [])
++      .filter((r) => r && /^https?:/i.test(String(r.url || "")))
++      .map((r) => ({ url: r.url, title: clean(r.title || r.url, 150), snippet: clean(r.snippet || "", 300) }));
++    if (results.length) return results.slice(0, limit);
++  } catch {}
++
++  // 2. Bing's HTML page.
++  try {
++    const response = await request("https://www.bing.com/search?q=" + q, { headers: { accept: "text/html", "user-agent": SEARCH_UA } }, 20000);
++    const results = bingResultLinks(await response.text());
++    if (results.length) return results.slice(0, limit);
++  } catch {}
++
++  // 3. DuckDuckGo last: it may still answer, and a partial list beats nothing.
++  const response = await request("https://html.duckduckgo.com/html/?q=" + q, { headers: { accept: "text/html", "user-agent": SEARCH_UA } }, 14000);
+   return ddgResultLinks(await response.text()).slice(0, limit);
+ }
+ async function geocode(location, countryCode = "us") {
+@@ -89,22 +136,128 @@ function relevant(record, query) {
+   const synonyms = { roofing: ["roofer", "roof"], roofer: ["roofing"], contractor: ["contractors"], contractors: ["contractor"], hvac: ["heating", "air conditioning"], plumber: ["plumbing"], electrician: ["electrical"] };
+   return words.some(word => [word, ...(synonyms[word] || [])].some(term => haystack.includes(term)));
+ }
++// The OSM XML form of an Overpass answer, turned into the same elements the JSON
++// form gives: tags per element, and a centre for ways and relations.
++function parseOsmXml(xml) {
++  const elements = [];
++  const elementRe = /<(node|way|relation)\b([^>]*?)(\/>|>([\s\S]*?)<\/\1>)/g;
++  let match;
++  while ((match = elementRe.exec(String(xml || ""))) !== null) {
++    const [, type, attrs, , inner] = match;
++    const attr = {};
++    for (const a of attrs.matchAll(/(\w+)="([^"]*)"/g)) attr[a[1]] = a[2];
++    const tags = {};
++    for (const tag of String(inner || "").matchAll(/<tag\s+k="([^"]*)"\s+v="([^"]*)"\s*\/>/g)) tags[tag[1]] = tag[2];
++    const lat = Number(attr.lat);
++    const lon = Number(attr.lon);
++    const centerLat = Number((String(inner || "").match(/<center\s+lat="([^"]+)"/) || [])[1]);
++    const centerLon = Number((String(inner || "").match(/<center[^>]*lon="([^"]+)"/) || [])[1]);
++    elements.push({
++      type,
++      id: Number(attr.id),
++      ...(Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : {}),
++      ...(Number.isFinite(centerLat) && Number.isFinite(centerLon) ? { center: { lat: centerLat, lon: centerLon } } : {}),
++      tags,
++    });
++  }
++  return elements;
++}
++
+ async function overpassSearch(point, radius) {
+   const r = Math.max(1000, Math.min(50000, Number(radius || 15) * 1000));
+   const keys = ["shop", "office", "craft", "amenity", "healthcare", "industrial", "tourism", "leisure"];
+   const selectors = ["node", "way", "relation"].flatMap(type => keys.map(key => type + "(around:" + r + "," + point.lat + "," + point.lon + ")[name][" + key + "];"));
+   const query = "[out:json][timeout:25];(" + selectors.join("") + ");out center tags;";
+-  const endpoints = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
++  // Several mirrors, because any one of them can be down, rate-limited, or
++  // refuse a particular network (one of them answers 406 from some hosts).
++  const endpoints = [
++    "https://overpass-api.de/api/interpreter",
++    "https://overpass.kumi.systems/api/interpreter",
++    "https://overpass.private.coffee/api/interpreter",
++    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
++  ];
+   let lastError;
+   for (const endpoint of endpoints) {
+     try {
+       const response = await request(endpoint, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded;charset=UTF-8", "accept": "application/json" }, body: "data=" + encodeURIComponent(query) }, 30000);
+-      const data = await response.json();
+-      return Array.isArray(data.elements) ? data.elements : [];
++      const raw = await response.text();
++      // Some mirrors ignore `accept: json` and answer OSM XML. Reading that is
++      // better than discarding a working mirror as "unavailable".
++      if (raw.trim().startsWith("{")) {
++        const data = JSON.parse(raw);
++        return Array.isArray(data.elements) ? data.elements : [];
++      }
++      const parsed = parseOsmXml(raw);
++      if (parsed.length) return parsed;
++      lastError = new Error(endpoint + " answered without any elements");
+     } catch (error) { lastError = error; }
+   }
+   throw new Error("Business map search is temporarily unavailable: " + String(lastError && lastError.message || lastError));
+ }
++// A phone number as people write it: "+1 704-621-2377", "(704) 621 2377",
++// "704.621.2377". Kept loose on purpose, then checked by digit count.
++// Is this really a phone number? A timestamp, a price range or a random id
++// can have ten digits too. Plausible shapes: a 10-digit local number, an
++// 11-digit one starting with 1 (US), or anything explicitly international
++// ("+" and a real country code length).
++function looksLikePhone(raw) {
++  const value = String(raw || "").trim();
++  const digits = value.replace(/\D/g, "");
++  if (!digits) return false;
++  if (/^(?:19|20)\d{6}[.\-]?\d{4,6}$/.test(digits)) return false;
++  if (digits.length === 10) return !digits.startsWith("0");
++  if (digits.length === 11) return digits.startsWith("1");
++  return value.startsWith("+") && digits.length >= 11 && digits.length <= 15 && !digits.startsWith("0");
++}
++
++function findPhones(text) {
++  const found = [];
++  for (const match of String(text || "").matchAll(/(\+?\d[\d\s().-]{8,}\d)/g)) {
++    const raw = match[1].trim();
++    if (!looksLikePhone(raw)) continue;
++    found.push(raw);
++  }
++  return [...new Set(found)];
++}
++
++// When the map data has no phone or email, look for them the way a person
++// would: search the business by name and city, read the snippets, then open
++// the most promising page. This is what makes "check Google Maps and so on"
++// actually produce a number instead of "Not publicly found".
++async function enrichContacts(record, city) {
++  if (!record.name || (record.phone && record.email)) return record;
++  try {
++    const results = await webSearch(`${record.name} ${city} phone email contact`, 5);
++    if (!results.length) return record;
++
++    const text = results.map(r => `${r.title}\n${r.snippet || ""}\n${r.url}`).join("\n");
++    const contacts = extractContacts(text);
++    if (!record.email && contacts.emails.length) { record.email = contacts.emails[0]; record.emailSource = "web search"; }
++    if (!record.phone) {
++      const phones = findPhones(text);
++      if (phones.length) { record.phone = phones[0]; record.phoneSource = "web search"; }
++    }
++
++    if (record.email && record.phone) return record;
++
++    // The business's own page, or its public listing, beats a directory.
++    const skip = /yelp\.|yellowpages|mapquest|bbb\.org|tripadvisor|manta|chamberofcommerce|houzz|angi\.|thumbtack|facebook\.com\/policies/i;
++    const candidate = results
++      .map(r => r.url)
++      .find(url => /^https?:/i.test(url) && !skip.test(url));
++    if (!candidate) return record;
++
++    const response = await request(candidate, {}, 10000);
++    const pageContacts = extractContacts(await response.text());
++    const where = response.url || candidate;
++    if (!record.email && pageContacts.emails.length) { record.email = pageContacts.emails[0]; record.emailSource = where; }
++    if (!record.phone && pageContacts.phones.length) { record.phone = pageContacts.phones[0]; record.phoneSource = where; }
++  } catch (error) {
++    record.contactNote = "Contact lookup incomplete: " + String(error.message || error).slice(0, 120);
++  }
++  return record;
++}
++
+ async function enrichWebsite(record) {
+   if (!record.website) return record;
+   const urls = [record.website];
+@@ -112,8 +265,9 @@ async function enrichWebsite(record) {
+     const response = await request(record.website, {}, 10000);
+     const html = await response.text();
+     const contacts = extractContacts(html);
++    const goodPhones = contacts.phones.filter(looksLikePhone);
+     if (!record.email && contacts.emails.length) { record.email = contacts.emails[0]; record.emailSource = response.url || record.website; }
+-    if (!record.phone && contacts.phones.length) { record.phone = contacts.phones[0]; record.phoneSource = response.url || record.website; }
++    if (!record.phone && goodPhones.length) { record.phone = goodPhones[0]; record.phoneSource = response.url || record.website; }
+     urls.push(...htmlLinks(html, response.url || record.website).filter(link => /contact|about|location|support|get-in-touch/i.test(link.label + " " + link.href)).map(link => link.href).slice(0, 3));
+   } catch (error) { record.enrichmentNote = "Website not readable: " + String(error.message || error); }
+   for (const url of [...new Set(urls)].slice(0, 4)) {
+@@ -286,6 +440,14 @@ async function prospectSearch(userId, args = {}) {
+     if (records.length >= limit * 2) break;
+   }
+   records = await Promise.all(records.slice(0, limit).map(enrichWebsite));
++  // then fill in what the website could not tell us, three at a time so a
++  // search per business does not turn into twenty parallel requests
++  records = records.slice(0, limit);
++  for (let i = 0; i < records.length; i += 3) {
++    const batch = records.slice(i, i + 3);
++    const enriched = await Promise.all(batch.map(record => enrichContacts(record, location)));
++    for (let j = 0; j < batch.length; j += 1) records[i + j] = enriched[j];
++  }
+   const date = new Date().toISOString().slice(0, 10);
+   const rows = records.map((r, i) => {
+     const maps = r.googleMapsUri || ("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([r.name, r.address || location].filter(Boolean).join(" ")));
+@@ -299,7 +461,7 @@ async function prospectSearch(userId, args = {}) {
+   }) : [];
+   const apolloText = apolloRows.length ? "\n\nAPOLLO COMPANY + CONTACT RESULTS\n" + apolloRows.join("\n\n") + "\n" + clean(apolloResult.creditNote, 500) : apolloResult && apolloResult.note ? "\n\nAPOLLO STATUS: " + apolloResult.note : "";
+   const googleText = googleResult && googleResult.note ? "\n\nGOOGLE MAPS STATUS: " + googleResult.note : googleResult && Array.isArray(googleResult.records) ? "\n\nGOOGLE MAPS PLACES RESULTS: " + googleResult.records.length + " live Google Maps results included." : "";
+-  return "BUSINESS PROSPECT SEARCH\nQuery: " + query + "\nCountry: " + country + "\nArea: " + point.label + "\nRadius: " + radius + " km\nChecked: " + date + "\nMap sources: OpenStreetMap and public web search; optional Google Maps Places API results when configured and approved.\nPublic map/web results: " + records.length + "\n\n" + (rows.join("\n\n") || "No matching businesses were found in the available public map/web sources. Try a wider radius or a nearby city.") + googleText + apolloText + "\n\nData quality: Google Maps Places, public map, web and optional Apollo data. Missing email/phone fields were not guessed. Verify the business is active and confirm details before outreach.";
++  return "BUSINESS PROSPECT SEARCH\nQuery: " + query + "\nCountry: " + country + "\nArea: " + point.label + "\nRadius: " + radius + " km\nChecked: " + date + "\nMap sources: OpenStreetMap and public web search; optional Google Maps Places API results when configured and approved.\nPublic map/web results: " + records.length + "\n\n" + (rows.join("\n\n") || "No matching businesses were found in the available public map/web sources. Try a wider radius or a nearby city.") + googleText + apolloText + "\n\nMap note: " + (mapError || "none") + "\n\nData quality: Google Maps Places, public map, web and optional Apollo data. Missing email/phone fields were not guessed. Verify the business is active and confirm details before outreach.";
+ }
+ function workspacePath(userId) {
+   const base = path.resolve(config.userWorkspace(userId));
 diff --git a/src/mcp_queue.js b/src/mcp_queue.js
 index 62ed0bf..c023a20 100644
 --- a/src/mcp_queue.js
@@ -1172,35 +1436,37 @@ index 6049908..79c8a42 100644
      }
  
 diff --git a/src/toolcalls.js b/src/toolcalls.js
-index 89d06bb..5230212 100644
+index 89d06bb..ed66b14 100644
 --- a/src/toolcalls.js
 +++ b/src/toolcalls.js
-@@ -33,6 +33,9 @@ const TOOL_NAMES = [
+@@ -33,6 +33,10 @@ const TOOL_NAMES = [
    "prospect",
    "app_finder",
    "team",
 +  "vps",
 +  "mail",
 +  "sidehustle",
++  "automation",
  ];
  
  function fromObject(obj) {
 diff --git a/src/tools.js b/src/tools.js
-index ce8c86f..5a46e85 100644
+index ce8c86f..f2a235c 100644
 --- a/src/tools.js
 +++ b/src/tools.js
-@@ -21,6 +21,10 @@ const deviceTools = require("./device_tools");
+@@ -21,6 +21,11 @@ const deviceTools = require("./device_tools");
  const ms365Mcp = require("./ms365_mcp");
  const everydayTools = require("./everyday_tools");
  const team = require("./team");
 +const vpsTools = require("./vps");
 +const mailTools = require("./mail");
 +const sidehustleTools = require("./sidehustle");
++const automationTools = require("./automation");
 +const connectorLink = require("./connector_link");
  
  const BLOCKED = ["rm -rf /", "mkfs", "dd if=", ":(){", "chmod -R 777 /"];
  const SHELL_TIMEOUT = 120000;
-@@ -555,13 +559,18 @@ async function connectorTool(userId, args) {
+@@ -555,13 +560,18 @@ async function connectorTool(userId, args) {
  
    if (action === "connect") {
      if (!provider) return `error: which connector? ${Object.keys(connectors.CONNECTORS).join(", ")}`;
@@ -1223,10 +1489,11 @@ index ce8c86f..5a46e85 100644
      );
    }
  
-@@ -606,6 +615,9 @@ async function teamTool(userId, args) {
+@@ -606,6 +616,10 @@ async function teamTool(userId, args) {
  }
  
  const HANDLERS = {
++  automation: automationTools.automation,
 +  sidehustle: sidehustleTools.sidehustle,
 +  mail: mailTools.mail,
 +  vps: vpsTools.vps,
@@ -1234,7 +1501,7 @@ index ce8c86f..5a46e85 100644
    read_file: readFile,
    write_file: writeFile,
 diff --git a/start.js b/start.js
-index 93bb4bd..ee27fe0 100644
+index 93bb4bd..6c9c495 100644
 --- a/start.js
 +++ b/start.js
 @@ -26,6 +26,7 @@ const { Control, HELP } = require("./src/control");
@@ -1245,7 +1512,7 @@ index 93bb4bd..ee27fe0 100644
  
  config.loadEnv();
  
-@@ -188,26 +189,82 @@ class MillsWA {
+@@ -188,26 +189,143 @@ class MillsWA {
              ? new authModule.Auth({ ...process.env, AI_PROVIDER_ORDER: config.env("FAVOUR_AI_PROVIDER_ORDER", "apisfreellm,gemini,openrouter,groq,deepseek,nvidia,mistral,cloudflare,notrack") })
              : this.auth;
          client = new Client(selectedAuth);
@@ -1329,10 +1596,71 @@ index 93bb4bd..ee27fe0 100644
 +      "\n\nask for any of them in plain words - you do not type the tool name.";
 +  }
 +
++  // Drafts that are waiting for a yes, as Telegram buttons. This is the "notify
++  // the admin when it is time to send" half of the loop: the agent does the
++  // work, the person gets one tappable card per draft and decides.
++  async notifyPendingDrafts() {
++    const admins = String(config.env("ADMIN_ID") || "").split(/[,\s]+/).filter(Boolean);
++    if (!admins.length || !this.telegram) return 0;
++
++    // Automation proposals first: they are the "review it and approve it"
++    // half - a recurring job the bot wants to run and has not started.
++    const automation = require("./src/automation");
++    let proposed = 0;
++    for (const adminId of admins) {
++      const sessionId = adminId + ":tg:mills:chat:" + adminId;
++      for (const item of automation.pending(sessionId, 2)) {
++        if (!automation.markNotified(sessionId, item.id)) continue;
++        const text =
++          `🤖 *automation #${item.id}* · ${item.name}\n` +
++          `schedule: ${item.schedule}\n` +
++          (item.why ? `why: ${item.why}\n` : "") +
++          `\nwhat it would do:\n${item.task.slice(0, 700)}`;
++        await this.telegram
++          .sendText(adminId, text, {
++            reply_markup: {
++              inline_keyboard: [[
++                { text: "✅ Approve", callback_data: `auto:approve:${item.id}` },
++                { text: "❌ Reject", callback_data: `auto:reject:${item.id}` },
++              ]],
++            },
++          })
++          .catch(() => null);
++        proposed += 1;
++      }
++    }
++
++    const sidehustle = require("./src/sidehustle");
++    let sent = 0;
++    // Every admin's own chat, not just the first one: the earning loop runs
++    // under whichever account owns the scheduled job, and its drafts were
++    // invisible to anyone else.
++    for (const admin of admins) {
++    const sessionId = admin + ":tg:mills:chat:" + admin;
++    // each person sees every waiting draft once, in every admin chat they have
++    const waiting = sidehustle.pending(sessionId, 3, admin);
++    for (const entry of waiting) {
++      if (!sidehustle.markNotified(sessionId, entry.id, admin)) continue;
++      const where = entry.email ? entry.email : entry.phone ? entry.phone + " (no email)" : "no contact found";
++      const text =
++        `💼 *draft #${entry.id}* · ${entry.name}\n` +
++        `${entry.identity ? entry.identity.company + " <" + entry.identity.email + ">" : "no sender identity set"}\n` +
++        `to: ${where}\n\n` +
++        entry.text.replace(/^Subject:[^\n]*\n\n?/, "").slice(0, 900);
++      const buttons = entry.email
++        ? [[{ text: "✅ Send", callback_data: `hustle:send:${entry.id}` }, { text: "🗑 Skip", callback_data: `hustle:skip:${entry.id}` }], [{ text: "📤 Send all waiting", callback_data: "hustle:sendall:0" }]]
++        : [[{ text: "🗑 Skip (no address)", callback_data: `hustle:skip:${entry.id}` }]];
++      await this.telegram.sendText(admin, text, { reply_markup: { inline_keyboard: buttons } }).catch(() => null);
++      sent += 1;
++    }
++    }
++    return sent;
++  }
++
    async boot() {
      this.auth = authModule.load();
      const roofingAdminId = config.env("ADMIN_ID");
-@@ -245,7 +302,7 @@ class MillsWA {
+@@ -245,7 +363,7 @@ class MillsWA {
  
        // Exactly one controller process owns Telegram polling and WhatsApp.
        for (const entry of botConfigs) {
@@ -1341,7 +1669,7 @@ index 93bb4bd..ee27fe0 100644
          await control.start();
          const telegram = new Telegram({
            token: entry.token,
-@@ -263,6 +320,22 @@ class MillsWA {
+@@ -263,6 +381,22 @@ class MillsWA {
        this.telegram = this.telegramBots.get("mills") || this.telegramBots.values().next().value;
        this.control = this.controls.get("mills") || this.controls.values().next().value;
  
@@ -1364,7 +1692,22 @@ index 93bb4bd..ee27fe0 100644
        this.wa = new WhatsApp({
          authDir: path.join(config.DATA_DIR, "whatsapp-auth"),
          onPairingCode: (code, phone) => this.deliverCode(code, phone),
-@@ -725,12 +798,27 @@ class MillsWA {
+@@ -279,6 +413,14 @@ class MillsWA {
+     if ((isWorker || config.env("MILLS_WORKER_TYPE", "general").toLowerCase() === "controller") && !queueStarted) throw new Error("MCP task runner requires MCP_URL and MCP_TOKEN");
+     log(BANNER);
+ 
++    // the approval cards, every five minutes while the bot runs
++    if (!isWorker) {
++      const tick = () => this.notifyPendingDrafts().catch((err) => log("draft notifier:", err.message));
++      setTimeout(tick, 20000);
++      const timer = setInterval(tick, 5 * 60 * 1000);
++      if (timer.unref) timer.unref();
++    }
++
+     if (!isWorker) {
+     // Scheduled jobs and outbound messaging belong to the single controller.
+     cron.start(
+@@ -725,12 +867,27 @@ class MillsWA {
      let messageText = String(message.text || "").trim();
      if (/^\/model(?:@\w+)?(?:\s|$)/i.test(messageText)) {
        if (!config.isAdmin(telegramUserId)) { await telegram.sendText(chatId, "Only the operator can change the model."); return; }
@@ -1394,7 +1737,7 @@ index 93bb4bd..ee27fe0 100644
        return;
      }
      const providerCommand = providerSwitch.parse(messageText);
-@@ -800,7 +888,10 @@ class MillsWA {
+@@ -800,7 +957,10 @@ class MillsWA {
  
      // In groups each bot handles only its own invocation. @Both is processed
      // once by Mills, so two polling bots never duplicate or loop replies.
@@ -1406,7 +1749,7 @@ index 93bb4bd..ee27fe0 100644
        const botMention = botWasMentioned;
        const repliedToThisBot = message.replyToUsername && message.botUsername && String(message.replyToUsername).toLowerCase() === String(message.botUsername).toLowerCase();
        const isSwitch = /^\.switch(?:\s|$)/i.test(messageText);
-@@ -901,6 +992,23 @@ class MillsWA {
+@@ -901,6 +1061,23 @@ class MillsWA {
  
      // handed to that turn rather than parked behind it — see pushSteer.
  
@@ -1430,7 +1773,7 @@ index 93bb4bd..ee27fe0 100644
      if (this.locks.get(userId) && !this.draining.has(userId)) {
        const runningTask = this.activeTelegramTasks && this.activeTelegramTasks.get(userId);
        const incoming = String(messageText || "").trim();
-@@ -961,7 +1069,10 @@ class MillsWA {
+@@ -961,7 +1138,10 @@ class MillsWA {
            const baseQuickClient = this.getAgentClient(botName);
            const quickClient = Object.assign(Object.create(Object.getPrototypeOf(baseQuickClient)), baseQuickClient);
            quickClient.maxTokens = 500;
@@ -1442,7 +1785,7 @@ index 93bb4bd..ee27fe0 100644
            quickClient.maxRetries = 1;
            const quickAgent = new Agent(quickClient, quickUserId);
            const quickResult = await quickAgent.turn(
-@@ -1062,7 +1173,13 @@ class MillsWA {
+@@ -1062,7 +1242,13 @@ class MillsWA {
              pauseToken: this.activeTelegramTasks.get(userId)?.pauseToken,
              progress: (stage) => telegram.sendText(chatId, String(stage || ""))
            }) || "Device task submitted.");
@@ -1457,7 +1800,7 @@ index 93bb4bd..ee27fe0 100644
            return;
          }
          const agent = new Agent(this.getAgentClient(botName), userId, {
-@@ -1138,7 +1255,9 @@ class MillsWA {
+@@ -1138,7 +1324,9 @@ class MillsWA {
          if (finishedTask && finishedTask.statusMessageId && typeof telegram.editText === "function") {
            const finalLabel = finishedTask.cancelToken && finishedTask.cancelToken.cancelled
              ? "🛑 Task stopped or superseded. The newer instruction takes priority."
@@ -1468,7 +1811,7 @@ index 93bb4bd..ee27fe0 100644
            await telegram.editText(chatId, finishedTask.statusMessageId, finalLabel, { reply_markup: { inline_keyboard: [] } }).catch(() => {});
          }
          this.activeTelegramTasks.delete(userId);
-@@ -1159,15 +1278,27 @@ class MillsWA {
+@@ -1159,15 +1347,27 @@ class MillsWA {
      const telegram = this.telegramBots.get(String(botName || "mills").toLowerCase()) || this.telegram;
      const chatId = query && query.message && query.message.chat && query.message.chat.id;
      const userId = String(query && query.from && query.from.id || "");
@@ -1500,11 +1843,61 @@ index 93bb4bd..ee27fe0 100644
        return;
      }
      if (data.startsWith("provider:")) {
-@@ -1197,7 +1328,14 @@ class MillsWA {
+@@ -1197,7 +1397,64 @@ class MillsWA {
        return;
      }
  
 -    const task = this.activeTelegramTasks && this.activeTelegramTasks.get(userId);
++    if (data.startsWith("mailbox:")) {
++      const mail = require("./src/mail");
++      const picked = mail.setSavedAccount(data.slice("mailbox:".length));
++      const text = picked.ok
++        ? `✅ Mailbox set to ${picked.account}. Anything you ask me to send will use it unless you name another.`
++        : `❌ ${picked.error}`;
++      const messageId = query && query.message && query.message.message_id;
++      if (telegram && messageId) {
++        await telegram.editText(chatId, messageId, text, { reply_markup: { inline_keyboard: [] } }).catch(() => null);
++      } else if (telegram) {
++        await telegram.sendText(chatId, text).catch(() => null);
++      }
++      return;
++    }
++
++    if (data.startsWith("auto:")) {
++      const [, what, rawId] = data.split(":");
++      const automation = require("./src/automation");
++      const messageId = query && query.message && query.message.message_id;
++      const answer = what === "reject"
++        ? automation.automation(sessionUserId, { action: "reject", id: rawId, why: "rejected from Telegram" })
++        : automation.automation(sessionUserId, { action: "approve", id: rawId });
++      if (telegram && messageId) {
++        await telegram.editText(chatId, messageId, String(answer).slice(0, 900), { reply_markup: { inline_keyboard: [] } }).catch(() => null);
++      } else if (telegram) {
++        await telegram.sendText(chatId, String(answer).slice(0, 900)).catch(() => null);
++      }
++      return;
++    }
++
++    if (data.startsWith("hustle:")) {
++      const [, what, rawId] = data.split(":");
++      const sidehustle = require("./src/sidehustle");
++      const messageId = query && query.message && query.message.message_id;
++      let answer = "";
++      if (what === "sendall") {
++        answer = await sidehustle.sidehustle(sessionUserId, { action: "approve_all", max: 3 });
++      } else if (what === "skip") {
++        answer = sidehustle.skip(sessionUserId, rawId, "skipped by you");
++      } else if (what === "send") {
++        answer = await sidehustle.sidehustle(sessionUserId, { action: "approve", id: rawId });
++      }
++      if (telegram && messageId) {
++        await telegram.editText(chatId, messageId, String(answer).slice(0, 900), { reply_markup: { inline_keyboard: [] } }).catch(() => null);
++      } else if (telegram) {
++        await telegram.sendText(chatId, String(answer).slice(0, 900)).catch(() => null);
++      }
++      return;
++    }
++
 +    if (data.startsWith("cmd:")) {
 +      const name = "/" + data.slice("cmd:".length);
 +      // run the same handler a typed command would
@@ -1516,7 +1909,7 @@ index 93bb4bd..ee27fe0 100644
      if (!telegram || chatId === undefined || !userId) return;
  
      const editStatus = async (text, keepButtons = true) => {
-@@ -1251,7 +1389,7 @@ class MillsWA {
+@@ -1251,7 +1508,7 @@ class MillsWA {
          await editStatus("▶️ Continuing from the current checkpoint.");
          return;
        }
@@ -1525,7 +1918,7 @@ index 93bb4bd..ee27fe0 100644
        if (session && session.active_task && session.active_task.status === "paused") {
          await this.incomingTelegram({
            chatId, userId, text: "continue", botName: String(botName || "mills").toLowerCase(),
-@@ -1262,6 +1400,18 @@ class MillsWA {
+@@ -1262,6 +1519,18 @@ class MillsWA {
        }
        return telegram.sendText(chatId, "There is no paused task to continue.");
      }
@@ -1544,7 +1937,7 @@ index 93bb4bd..ee27fe0 100644
    }
  
    async prepareTelegramPrompt(message, userId) {
-@@ -1522,14 +1672,18 @@ class MillsWA {
+@@ -1522,14 +1791,18 @@ class MillsWA {
      try {
        if (action === "promote" || action === "demote") {
          const parts = args.split(/\s+/).filter(Boolean);
@@ -1566,7 +1959,7 @@ index 93bb4bd..ee27fe0 100644
              return true;
            }
          }
-@@ -1567,7 +1721,7 @@ class MillsWA {
+@@ -1567,7 +1840,7 @@ class MillsWA {
        }
        if (action === "addadmin") {
          const parts = args.split(/\s+/).filter(Boolean);
@@ -1575,7 +1968,7 @@ index 93bb4bd..ee27fe0 100644
          const entry = access.addAdmin(parts[0], parts[1]);
          await send("🛡️ Telegram user " + entry.id + " is now an administrator (" + (entry.permanent ? "permanent" : "expires " + new Date(entry.expiresAt).toISOString()) + ").");
          return true;
-@@ -1580,16 +1734,27 @@ class MillsWA {
+@@ -1580,16 +1853,27 @@ class MillsWA {
        }
        if (["listadmins", "telegramadmins"].includes(action)) {
          const admins = access.listAdmins();
@@ -1607,7 +2000,7 @@ index 93bb4bd..ee27fe0 100644
          const expiry = entry.permanent ? "no expiry" : "expires " + new Date(entry.expiresAt).toISOString();
          await send("✅ Telegram user " + entry.id + " added (" + expiry + "). They can now use Mills and Favour, but do not have admin privileges.");
          return true;
-@@ -1614,8 +1779,8 @@ class MillsWA {
+@@ -1614,8 +1898,8 @@ class MillsWA {
      }
    }
  
@@ -1618,7 +2011,7 @@ index 93bb4bd..ee27fe0 100644
  
      switch (name) {
        case "/start":
-@@ -1623,12 +1788,57 @@ class MillsWA {
+@@ -1623,12 +1907,76 @@ class MillsWA {
          await this.control.notify(HELP);
          return;
  
@@ -1667,6 +2060,25 @@ index 93bb4bd..ee27fe0 100644
 +        return;
 +      }
 +
++      case "/mailbox":
++      case "/mailboxes": {
++        const mail = require("./src/mail");
++        const names = mail.accountNames();
++        if (!names.length) {
++          await this.control.notify("No mailboxes are configured yet. Set GMAIL_USER/GMAIL_APP_PASSWORD or MAIL_ACCOUNTS.");
++          return;
++        }
++        const rows = names.map((name) => {
++          const entry = mail.accounts()[name];
++          return [{ text: (mail.savedAccount() === name ? "✓ " : "") + (entry.name || name) + " <" + entry.user + ">", callback_data: "mailbox:" + name }];
++        });
++        await this.control.send(
++          "*which mailbox?*\n\nthe one you pick is used when you don't name one.\ncurrent: " + (mail.savedAccount() || config.env("MAIL_DEFAULT_ACCOUNT") || "default"),
++          { reply_markup: { inline_keyboard: rows } }
++        );
++        return;
++      }
++
        case "/provider": {
          const parsed = providerSwitch.parse("/provider " + String(arg || "").trim());
          const botName = "mills";
@@ -1677,7 +2089,7 @@ index 93bb4bd..ee27fe0 100644
              reply_markup: { inline_keyboard: [
                [{ text: "⚙️ Default rotation", callback_data: "provider:default" }],
                [{ text: "🧩 Uncensored (Inferway first)", callback_data: "provider:inferway" }],
-@@ -1644,16 +1854,17 @@ class MillsWA {
+@@ -1644,16 +1992,17 @@ class MillsWA {
          }
          if (parsed.provider === "status") {
            const client = this.getAgentClient(botName);
@@ -1699,7 +2111,7 @@ index 93bb4bd..ee27fe0 100644
          } catch (error) {
            await this.control.notify("❌ Provider switch failed: " + String(error && error.message || error));
          }
-@@ -1960,6 +2171,7 @@ class MillsWA {
+@@ -1960,6 +2309,7 @@ class MillsWA {
    async shutdown(signal) {
      log(`${signal}, shutting down`);
      try {
@@ -1707,3 +2119,28 @@ index 93bb4bd..ee27fe0 100644
        for (const control of this.controls.values()) control.stop();
        for (const telegram of this.telegramBots.values()) telegram.stop();
        if (this.wa) await this.wa.close();
+@@ -1972,7 +2322,7 @@ class MillsWA {
+   }
+ }
+ 
+-async function main() {
++async function main(attempts = 1) {
+   const app = new MillsWA();
+ 
+   process.on("SIGINT", () => app.shutdown("SIGINT"));
+@@ -1995,6 +2345,15 @@ async function main() {
+       );
+       process.exit(1);
+     }
++    // A transient network error at boot (ECONNRESET, ETIMEDOUT, a DNS blip)
++    // is not a reason to stay down: retry a few times with a backoff, and only
++    // give up on a real refusal.
++    const transient = /ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|ECONNREFUSED|socket hang up|network/i.test(String(err.message || err));
++    if (transient && attempts < 5) {
++      console.error(`boot failed (${err.message}); retrying in ${attempts * 10}s`);
++      await new Promise((resolve) => setTimeout(resolve, attempts * 10000));
++      return main(attempts + 1);
++    }
+     console.error("boot failed:", err.message);
+     process.exit(1);
+   }
