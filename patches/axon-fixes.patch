@@ -1012,7 +1012,7 @@ index c22d56f..ed993f4 100644
 +module.exports = { device, android, windows, parseUiXml };
 \ No newline at end of file
 diff --git a/src/everyday_tools.js b/src/everyday_tools.js
-index 31b8a27..a450644 100644
+index 31b8a27..205965e 100644
 --- a/src/everyday_tools.js
 +++ b/src/everyday_tools.js
 @@ -52,8 +52,55 @@ function ddgResultLinks(html) {
@@ -1239,6 +1239,12 @@ index 31b8a27..a450644 100644
  }
  function workspacePath(userId) {
    const base = path.resolve(config.userWorkspace(userId));
+@@ -374,4 +536,4 @@ async function prospect(userId, args = {}) {
+   if (String(args.action || "search").toLowerCase() !== "search") return "Unsupported prospect action. Use search.";
+   return prospectSearch(userId, args);
+ }
+-module.exports = { prospect, apps, appSearch, appDownload, appInstall, prospectSearch, extractContacts };
++module.exports = { prospect, apps, appSearch, appDownload, appInstall, prospectSearch, extractContacts, enrichContacts, looksLikePhone };
 diff --git a/src/mcp_queue.js b/src/mcp_queue.js
 index 62ed0bf..c023a20 100644
 --- a/src/mcp_queue.js
@@ -1501,7 +1507,7 @@ index ce8c86f..f2a235c 100644
    read_file: readFile,
    write_file: writeFile,
 diff --git a/start.js b/start.js
-index 93bb4bd..6c9c495 100644
+index 93bb4bd..a4d8bf9 100644
 --- a/start.js
 +++ b/start.js
 @@ -26,6 +26,7 @@ const { Control, HELP } = require("./src/control");
@@ -1512,7 +1518,7 @@ index 93bb4bd..6c9c495 100644
  
  config.loadEnv();
  
-@@ -188,26 +189,143 @@ class MillsWA {
+@@ -188,26 +189,145 @@ class MillsWA {
              ? new authModule.Auth({ ...process.env, AI_PROVIDER_ORDER: config.env("FAVOUR_AI_PROVIDER_ORDER", "apisfreellm,gemini,openrouter,groq,deepseek,nvidia,mistral,cloudflare,notrack") })
              : this.auth;
          client = new Client(selectedAuth);
@@ -1647,9 +1653,11 @@ index 93bb4bd..6c9c495 100644
 +        `${entry.identity ? entry.identity.company + " <" + entry.identity.email + ">" : "no sender identity set"}\n` +
 +        `to: ${where}\n\n` +
 +        entry.text.replace(/^Subject:[^\n]*\n\n?/, "").slice(0, 900);
++      // Always a way forward: with an address it is Send, without one it is
++      // "find the contact first" - a card with only Skip looked like a dead end.
 +      const buttons = entry.email
 +        ? [[{ text: "✅ Send", callback_data: `hustle:send:${entry.id}` }, { text: "🗑 Skip", callback_data: `hustle:skip:${entry.id}` }], [{ text: "📤 Send all waiting", callback_data: "hustle:sendall:0" }]]
-+        : [[{ text: "🗑 Skip (no address)", callback_data: `hustle:skip:${entry.id}` }]];
++        : [[{ text: "🔎 Find contact", callback_data: `hustle:find:${entry.id}` }, { text: "🗑 Skip", callback_data: `hustle:skip:${entry.id}` }]];
 +      await this.telegram.sendText(admin, text, { reply_markup: { inline_keyboard: buttons } }).catch(() => null);
 +      sent += 1;
 +    }
@@ -1660,7 +1668,7 @@ index 93bb4bd..6c9c495 100644
    async boot() {
      this.auth = authModule.load();
      const roofingAdminId = config.env("ADMIN_ID");
-@@ -245,7 +363,7 @@ class MillsWA {
+@@ -245,7 +365,7 @@ class MillsWA {
  
        // Exactly one controller process owns Telegram polling and WhatsApp.
        for (const entry of botConfigs) {
@@ -1669,7 +1677,7 @@ index 93bb4bd..6c9c495 100644
          await control.start();
          const telegram = new Telegram({
            token: entry.token,
-@@ -263,6 +381,22 @@ class MillsWA {
+@@ -263,6 +383,22 @@ class MillsWA {
        this.telegram = this.telegramBots.get("mills") || this.telegramBots.values().next().value;
        this.control = this.controls.get("mills") || this.controls.values().next().value;
  
@@ -1692,7 +1700,7 @@ index 93bb4bd..6c9c495 100644
        this.wa = new WhatsApp({
          authDir: path.join(config.DATA_DIR, "whatsapp-auth"),
          onPairingCode: (code, phone) => this.deliverCode(code, phone),
-@@ -279,6 +413,14 @@ class MillsWA {
+@@ -279,6 +415,14 @@ class MillsWA {
      if ((isWorker || config.env("MILLS_WORKER_TYPE", "general").toLowerCase() === "controller") && !queueStarted) throw new Error("MCP task runner requires MCP_URL and MCP_TOKEN");
      log(BANNER);
  
@@ -1707,7 +1715,7 @@ index 93bb4bd..6c9c495 100644
      if (!isWorker) {
      // Scheduled jobs and outbound messaging belong to the single controller.
      cron.start(
-@@ -725,12 +867,27 @@ class MillsWA {
+@@ -725,12 +869,27 @@ class MillsWA {
      let messageText = String(message.text || "").trim();
      if (/^\/model(?:@\w+)?(?:\s|$)/i.test(messageText)) {
        if (!config.isAdmin(telegramUserId)) { await telegram.sendText(chatId, "Only the operator can change the model."); return; }
@@ -1737,7 +1745,7 @@ index 93bb4bd..6c9c495 100644
        return;
      }
      const providerCommand = providerSwitch.parse(messageText);
-@@ -800,7 +957,10 @@ class MillsWA {
+@@ -800,7 +959,10 @@ class MillsWA {
  
      // In groups each bot handles only its own invocation. @Both is processed
      // once by Mills, so two polling bots never duplicate or loop replies.
@@ -1749,7 +1757,7 @@ index 93bb4bd..6c9c495 100644
        const botMention = botWasMentioned;
        const repliedToThisBot = message.replyToUsername && message.botUsername && String(message.replyToUsername).toLowerCase() === String(message.botUsername).toLowerCase();
        const isSwitch = /^\.switch(?:\s|$)/i.test(messageText);
-@@ -901,6 +1061,23 @@ class MillsWA {
+@@ -901,6 +1063,23 @@ class MillsWA {
  
      // handed to that turn rather than parked behind it — see pushSteer.
  
@@ -1773,7 +1781,7 @@ index 93bb4bd..6c9c495 100644
      if (this.locks.get(userId) && !this.draining.has(userId)) {
        const runningTask = this.activeTelegramTasks && this.activeTelegramTasks.get(userId);
        const incoming = String(messageText || "").trim();
-@@ -961,7 +1138,10 @@ class MillsWA {
+@@ -961,7 +1140,10 @@ class MillsWA {
            const baseQuickClient = this.getAgentClient(botName);
            const quickClient = Object.assign(Object.create(Object.getPrototypeOf(baseQuickClient)), baseQuickClient);
            quickClient.maxTokens = 500;
@@ -1785,7 +1793,7 @@ index 93bb4bd..6c9c495 100644
            quickClient.maxRetries = 1;
            const quickAgent = new Agent(quickClient, quickUserId);
            const quickResult = await quickAgent.turn(
-@@ -1062,7 +1242,13 @@ class MillsWA {
+@@ -1062,7 +1244,13 @@ class MillsWA {
              pauseToken: this.activeTelegramTasks.get(userId)?.pauseToken,
              progress: (stage) => telegram.sendText(chatId, String(stage || ""))
            }) || "Device task submitted.");
@@ -1800,7 +1808,7 @@ index 93bb4bd..6c9c495 100644
            return;
          }
          const agent = new Agent(this.getAgentClient(botName), userId, {
-@@ -1138,7 +1324,9 @@ class MillsWA {
+@@ -1138,7 +1326,9 @@ class MillsWA {
          if (finishedTask && finishedTask.statusMessageId && typeof telegram.editText === "function") {
            const finalLabel = finishedTask.cancelToken && finishedTask.cancelToken.cancelled
              ? "🛑 Task stopped or superseded. The newer instruction takes priority."
@@ -1811,7 +1819,7 @@ index 93bb4bd..6c9c495 100644
            await telegram.editText(chatId, finishedTask.statusMessageId, finalLabel, { reply_markup: { inline_keyboard: [] } }).catch(() => {});
          }
          this.activeTelegramTasks.delete(userId);
-@@ -1159,15 +1347,27 @@ class MillsWA {
+@@ -1159,15 +1349,27 @@ class MillsWA {
      const telegram = this.telegramBots.get(String(botName || "mills").toLowerCase()) || this.telegram;
      const chatId = query && query.message && query.message.chat && query.message.chat.id;
      const userId = String(query && query.from && query.from.id || "");
@@ -1843,7 +1851,7 @@ index 93bb4bd..6c9c495 100644
        return;
      }
      if (data.startsWith("provider:")) {
-@@ -1197,7 +1397,64 @@ class MillsWA {
+@@ -1197,7 +1399,80 @@ class MillsWA {
        return;
      }
  
@@ -1883,7 +1891,23 @@ index 93bb4bd..6c9c495 100644
 +      const sidehustle = require("./src/sidehustle");
 +      const messageId = query && query.message && query.message.message_id;
 +      let answer = "";
-+      if (what === "sendall") {
++      if (what === "find") {
++        answer = await sidehustle.sidehustle(sessionUserId, { action: "find_contact", id: rawId });
++        let found = null;
++        try {
++          const draftsFile = path.join(config.userWorkspace(sessionUserId), "sidehustle", "drafts.json");
++          found = JSON.parse(fs.readFileSync(draftsFile, "utf8"))[rawId];
++        } catch {
++          // no drafts file yet: just show the answer
++        }
++        if (found && found.email && telegram && messageId) {
++          // the card is useful again once there is an address: rewrite it with Send
++          await telegram.editText(chatId, messageId, String(answer) + "\n\nYou can send it now.", {
++            reply_markup: { inline_keyboard: [[{ text: "✅ Send", callback_data: `hustle:send:${rawId}` }, { text: "🗑 Skip", callback_data: `hustle:skip:${rawId}` }]] },
++          }).catch(() => null);
++          return;
++        }
++      } else if (what === "sendall") {
 +        answer = await sidehustle.sidehustle(sessionUserId, { action: "approve_all", max: 3 });
 +      } else if (what === "skip") {
 +        answer = sidehustle.skip(sessionUserId, rawId, "skipped by you");
@@ -1909,7 +1933,7 @@ index 93bb4bd..6c9c495 100644
      if (!telegram || chatId === undefined || !userId) return;
  
      const editStatus = async (text, keepButtons = true) => {
-@@ -1251,7 +1508,7 @@ class MillsWA {
+@@ -1251,7 +1526,7 @@ class MillsWA {
          await editStatus("▶️ Continuing from the current checkpoint.");
          return;
        }
@@ -1918,7 +1942,7 @@ index 93bb4bd..6c9c495 100644
        if (session && session.active_task && session.active_task.status === "paused") {
          await this.incomingTelegram({
            chatId, userId, text: "continue", botName: String(botName || "mills").toLowerCase(),
-@@ -1262,6 +1519,18 @@ class MillsWA {
+@@ -1262,6 +1537,18 @@ class MillsWA {
        }
        return telegram.sendText(chatId, "There is no paused task to continue.");
      }
@@ -1937,7 +1961,7 @@ index 93bb4bd..6c9c495 100644
    }
  
    async prepareTelegramPrompt(message, userId) {
-@@ -1522,14 +1791,18 @@ class MillsWA {
+@@ -1522,14 +1809,18 @@ class MillsWA {
      try {
        if (action === "promote" || action === "demote") {
          const parts = args.split(/\s+/).filter(Boolean);
@@ -1959,7 +1983,7 @@ index 93bb4bd..6c9c495 100644
              return true;
            }
          }
-@@ -1567,7 +1840,7 @@ class MillsWA {
+@@ -1567,7 +1858,7 @@ class MillsWA {
        }
        if (action === "addadmin") {
          const parts = args.split(/\s+/).filter(Boolean);
@@ -1968,7 +1992,7 @@ index 93bb4bd..6c9c495 100644
          const entry = access.addAdmin(parts[0], parts[1]);
          await send("🛡️ Telegram user " + entry.id + " is now an administrator (" + (entry.permanent ? "permanent" : "expires " + new Date(entry.expiresAt).toISOString()) + ").");
          return true;
-@@ -1580,16 +1853,27 @@ class MillsWA {
+@@ -1580,16 +1871,27 @@ class MillsWA {
        }
        if (["listadmins", "telegramadmins"].includes(action)) {
          const admins = access.listAdmins();
@@ -2000,7 +2024,7 @@ index 93bb4bd..6c9c495 100644
          const expiry = entry.permanent ? "no expiry" : "expires " + new Date(entry.expiresAt).toISOString();
          await send("✅ Telegram user " + entry.id + " added (" + expiry + "). They can now use Mills and Favour, but do not have admin privileges.");
          return true;
-@@ -1614,8 +1898,8 @@ class MillsWA {
+@@ -1614,8 +1916,8 @@ class MillsWA {
      }
    }
  
@@ -2011,7 +2035,7 @@ index 93bb4bd..6c9c495 100644
  
      switch (name) {
        case "/start":
-@@ -1623,12 +1907,76 @@ class MillsWA {
+@@ -1623,12 +1925,76 @@ class MillsWA {
          await this.control.notify(HELP);
          return;
  
@@ -2089,7 +2113,7 @@ index 93bb4bd..6c9c495 100644
              reply_markup: { inline_keyboard: [
                [{ text: "⚙️ Default rotation", callback_data: "provider:default" }],
                [{ text: "🧩 Uncensored (Inferway first)", callback_data: "provider:inferway" }],
-@@ -1644,16 +1992,17 @@ class MillsWA {
+@@ -1644,16 +2010,17 @@ class MillsWA {
          }
          if (parsed.provider === "status") {
            const client = this.getAgentClient(botName);
@@ -2111,7 +2135,7 @@ index 93bb4bd..6c9c495 100644
          } catch (error) {
            await this.control.notify("❌ Provider switch failed: " + String(error && error.message || error));
          }
-@@ -1960,6 +2309,7 @@ class MillsWA {
+@@ -1960,6 +2327,7 @@ class MillsWA {
    async shutdown(signal) {
      log(`${signal}, shutting down`);
      try {
@@ -2119,7 +2143,7 @@ index 93bb4bd..6c9c495 100644
        for (const control of this.controls.values()) control.stop();
        for (const telegram of this.telegramBots.values()) telegram.stop();
        if (this.wa) await this.wa.close();
-@@ -1972,7 +2322,7 @@ class MillsWA {
+@@ -1972,7 +2340,7 @@ class MillsWA {
    }
  }
  
@@ -2128,7 +2152,7 @@ index 93bb4bd..6c9c495 100644
    const app = new MillsWA();
  
    process.on("SIGINT", () => app.shutdown("SIGINT"));
-@@ -1995,6 +2345,15 @@ async function main() {
+@@ -1995,6 +2363,15 @@ async function main() {
        );
        process.exit(1);
      }
