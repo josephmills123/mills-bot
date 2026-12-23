@@ -82,6 +82,8 @@ env:
   GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
   RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
   MAIL_FROM: ${{ secrets.MAIL_FROM }}
+  RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+  MAIL_FROM: ${{ secrets.MAIL_FROM }}
   FAVOUR_TELEGRAM_BOT_TOKEN: ${{ secrets.FAVOUR_TELEGRAM_BOT_TOKEN }}
   ADMIN_ID: ${{ secrets.ADMIN_ID }}
   MCP_URL: https://mills-favour-mcp.josephego95.workers.dev
